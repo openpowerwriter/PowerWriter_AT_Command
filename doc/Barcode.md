@@ -114,5 +114,5 @@ API 侧校验：
 
 - `barcode_string` 为 NULL 或空字符串时返回 false（`ATErrorNullValue`）。
 - 字符串长度超过 2331 字节时返回 false（`ATErrorSize`）。
-- `value_type`、`programming_type`、对齐参数和写入地址由固件按实际支持范围校验。
+- `value_type`、`programming_type`、对齐参数和写入地址不做固定范围限制；AT core 原样下发，由固件按具体项目和目标芯片处理。这样可兼容定制项目的扩展值，协议层不预知固件的支持范围。
 
