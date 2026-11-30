@@ -413,8 +413,12 @@ dist\powerwriter_at_gui_python.exe --smoke-test :: 自检后退出，返回码 0
 - 在 `windows-latest`、`ubuntu-latest`、`macos-latest` 三个 runner 上：
   1. 编译对应平台的 C 动态库；
   2. 运行全部测试；
-  3. 使用 PyInstaller 生成独立可执行文件；
+  3. 使用 PyInstaller 生成独立可执行文件（`--require-gui`，缺少 Tk 时直接失败，
+     不会静默跳过 GUI）；
   4. 上传 `powerwriter-at-<platform>` 构建产物。
+- Linux 使用系统 Python + `python3-tk`，macOS 使用 python.org 的 framework
+  安装包（内置 Tcl/Tk），Windows 使用 `setup-python`，确保三个平台的 GUI
+  产物都能生成。
 - 在 GitHub 仓库的 **Actions** 页面手动触发（`workflow_dispatch`），
   或在推送代码时自动运行；运行结束后在该次运行页面底部下载各平台产物。
 - 创建/发布 GitHub Release 时，会自动把各平台产物打包为 zip 附加到该 Release。

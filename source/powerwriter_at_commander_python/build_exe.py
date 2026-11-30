@@ -14,10 +14,14 @@ machine. PyInstaller itself is only needed on the build machine:
 
     pip install pyinstaller
     python build_exe.py
+
+Use --require-gui for release builds: the build fails instead of silently
+skipping the GUI when tkinter is unavailable.
 """
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import os
 import platform
@@ -107,6 +111,13 @@ def build_one(library: Path, entry: str, name: str, windowed: bool) -> None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Build standalone PowerWriter AT Python executables")
+    parser.add_argument(
+        "--require-gui", action="store_true",
+        help="Fail if tkinter is unavailable instead of skipping the GUI build")
+    args = parser.parse_args()
+
     if importlib.util.find_spec("PyInstaller") is None:
         raise SystemExit(
             "PyInstaller is not installed. Run this on the build machine: pip install pyinstaller"
@@ -118,6 +129,10 @@ def main() -> int:
     build_one(library, "powerwriter_at_cli.py", "powerwriter_at_cli_python", windowed=False)
 
     build_gui = importlib.util.find_spec("tkinter") is not None
+    if not build_gui and args.require_gui:
+        raise SystemExit(
+            "GUI build is required but tkinter is unavailable. "
+            "Install Tk for this Python interpreter and retry.")
     if build_gui:
         build_one(library, "powerwriter_at_gui.py", "powerwriter_at_gui_python", windowed=True)
     else:
