@@ -1015,23 +1015,23 @@ bool powerwriter_at_project_info_print(const S_ATCmdRspProjectInfo *pproject)
 void powerwriter_at_progress_print(S_ATCmdStatusProgress *psg)
 {
 	AT_CHECK_PARAM_VOID(psg);
-	static int percentlast = 0, countchlast = 0, percentcur = 0;
+	static int percent_last = 0, count_ch_last = 0, percentcur = 0;
 	if (psg->m_total != 0)
 	{
 		percentcur = 100 * psg->m_processed / psg->m_total;
 	}
-	if (percentcur != percentlast)
+	if (percentcur != percent_last)
 	{
-		percentlast = percentcur;
-		int countch = percentlast / 10;
-		if (countchlast != countch)
+		percent_last = percentcur;
+		int count_ch = percent_last / 10;
+		if (count_ch_last != count_ch)
 		{
-			countchlast = countch;
+			count_ch_last = count_ch;
 			powerwriter_at_log(LOGD, "progress:");
 			do
 			{
 				powerwriter_at_log(LOGN, ">");
-			} while (countch--);
+			} while (count_ch--);
 			powerwriter_at_log(LOGN, ":%d%%\r\n", percentcur);
 		}
 	}
@@ -1040,8 +1040,8 @@ void powerwriter_at_progress_print(S_ATCmdStatusProgress *psg)
 bool powerwriter_at_connect_target(S_ATChannel *channel)
 {
 	bool connect = false;
-	powerwriter_at_log(LOGD, ">>>Target online bechmark ...\r\n");
-	/* Init target connnect */
+	powerwriter_at_log(LOGD, ">>>Target online benchmark ...\r\n");
+	/* Init target connect */
 	if (!powerwriter_at_target_connect(channel))
 	{
 		powerwriter_at_log(LOGE, "[%08X]:powerwriter initial connect target failure ...\r\n",
@@ -1097,7 +1097,8 @@ bool powerwriter_at_connect_target(S_ATChannel *channel)
 #define AT_OFFLINE_PROJECT_LOAD_SAMPLE			/* sample as load project */
 //#define AT_OFFLINE_PROJECT_INFO_SAMPLE		/* sample as get project information */
 //#define AT_OFFLINE_PROJECT_DISABLE_SAMPLE		/* sample as disable project */
-#define AT_OFFLINE_START_SAMPLE				/* sample as start offline */
+#define AT_OFFLINE_START_SAMPLE					/* sample as start offline */
+//#define AT_OFFLINE_START_SAMPLE_WITH_BARCODE	/* optional: sample as start offline with barcode */
 #define AT_OFFLINE_SWITCH_SAMPLE				/* sample as switch offline */
 
 // PowerWriter At interface benchmarking
@@ -1117,7 +1118,7 @@ bool powerwriter_at_benchmark(
 
 	/* Get PowerWriter Info */
 	S_ATCmdRspWriterInfo info;
-	if (!powerwriter_at_get_writerinfo(channel, &info))
+	if (!powerwriter_at_get_writer_info(channel, &info))
 	{
 		powerwriter_at_log(LOGE, "[%08X]:powerwriter AT get writer information failure...\r\n",
 						   powerwriter_at_last_error(channel));
@@ -1131,7 +1132,7 @@ bool powerwriter_at_benchmark(
 	/* Get PowerWriter Configuration */
 #ifdef AT_GET_WRITE_CONFIG
 	S_ATCmdRspWriterCfg cfg;
-	if (!powerwriter_at_get_writerconfig(channel, &cfg))
+	if (!powerwriter_at_get_writer_config(channel, &cfg))
 	{
 		powerwriter_at_log(LOGE, "[%08X]:powerwriter AT get writer configuration failure...\r\n",
 						   powerwriter_at_last_error(channel));
@@ -1154,14 +1155,14 @@ bool powerwriter_at_benchmark(
 	cfg.m_offlineCfg.m_targetAutoEnable = 1;
 	//...
 
-	if (!powerwriter_at_set_writerconfig(channel, &cfg))
+	if (!powerwriter_at_set_writer_config(channel, &cfg))
 	{
 		powerwriter_at_log(LOGE, "[%08X]:powerwriter AT set writer configuration failure...\r\n",
 						   powerwriter_at_last_error(channel));
 		return false;
 	}
 	powerwriter_at_log(LOGD, "powerwriter AT set writer configuration passed ...\r\n");
-	powerwriter_at_get_writerconfig(channel, &cfg);
+	powerwriter_at_get_writer_config(channel, &cfg);
 #endif
 
 	/* Set AT baud rate */
@@ -1177,7 +1178,7 @@ bool powerwriter_at_benchmark(
 #endif
 
 #ifdef AT_ONLINE_SAMPLE_ENABLE
-	// Target online bechmark
+	// Target online benchmark
 	if (!powerwriter_at_connect_target(channel)) {
 		return false;
 	}
@@ -1239,7 +1240,7 @@ bool powerwriter_at_benchmark(
 								   powerwriter_at_last_error(channel));
 				return false;
 			}
-			powerwriter_at_log(LOGD, "(%s)memmory addr: 0x%08X, memory size: %d\r\n", m_chip_memory[i].m_name,
+			powerwriter_at_log(LOGD, "(%s)memory addr: 0x%08X, memory size: %d\r\n", m_chip_memory[i].m_name,
 							   mem->m_address, mem->m_size);
 			object_print(mem->m_buffer, mem->m_size, "data block:");
 			addr += mem->m_size;
@@ -1331,15 +1332,15 @@ bool powerwriter_at_benchmark(
 
 	/* Read target chip option byte */
 #ifdef AT_ONLINE_READ_OPT_SAMPLE	
-	S_ATCmdRspTargetOptionByte *ppob = NULL;
+	S_ATCmdRspTargetOptionByte *p_pob = NULL;
 	powerwriter_at_log(LOGD, "powerwriter read target option byte ...\r\n");
-	if (!powerwriter_at_target_read_ob(channel, &ppob))
+	if (!powerwriter_at_target_read_ob(channel, &p_pob))
 	{
 		powerwriter_at_log(LOGE, "[%08X]:powerwriter read target option byte failure ...\r\n",
 						   powerwriter_at_last_error(channel));
 		return false;
 	}
-	object_print(ppob->m_OBData, ppob->m_OBsize, "Options byte raw");
+	object_print(p_pob->m_OBData, p_pob->m_OBsize, "Options byte raw");
 	powerwriter_at_log(LOGD, "powerwriter read target option byte passed ...\r\n");
 #endif
 
@@ -1395,7 +1396,7 @@ bool powerwriter_at_benchmark(
 	/* load project */
 #ifdef AT_OFFLINE_PROJECT_LOAD_SAMPLE
 	powerwriter_at_log(LOGD, "powerwriter load project ...\r\n");
-	if (!powerwriter_at_project_load(channel, "PowerWriter²âÊÔÏîÄ¿.pkg", "", AT_Project, sizeof(AT_Project), powerwriter_at_progress_print)) {
+	if (!powerwriter_at_project_load(channel, "PowerWriter test.pkg", "", AT_Project, sizeof(AT_Project), powerwriter_at_progress_print)) {
 		powerwriter_at_log(LOGE, "[%08X]:powerwriter load project failure ...\r\n",
 			powerwriter_at_last_error(channel));
 		return false;
@@ -1418,7 +1419,7 @@ bool powerwriter_at_benchmark(
 	powerwriter_at_log(LOGD, "powerwriter get project information passed ...\r\n");
 #endif
 
-	/* disbale project */
+	/* disable project */
 #ifdef AT_OFFLINE_PROJECT_DISABLE_SAMPLE
 	powerwriter_at_log(LOGD, "powerwriter disable project ...\r\n");
 	if (!powerwriter_at_project_disable(channel)) {
@@ -1432,7 +1433,12 @@ bool powerwriter_at_benchmark(
 	/* start offline program */
 #ifdef AT_OFFLINE_START_SAMPLE
 	powerwriter_at_log(LOGD, "powerwriter start offline program ...\r\n");
+	#ifdef AT_OFFLINE_START_SAMPLE_WITH_BARCODE
+	if (!powerwriter_at_offline_start_with_barcode(channel, "1234567890",
+		BarcodeStringLittle,BarcodeProgramWithOffline,0x08001000,false,0,0xff))	
+	#else 
 	if (!powerwriter_at_offline_start(channel))
+	#endif
 	{
 		powerwriter_at_log(LOGE, "[%08X]:powerwriter start offline program failure ...\r\n",
 						   powerwriter_at_last_error(channel));
@@ -1475,7 +1481,7 @@ bool powerwriter_at_benchmark(
 	/* switch project */
 #ifdef AT_OFFLINE_SWITCH_SAMPLE
 	powerwriter_at_log(LOGD, "powerwriter switch project ...\r\n");
-	if (!powerwriter_at_project_switch(channel, SWITCH_PROJECT_TYPE_RESUME,"PowerWriter²âÊÔÏîÄ¿.pkg", "")) {
+	if (!powerwriter_at_project_switch(channel, SWITCH_PROJECT_TYPE_RESUME,"PowerWriterï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ä¿.pkg", "")) {
 		powerwriter_at_log(LOGE, "[%08X]:powerwriter switch project failure ...\r\n",
 			powerwriter_at_last_error(channel));
 		return false;

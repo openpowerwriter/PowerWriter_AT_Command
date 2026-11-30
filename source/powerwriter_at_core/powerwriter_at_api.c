@@ -28,7 +28,7 @@
  * @brief   Initialize the AT command interface
  * @pram 	ch: AT channel object
  *          encrypt: Whether the encryption
- *          pfDataOut: AT commander send pacakage callback
+ *          pfDataOut: AT commander send package callback
  *          pfEvent: AT commander event output callback
  * @return  Returns true on success, false otherwise
  */
@@ -195,7 +195,7 @@ bool _cmdDataAnalysis(S_ATChannel *ch)
  * @brief   Fill data to AT command interface
  * @pram 	ch: AT channel object
  *          data: Whether the encryption
- *          size: AT commander send pacakage callback
+ *          size: AT commander send package callback
  * @return  none
  */
 bool powerwriter_at_datain(
@@ -287,6 +287,8 @@ static size_t _cmdGetPropertySize(
 		return sizeof(S_ATCmdDisableProject); // Disable project
 	case ATCmdStartOffline:
 		return sizeof(S_ATCmdStartOffline); // Start offline program
+	case ATCmdStartOfflineWithBarcode:
+		return sizeof(S_ATCmdStartOfflineWithBarcode); // Start offline program with barcode	
 	case ATCmdGetOfflineStatus:
 		return sizeof(S_ATCmdGetOfflineStatus); // Get offline program status
 	case ATCmdBroadcast:						// Broadcast
@@ -371,7 +373,7 @@ static void _cmdResetRXBuffer(S_ATChannel *ch)
  *(1): CreatEvent,ResetEvent,SetEvent,WaitSingleObject at Windows platform , or
  *(2): boost signals and slots,thread in unix (like)...
  *(3): pevents ,eventbus in opensource c++ library...
- *							by:cshsoft,csh@icworkshop.com
+ *							by:csh@icworkshop.com
  */
 static bool _cmdWaitEvent(
 	S_ATChannel *ch,
@@ -442,7 +444,7 @@ bool _powerwriter_at_send_command(S_ATChannel *ch, E_ATCmdType cmd, int timeout)
  *				info: Out PowerWriter information
  * @return  Returns true on success, false otherwise
  */
-bool powerwriter_at_get_writerinfo(
+bool powerwriter_at_get_writer_info(
 	S_ATChannel *ch,
 	S_ATCmdRspWriterInfo *info)
 {
@@ -466,7 +468,7 @@ bool powerwriter_at_get_writerinfo(
  *				cfg: Out PowerWriter configuration
  * @return  Returns true on success, false otherwise
  */
-bool powerwriter_at_get_writerconfig(
+bool powerwriter_at_get_writer_config(
 	S_ATChannel *ch,
 	S_ATCmdRspWriterCfg *cfg)
 {
@@ -490,7 +492,7 @@ bool powerwriter_at_get_writerconfig(
  *				cfg: In PowerWriter configuration
  * @return  Returns true on success, false otherwise
  */
-bool powerwriter_at_set_writerconfig(
+bool powerwriter_at_set_writer_config(
 	S_ATChannel *ch,
 	const S_ATCmdRspWriterCfg *cfg)
 {
@@ -603,10 +605,10 @@ bool powerwriter_at_target_read(
  */
 bool powerwriter_at_target_erase(
 	S_ATChannel *ch,
-	int timout_ms)
+	int timeout_ms)
 {
 	AT_CHECK_PARAM(ch, false)
-	return _powerwriter_at_send_command(ch, ATCmdEraseTarget, timout_ms);
+	return _powerwriter_at_send_command(ch, ATCmdEraseTarget, timeout_ms);
 }
 
 /*
@@ -621,12 +623,12 @@ bool powerwriter_at_target_erase_sector(
 	S_ATChannel *ch,
 	uint32_t addr,
 	uint32_t size,
-	int timout_ms)
+	int timeout_ms)
 {
 	AT_CHECK_PARAM(ch, false)
 	ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdEraseTargetSectors.m_address = addr;
 	ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdEraseTargetSectors.m_size = size;
-	return _powerwriter_at_send_command(ch, ATCmdEraseTargetSectors, timout_ms);
+	return _powerwriter_at_send_command(ch, ATCmdEraseTargetSectors, timeout_ms);
 }
 
 /*
@@ -661,25 +663,25 @@ bool powerwriter_at_target_write(
 /*
  * @brief Read target option byte
  * @pram 	ch: AT channel object
- *				ppob: out put option byte
+ *				pp_ob: out put option byte
  * @return  Returns true on success, false otherwise
  */
 
 bool powerwriter_at_target_read_ob(
 	S_ATChannel *ch,
-	S_ATCmdRspTargetOptionByte **ppob)
+	S_ATCmdRspTargetOptionByte **pp_ob)
 {
 	AT_CHECK_PARAM(ch, false)
-	AT_CHECK_PARAM(ppob, false)
+	AT_CHECK_PARAM(pp_ob, false)
 	if (_cmdSendCommand(ch, ATCmdReadTargetOptionByte, PW_AT_TIMEOUT_BASE))
 	{
 		if (ch->m_cmdInput.m_payload.m_cmdType == ATCmdRspTargetOptionByte)
 		{
-			*ppob = &ch->m_cmdInput.m_payload.m_cmdProperty.m_ATCmdRspTargetOptionByte;
+			*pp_ob = &ch->m_cmdInput.m_payload.m_cmdProperty.m_ATCmdRspTargetOptionByte;
 			return true;
 		}
 	}
-	*ppob = NULL;
+	*pp_ob = NULL;
 	return false;
 }
 
@@ -691,10 +693,10 @@ bool powerwriter_at_target_read_ob(
  */
 bool powerwriter_at_target_write_vendor_ob(
 	S_ATChannel *ch,
-	int timout_ms)
+	int timeout_ms)
 {
 	AT_CHECK_PARAM(ch, false)
-	return _powerwriter_at_send_command(ch, ATCmdWriteTargetVendorOptionByte, timout_ms);
+	return _powerwriter_at_send_command(ch, ATCmdWriteTargetVendorOptionByte, timeout_ms);
 }
 
 /*
@@ -705,10 +707,10 @@ bool powerwriter_at_target_write_vendor_ob(
  */
 bool powerwriter_at_target_write_user_ob(
 	S_ATChannel *ch,
-	int timout_ms)
+	int timeout_ms)
 {
 	AT_CHECK_PARAM(ch, false)
-	return _powerwriter_at_send_command(ch, ATCmdWriteTargetUserOptionByte, timout_ms);
+	return _powerwriter_at_send_command(ch, ATCmdWriteTargetUserOptionByte, timeout_ms);
 }
 
 /*
@@ -730,25 +732,25 @@ bool powerwriter_at_target_reset(
 /*
  * @brief Get powerwriter project info
  * @pram 	ch: AT channel object
- *				ppob: out put option byte
+ *				pp_project: out put project info
  * @return  Returns true on success, false otherwise
  */
 
 bool powerwriter_at_project_info(
 	S_ATChannel *ch,
-	S_ATCmdRspProjectInfo **ppproject)
+	S_ATCmdRspProjectInfo **pp_project)
 {
 	AT_CHECK_PARAM(ch, false)
-	AT_CHECK_PARAM(ppproject, false)
+	AT_CHECK_PARAM(pp_project, false)
 	if (_cmdSendCommand(ch, ATCmdGetProjectInfo, PW_AT_TIMEOUT_BASE))
 	{
 		if (ch->m_cmdInput.m_payload.m_cmdType == ATCmdRspProjectInfo)
 		{
-			*ppproject = &ch->m_cmdInput.m_payload.m_cmdProperty.m_ATCmdRspProjectInfo;
+			*pp_project = &ch->m_cmdInput.m_payload.m_cmdProperty.m_ATCmdRspProjectInfo;
 			return true;
 		}
 	}
-	*ppproject = NULL;
+	*pp_project = NULL;
 	return false;
 }
 
@@ -889,6 +891,58 @@ bool powerwriter_at_offline_start(
 }
 
 /*
+ * @brief start offline program with barcode
+ * @pram 	ch: AT channel object
+ *        value_type: barcode value type
+ *        programming_type: programming type
+ *        write_address: write address
+ *        align_enable: whether to enable alignment
+ *        align_to_bytes: alignment to bytes
+ *        align_padding_value: alignment padding value	
+ * @return  Returns true on success, false otherwise
+ */
+bool powerwriter_at_offline_start_with_barcode(
+	S_ATChannel *ch,
+	const char *barcode_string,
+	E_BarcodeValueType value_type,	
+	E_BarcodeProgramType programming_type,
+	uint32_t write_address,
+	bool align_enable,
+	uint16_t align_to_bytes,
+	uint8_t align_padding_value)
+{
+	AT_CHECK_PARAM(ch, false)
+	
+	//barcode string
+	AT_CHECK_PARAM(barcode_string, false)
+	if (strlen(barcode_string) > sizeof(ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdStartOfflineWithBarcode.m_barcode_string) - 1)
+	{
+		_cmdSetLastError(ch, ATErrorSize);
+		return false;
+	}
+	memset(&ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdStartOfflineWithBarcode.m_barcode_string, 0,
+		sizeof(ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdStartOfflineWithBarcode.m_barcode_string));
+	strncpy(ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdStartOfflineWithBarcode.m_barcode_string, barcode_string,
+		MIN(sizeof(ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdStartOfflineWithBarcode.m_barcode_string) - 1, strlen(barcode_string)));
+
+	// barcode type
+	ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdStartOfflineWithBarcode.m_barcode_type = value_type;
+
+	// padding
+	ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdStartOfflineWithBarcode.m_align_type.m_enable = align_enable;
+	ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdStartOfflineWithBarcode.m_align_type.m_align_to_bytes = align_to_bytes;
+	ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdStartOfflineWithBarcode.m_align_type.m_padding_byte = align_padding_value;	
+
+	//programming type
+	ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdStartOfflineWithBarcode.m_program_type = programming_type;
+
+	// write address
+	ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdStartOfflineWithBarcode.m_write_address = write_address;
+
+	return _powerwriter_at_send_command(ch, ATCmdStartOfflineWithBarcode, PW_AT_TIMEOUT_BASE * 3);
+}
+
+/*
  * @brief start offline program
  * @pram 	ch: AT channel object
  * @return  Returns true on success, false otherwise
@@ -925,11 +979,11 @@ bool powerwriter_at_offline_status(
  * @brief powerwriter at broadcast
  * @pram 	ch: AT channel object
  *				bcdata:broadcast data
- *				bcsize:broadcast data size
- *				bcdir:broadcast direction
+ *				bc_size:broadcast data size
+ *				bc_dir:broadcast direction
  *				keepframe:Whether to keep the original AT frame
- *				waitrsp:Whether to wait for a response
- *				waitrsptimeout:if (waitrsp == true), set timeout for respone
+ *				wait_rsp:Whether to wait for a response
+ *				wait_rsp_timeout:if (wait_rsp == true), set timeout for response
  * notice:
  * 				The maximum data length for a single broadcast is 256.
  *				If the maximum data length exceeds 256, you need to subcontract the broadcast
@@ -939,25 +993,25 @@ bool powerwriter_at_offline_status(
 bool powerwriter_at_broadcast(
 	S_ATChannel *ch,
 	const void *bcdata,
-	size_t bcsize,
-	S_ATCmdBroadcastDir bcdir,
+	size_t bc_size,
+	S_ATCmdBroadcastDir bc_dir,
 	bool keepframe,
-	bool waitrsp,
-	S_ATCmdBroadcast *prsp,
-	int waitrsptimeout)
+	bool wait_rsp,
+	S_ATCmdBroadcast *p_rsp,
+	int wait_rsp_timeout)
 {
 	AT_CHECK_PARAM(ch, false)
 	AT_CHECK_PARAM(bcdata, false)
-	bcsize = MIN(bcsize, sizeof(ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdBroadcast.m_data));
-	if (bcsize)
+	bc_size = MIN(bc_size, sizeof(ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdBroadcast.m_data));
+	if (bc_size)
 	{
 		// set broadcast property
 		ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdBroadcast.m_keepATFrame = keepframe;
-		ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdBroadcast.m_dirType = bcdir;
-		ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdBroadcast.m_size = (uint32_t)bcsize;
-		memcpy(ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdBroadcast.m_data, bcdata, bcsize);
+		ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdBroadcast.m_dirType = bc_dir;
+		ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdBroadcast.m_size = (uint32_t)bc_size;
+		memcpy(ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdBroadcast.m_data, bcdata, bc_size);
 		// set timeout
-		int timeout = waitrsp ? waitrsptimeout : 0;
+		int timeout = wait_rsp ? wait_rsp_timeout : 0;
 		if (timeout < PW_AT_TIMEOUT_MIN)
 		{
 			timeout = PW_AT_TIMEOUT_MIN;
@@ -967,33 +1021,33 @@ bool powerwriter_at_broadcast(
 			switch (ch->m_cmdInput.m_payload.m_cmdType)
 			{
 			case ATCmdBroadcast:
-				if (prsp)
+				if (p_rsp)
 				{
-					*prsp = ch->m_cmdInput.m_payload.m_cmdProperty.m_ATCmdBroadcast;
+					*p_rsp = ch->m_cmdInput.m_payload.m_cmdProperty.m_ATCmdBroadcast;
 				}
 				return true;
 				break;
-			case ATCmdStatusError: /* respone is error, */
+			case ATCmdStatusError: /* response is error, */
 			default:
 				return false;
 			}
 		}
 		else
 		{
-			return waitrsp ? false : true;
+			return wait_rsp ? false : true;
 		}
 	}
 	_cmdSetLastError(ch, ATErrorSize);
 	return false;
 }
-// easy broadcast for no respone
+// easy broadcast for no response
 bool powerwriter_at_easy_broadcast_no_rsp(
 	S_ATChannel *ch,
 	const void *bcdata,
-	size_t bcsize,
-	S_ATCmdBroadcastDir bcdir)
+	size_t bc_size,
+	S_ATCmdBroadcastDir bc_dir)
 {
-	return powerwriter_at_broadcast(ch, bcdata, bcsize, bcdir, false, false, NULL, 0);
+	return powerwriter_at_broadcast(ch, bcdata, bc_size, bc_dir, false, false, NULL, 0);
 }
 
 /*
