@@ -108,3 +108,9 @@ ATCmdStartOfflineWithBarcode 和 ATCmdStartOffline 命令类似，也是用于�
 - 本命令本身不返回烧录进度；离线烧录进度通过 `ATCmdGetOfflineStatus` 查询。
 - 码字符串以 NUL 结尾；设备应按 `m_cmdSize` 读取实际 property 长度，不要只按 `sizeof(S_ATCmdStartOfflineWithBarcode)` 假定固定长度。当前 AT core 发送固定大小 2348 字节的 property。
 
+API 侧校验：
+
+- `barcode_string` 为 NULL 或空字符串时返回 false（`ATErrorNullValue`）。
+- 字符串长度超过 2331 字节时返回 false（`ATErrorSize`）。
+- `value_type`、`programming_type`、对齐参数和写入地址由固件按实际支持范围校验。
+

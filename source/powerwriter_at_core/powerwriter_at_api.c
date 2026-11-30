@@ -912,9 +912,13 @@ bool powerwriter_at_offline_start_with_barcode(
 	uint8_t align_padding_value)
 {
 	AT_CHECK_PARAM(ch, false)
-	
-	//barcode string
-	AT_CHECK_PARAM(barcode_string, false)
+
+	// barcode string
+	if (barcode_string == NULL || barcode_string[0] == '\0')
+	{
+		_cmdSetLastError(ch, ATErrorNullValue);
+		return false;
+	}
 	if (strlen(barcode_string) > sizeof(ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdStartOfflineWithBarcode.m_barcode_string) - 1)
 	{
 		_cmdSetLastError(ch, ATErrorSize);
