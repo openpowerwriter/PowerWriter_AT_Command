@@ -35,6 +35,7 @@ from ctypes import (
     c_int,
     c_int32,
     c_uint8,
+    c_uint16,
     c_uint32,
     c_void_p,
     string_at,
@@ -330,6 +331,11 @@ def _configure(lib: ctypes.CDLL) -> None:
     lib.pwat_project_load.restype = c_int
     lib.pwat_offline_start.argtypes = [c_void_p]
     lib.pwat_offline_start.restype = c_int
+    lib.pwat_offline_start_with_barcode.argtypes = [
+        c_void_p, c_char_p, c_uint32, c_uint32, c_uint32,
+        c_int, c_uint16, c_uint8,
+    ]
+    lib.pwat_offline_start_with_barcode.restype = c_int
     lib.pwat_offline_status.argtypes = [c_void_p, POINTER(OfflineStatusStruct)]
     lib.pwat_offline_status.restype = c_int
     lib.pwat_project_switch.argtypes = [c_void_p, c_int, c_char_p, c_char_p]
@@ -723,6 +729,30 @@ class Bridge:
 
     def offline_start(self) -> None:
         self._check(self.library.pwat_offline_start(self._handle), "start offline write")
+
+    def offline_start_with_barcode(
+        self,
+        barcode: bytes,
+        value_type: int,
+        programming_type: int,
+        write_address: int,
+        align_enable: bool,
+        align_to_bytes: int,
+        align_padding_value: int,
+    ) -> None:
+        self._check(
+            self.library.pwat_offline_start_with_barcode(
+                self._handle,
+                c_char_p(barcode),
+                int(value_type),
+                int(programming_type),
+                int(write_address),
+                1 if align_enable else 0,
+                int(align_to_bytes),
+                int(align_padding_value),
+            ),
+            "start offline write with barcode",
+        )
 
     def offline_status(self) -> OfflineStatus:
         value = OfflineStatusStruct()

@@ -207,6 +207,8 @@ python powerwriter_at_cli.py -prj-ld -f stm32f071.pkg
 python powerwriter_at_cli.py -prj-sw -mode 1 -f stm32f071.pkg
 python powerwriter_at_cli.py -prj-dis
 python powerwriter_at_cli.py -start
+python powerwriter_at_cli.py -barcode-start -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
+python powerwriter_at_cli.py -barcode-start -image qr.png
 python powerwriter_at_cli.py -offline-status
 python powerwriter_at_cli.py -factory-sram-fw -t 1000
 python powerwriter_at_cli.py -factory-flash-fw -t 1000
@@ -224,6 +226,25 @@ python powerwriter_at_cli.py -scan
 - 广播方向：C++ 的 `usbtouart` 对应 Python 的 `cdc2uart`，`uarttousb`
   对应 `uart2cdc`。
 - 原有子命令（`info`、`read`、`write` 等）继续可用。
+- `-barcode-start` 支持 `-code` 或 `-image`，并可配合 `-barcode-type`、`-program`、`-addr`、`-align`、`-align-to`、`-padding`；等价于子命令 `offline-start-with-barcode`。扁平参数使用 `-barcode-type`，避免与 `-reset -type` 的复位类型冲突；子命令仍使用 `--type`。
+
+条码参数取值：
+
+| 参数 | 取值 | 含义 |
+| --- | --- | --- |
+| `-program` / `--program` | `program-only` / `0` | 仅把码值写入目标，不启动离线烧录 |
+| | `with-offline` / `1` | 执行离线编程，并在该过程中写入条码数据（默认） |
+| `-barcode-type` / `--type` | `string-little` / `0` | 字符串，小端 |
+| | `string-big` / `1` | 字符串，大端 |
+| | `bcd8421-compressed-little` / `2` | BCD8421 压缩，小端 |
+| | `bcd8421-compressed-big` / `3` | BCD8421 压缩，大端 |
+| | `bcd8421-uncompressed-little` / `4` | BCD8421 非压缩，小端 |
+| | `bcd8421-uncompressed-big` / `5` | BCD8421 非压缩，大端 |
+| | `decimal-little` / `6` | 十进制，小端 |
+| | `decimal-big` / `7` | 十进制，大端 |
+| | `hexadecimal-little` / `8` | 十六进制，小端 |
+| | `hexadecimal-big` / `9` | 十六进制，大端 |
+| | `four-char-big` / `10` | 四字符一组，大端 |
 
 ### 在线操作（需要先连接目标芯片）
 
@@ -264,6 +285,11 @@ python powerwriter_at_cli.py --port COM3 project-load app.pkg --name "项目.pkg
 python powerwriter_at_cli.py --port COM3 project-disable -y
 python powerwriter_at_cli.py --port COM3 offline-start -y     # 启动离线烧录
 python powerwriter_at_cli.py --port COM3 offline-status       # 查询一次进度
+python powerwriter_at_cli.py --port COM3 offline-start-with-barcode \
+  --code 1234567890 --type string-little --program with-offline \
+  --address 0x08001000 -y                                     # 使用码值启动
+python powerwriter_at_cli.py --port COM3 offline-start-with-barcode \
+  --image qr.png --type string-little --program with-offline -y  # 从二维码/条形码图片解码
 python powerwriter_at_cli.py --port COM3 project-switch "项目.pkg" --reload
 ```
 
@@ -309,7 +335,7 @@ python powerwriter_at_gui.py
 | 设备信息 | `get_writer_info`、绑定库信息、关于 |
 | 设备配置 | `get_writer_config` / `set_writer_config`、`set_baudrate` |
 | 在线操作 | `target_connect` / `target_status` / `target_get_id` / `target_read` / `target_write_prepare` / `target_write` / `target_erase` / `target_erase_sector` / `target_read_ob` / `target_write_vendor_ob` / `target_write_user_ob` / `target_reset` / 工厂固件 |
-| 脱机编程 | `project_info` / `project_load` / `project_disable` / `offline_start` / `offline_status` / `project_switch` |
+| 脱机编程 | `project_info` / `project_load` / `project_disable` / `offline_start` / `offline_start_with_barcode` / `offline_status` / `project_switch` |
 | 广播 | `broadcast`（无需应答 / 等待响应） |
 | 示例流程 | 与 `samples.c` 对应的完整调用顺序，可运行安全流程或破坏性流程 |
 | 日志 | 通信帧、错误、进度；可保存 |
@@ -335,7 +361,10 @@ GUI 连接栏右侧提供语言选择，首次启动自动匹配系统语言，�
 GUI 默认最大化启动，按钮会根据当前语言文字长度自适应；“在线操作”页写入
 `.hex`/`.ihx` 时会自动解析多段地址并禁用地址输入框，`.bin`/`.img` 仍使用显式地址。
 “脱机编程”页启动脱机烧录后自动轮询状态，并提供“停止轮询”；切换工程成功后会
-显示成功提示和日志。
+显示成功提示和日志。页面下方的 `Start with Barcode` 区域可以手动输入码值，或
+点击 `Browse...` 选择二维码/条形码图片自动解码；可设置条码类型、编程模式、
+写入地址、对齐开关、对齐字节数和填充字节，然后点击 `Start with barcode` 启动
+并自动轮询离线状态。图片解码使用 OpenCV（构建时已打包），手动输入不需要它。
 
 ## 打包为独立 EXE（无外部依赖）
 
@@ -463,6 +492,7 @@ python -m unittest discover -s tests -v
 | `target_reset` | `reset` | 复位 |
 | `project_info` / `project_load` / `project_disable` | 同名命令 | 离线项目 |
 | `offline_start` / `offline_status` | `offline-start` / `offline-status` | 离线烧录 |
+| `offline_start_with_barcode` | `offline-start-with-barcode` / `barcode-start` | 脱机编程 → Start with Barcode |
 | `project_switch` | `project-switch` | 切换工程 |
 | `easy_broadcast_no_rsp` / `broadcast` | `broadcast`（`--wait-rsp`） | 广播 |
 | `factory_run_sram_fw` / `_flash_fw` | `factory-sram` / `factory-flash` | 工厂测试 |

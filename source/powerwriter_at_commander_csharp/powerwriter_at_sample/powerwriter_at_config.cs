@@ -20,5 +20,6 @@ namespace powerwriter_at_config
         public const int PW_AT_DEFAULT_BAUDRATE = 9600;         		// PowerWriter AT command default baud rate
         public const int PW_AT_TIMEOUT_BASE = 5000;                     // PowerWriter AT command timeout general
         public const int PW_AT_TIMEOUT_MIN = 100;                       // PowerWriter AT command timeout min
+        public const int BARCODE_MAX_STRING_SIZE = 2332;                // Barcode buffer size (2331 data bytes + NUL)
     };
 }

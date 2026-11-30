@@ -290,6 +290,43 @@ namespace powerwriter_at_type
         //}
     };
 
+    // Barcode value type (matches E_BarcodeValueType in powerwriter_at_type.h)
+    public enum E_BarcodeValueType : uint
+    {
+        BarcodeStringLittle = 0,
+        BarcodeStringBig,
+        BarcodeBCD8421CompressedLittle,
+        BarcodeBCD8421CompressedBig,
+        BarcodeBCD8421UncompressedLittle,
+        BarcodeBCD8421UncompressedBig,
+        BarcodeDecimalLittle,
+        BarcodeDecimalBig,
+        BarcodeHexadecimalLittle,
+        BarcodeHexadecimalBig,
+        Barcode4charBig,
+
+        BarcodeMaxType = 0xFFFFFFFF
+    };
+
+    // Barcode alignment configuration (packed 1-byte layout)
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    public struct S_BarcodeAlignType
+    {
+        [MarshalAs(UnmanagedType.I1)]
+        public bool m_enable;
+        public UInt16 m_align_to_bytes;
+        public UInt8 m_padding_byte;
+    };
+
+    // Barcode programming type (matches E_BarcodeProgramType)
+    public enum E_BarcodeProgramType : uint
+    {
+        BarcodeProgramOnly = 0,
+        BarcodeProgramWithOffline,
+
+        BarcodeProgramMaxType = 0xFFFFFFFF
+    };
+
     //typedef void (* ATProgress) (S_ATCmdStatusProgress* pp);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate void ATProgress(ref S_ATCmdStatusProgress pp);

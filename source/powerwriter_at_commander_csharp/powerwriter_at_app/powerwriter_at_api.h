@@ -42,11 +42,11 @@ PW_AT_API_EXPORT const S_ATCmdFrame *powerwriter_at_received_frame(S_ATChannel *
 // Get last error code
 PW_AT_API_EXPORT E_ATCmdError powerwriter_at_last_error(S_ATChannel *ch);
 // Get PowerWriter Information
-PW_AT_API_EXPORT bool powerwriter_at_get_writerinfo(S_ATChannel *ch, S_ATCmdRspWriterInfo *info);
+PW_AT_API_EXPORT bool powerwriter_at_get_writer_info(S_ATChannel *ch, S_ATCmdRspWriterInfo *info);
 // Get PowerWriter configuration
-PW_AT_API_EXPORT bool powerwriter_at_get_writerconfig(S_ATChannel *ch, S_ATCmdRspWriterCfg *cfg);
+PW_AT_API_EXPORT bool powerwriter_at_get_writer_config(S_ATChannel *ch, S_ATCmdRspWriterCfg *cfg);
 // Set PowerWriter configuration
-PW_AT_API_EXPORT bool powerwriter_at_set_writerconfig(S_ATChannel *ch, const S_ATCmdRspWriterCfg *cfg);
+PW_AT_API_EXPORT bool powerwriter_at_set_writer_config(S_ATChannel *ch, const S_ATCmdRspWriterCfg *cfg);
 // Set PowerWriter AT baudrate
 PW_AT_API_EXPORT bool powerwriter_at_set_baudrate(S_ATChannel *ch, int baudrate);
 // Init target connnect
@@ -81,6 +81,11 @@ PW_AT_API_EXPORT bool powerwriter_at_project_disable(S_ATChannel *ch);
 PW_AT_API_EXPORT bool powerwriter_at_project_load(S_ATChannel *ch, const char *prj_name, const char *password, const void *prj_data, size_t prj_size, ATProgress p_cb);
 // start offline program
 PW_AT_API_EXPORT bool powerwriter_at_offline_start(S_ATChannel *ch);
+// start offline program with barcode
+PW_AT_API_EXPORT bool powerwriter_at_offline_start_with_barcode(S_ATChannel *ch,
+	const char *barcode_string, E_BarcodeValueType value_type,
+	E_BarcodeProgramType programming_type, uint32_t write_address,
+	bool align_enable, uint16_t align_to_bytes, uint8_t align_padding_value);
 // query offline status
 PW_AT_API_EXPORT bool powerwriter_at_offline_status(S_ATChannel *ch, S_ATCmdStatus *ps);
 // switch offline project

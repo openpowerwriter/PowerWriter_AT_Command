@@ -167,6 +167,13 @@ PWAT_API int pwat_project_load(void *handle, const char *name, const char *passw
                                const uint8_t *data, uint32_t size,
                                PWAT_PROGRESS_CB progress_cb, void *user);
 PWAT_API int pwat_offline_start(void *handle);
+PWAT_API int pwat_offline_start_with_barcode(void *handle, const char *barcode_string,
+                                             uint32_t value_type,
+                                             uint32_t programming_type,
+                                             uint32_t write_address,
+                                             int align_enable,
+                                             uint16_t align_to_bytes,
+                                             uint8_t align_padding_value);
 PWAT_API int pwat_offline_status(void *handle, PWAT_OFFLINE_STATUS *status);
 PWAT_API int pwat_project_switch(void *handle, int reload_type,
                                  const char *name, const char *password);

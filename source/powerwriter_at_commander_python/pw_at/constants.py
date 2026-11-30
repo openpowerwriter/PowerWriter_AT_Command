@@ -264,6 +264,68 @@ class SwitchReloadType(IntEnum):
     RELOAD = 1  # Reload the project
 
 
+# Barcode data representation (matches E_BarcodeValueType)
+class BarcodeValueType(IntEnum):
+    STRING_LITTLE = 0
+    STRING_BIG = 1
+    BCD8421_COMPRESSED_LITTLE = 2
+    BCD8421_COMPRESSED_BIG = 3
+    BCD8421_UNCOMPRESSED_LITTLE = 4
+    BCD8421_UNCOMPRESSED_BIG = 5
+    DECIMAL_LITTLE = 6
+    DECIMAL_BIG = 7
+    HEXADECIMAL_LITTLE = 8
+    HEXADECIMAL_BIG = 9
+    FOUR_CHAR_BIG = 10
+
+
+# Barcode programming mode (matches E_BarcodeProgramType)
+class BarcodeProgramType(IntEnum):
+    PROGRAM_ONLY = 0
+    WITH_OFFLINE = 1
+
+
+BARCODE_MAX_STRING_SIZE = 2331  # Maximum barcode data bytes (QR v40, byte mode, ECC M)
+
+BARCODE_VALUE_TYPE_LABELS = {
+    BarcodeValueType.STRING_LITTLE: "String (little endian)",
+    BarcodeValueType.STRING_BIG: "String (big endian)",
+    BarcodeValueType.BCD8421_COMPRESSED_LITTLE: "BCD8421 compressed (little endian)",
+    BarcodeValueType.BCD8421_COMPRESSED_BIG: "BCD8421 compressed (big endian)",
+    BarcodeValueType.BCD8421_UNCOMPRESSED_LITTLE: "BCD8421 uncompressed (little endian)",
+    BarcodeValueType.BCD8421_UNCOMPRESSED_BIG: "BCD8421 uncompressed (big endian)",
+    BarcodeValueType.DECIMAL_LITTLE: "Decimal (little endian)",
+    BarcodeValueType.DECIMAL_BIG: "Decimal (big endian)",
+    BarcodeValueType.HEXADECIMAL_LITTLE: "Hexadecimal (little endian)",
+    BarcodeValueType.HEXADECIMAL_BIG: "Hexadecimal (big endian)",
+    BarcodeValueType.FOUR_CHAR_BIG: "Four-character string (big endian)",
+}
+
+BARCODE_PROGRAM_LABELS = {
+    BarcodeProgramType.PROGRAM_ONLY: "Program barcode only",
+    BarcodeProgramType.WITH_OFFLINE: "Program barcode during offline programming",
+}
+
+BARCODE_VALUE_TYPE_NAMES = {
+    "string-little": BarcodeValueType.STRING_LITTLE,
+    "string-big": BarcodeValueType.STRING_BIG,
+    "bcd8421-compressed-little": BarcodeValueType.BCD8421_COMPRESSED_LITTLE,
+    "bcd8421-compressed-big": BarcodeValueType.BCD8421_COMPRESSED_BIG,
+    "bcd8421-uncompressed-little": BarcodeValueType.BCD8421_UNCOMPRESSED_LITTLE,
+    "bcd8421-uncompressed-big": BarcodeValueType.BCD8421_UNCOMPRESSED_BIG,
+    "decimal-little": BarcodeValueType.DECIMAL_LITTLE,
+    "decimal-big": BarcodeValueType.DECIMAL_BIG,
+    "hexadecimal-little": BarcodeValueType.HEXADECIMAL_LITTLE,
+    "hexadecimal-big": BarcodeValueType.HEXADECIMAL_BIG,
+    "four-char-big": BarcodeValueType.FOUR_CHAR_BIG,
+}
+
+BARCODE_PROGRAM_NAMES = {
+    "program-only": BarcodeProgramType.PROGRAM_ONLY,
+    "with-offline": BarcodeProgramType.WITH_OFFLINE,
+}
+
+
 # User-facing English labels used by the CLI and GUI.
 RESET_TYPE_NAMES = {
     "hw-keep-low": ResetType.HW_KEEP_LOW,

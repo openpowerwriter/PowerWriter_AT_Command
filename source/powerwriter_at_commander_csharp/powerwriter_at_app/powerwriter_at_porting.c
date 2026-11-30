@@ -41,9 +41,9 @@
  */
 uint32_t GetSystemTick()
 {
-#ifdef __arm__ /* arm complier */
+#ifdef __arm__ /* arm compiler */
 	return HAL_GetTick();
-#else /* other complier in client */
+#else /* other compiler in client */
 	return (int)clock();
 #endif
 }
@@ -85,7 +85,7 @@ extern "C"
 /* crc */
 uint32_t GetCrc32(const void *data, size_t size)
 {
-#ifdef POWERWRITER_AT_HWCRC_ENABLE
+#ifdef POWERWRITER_AT_HW_CRC_ENABLE
 	/*
 		CRC Setting Reference
 		Polynomial 				: 0x04C11DB7

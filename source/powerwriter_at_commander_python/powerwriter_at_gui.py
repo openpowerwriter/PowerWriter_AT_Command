@@ -29,6 +29,8 @@ from tkinter import scrolledtext
 
 from pw_at import (
     ATError,
+    BarcodeProgramType,
+    BarcodeValueType,
     BroadcastDir,
     ClockType,
     EraseType,
@@ -40,7 +42,10 @@ from pw_at import (
     ResetType,
     __version__,
 )
+from pw_at.barcode_image import BarcodeImageError, decode_barcode_image
 from pw_at.constants import (
+    BARCODE_PROGRAM_LABELS,
+    BARCODE_VALUE_TYPE_LABELS,
     BROADCAST_DIR_LABELS,
     CLOCK_LABELS,
     ERASE_TYPE_LABELS,
@@ -998,6 +1003,17 @@ class PowerWriterGui:
         self.switch_password_var = tk.StringVar()
         self.switch_reload_var = tk.BooleanVar(value=False)
 
+        self.barcode_value_var = tk.StringVar()
+        self.barcode_type_var = tk.StringVar(
+            value=BARCODE_VALUE_TYPE_LABELS[BarcodeValueType.STRING_LITTLE])
+        self.barcode_program_var = tk.StringVar(
+            value=BARCODE_PROGRAM_LABELS[BarcodeProgramType.WITH_OFFLINE])
+        self.barcode_address_var = tk.StringVar(value="0x08001000")
+        self.barcode_align_var = tk.BooleanVar(value=False)
+        self.barcode_align_to_var = tk.StringVar(value="4")
+        self.barcode_padding_var = tk.StringVar(value="0xFF")
+        self._barcode_preview_ref = None
+
         self.broadcast_dir_var = tk.StringVar(value=list(BROADCAST_DIR_LABELS.values())[0])
         self.broadcast_hex_var = tk.BooleanVar(value=False)
         self.broadcast_keep_var = tk.BooleanVar(value=False)
@@ -1082,6 +1098,8 @@ class PowerWriterGui:
             (self.cfg_ob_combo, list(OB_UPDATE_LABELS.values())),
             (self.cfg_reset_pin_combo, list(RESET_TYPE_LABELS.values())),
             (self.reset_combo, list(RESET_TYPE_LABELS.values())),
+            (self.barcode_type_combo, list(BARCODE_VALUE_TYPE_LABELS.values())),
+            (self.barcode_program_combo, list(BARCODE_PROGRAM_LABELS.values())),
             (self.broadcast_dir_combo, list(BROADCAST_DIR_LABELS.values())),
         ]
 
@@ -1420,6 +1438,81 @@ class PowerWriterGui:
             .grid(row=0, column=4, padx=(0, 12))
         ttk.Button(switch, text="Switch", command=self._project_switch)\
             .grid(row=0, column=5)
+
+        barcode = ttk.LabelFrame(tab, text="Start with Barcode", padding=8)
+        barcode.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        barcode.columnconfigure(0, weight=1)
+
+        barcode_left = ttk.Frame(barcode)
+        barcode_left.grid(row=0, column=0, sticky="nsew")
+        barcode_left.columnconfigure(1, weight=1)
+
+        ttk.Label(barcode_left, text="Barcode value:")\
+            .grid(row=0, column=0, sticky="w")
+        ttk.Entry(barcode_left, textvariable=self.barcode_value_var)\
+            .grid(row=0, column=1, sticky="ew", padx=(4, 4))
+        ttk.Button(barcode_left, text="Browse...", command=self._barcode_browse_image)\
+            .grid(row=0, column=2, padx=(0, 4))
+        ttk.Button(barcode_left, text="Clear", command=self._barcode_clear)\
+            .grid(row=0, column=3)
+
+        barcode_options = ttk.Frame(barcode_left)
+        barcode_options.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(6, 0))
+        ttk.Label(barcode_options, text="Barcode type:").pack(side="left")
+        self.barcode_type_combo = ttk.Combobox(
+            barcode_options, textvariable=self.barcode_type_var,
+            values=list(BARCODE_VALUE_TYPE_LABELS.values()),
+            state="readonly", width=42)
+        self.barcode_type_combo.pack(side="left", padx=(4, 12))
+        ttk.Label(barcode_options, text="Programming:").pack(side="left")
+        self.barcode_program_combo = ttk.Combobox(
+            barcode_options, textvariable=self.barcode_program_var,
+            values=list(BARCODE_PROGRAM_LABELS.values()),
+            state="readonly", width=44)
+        self.barcode_program_combo.pack(side="left", padx=(4, 12))
+        ttk.Label(barcode_options, text="Address:").pack(side="left")
+        ttk.Entry(barcode_options, textvariable=self.barcode_address_var, width=12)\
+            .pack(side="left", padx=(4, 0))
+
+        barcode_align = ttk.Frame(barcode_left)
+        barcode_align.grid(row=2, column=0, columnspan=4, sticky="ew", pady=(6, 0))
+        ttk.Checkbutton(barcode_align, text="Enable alignment",
+                        variable=self.barcode_align_var).pack(side="left")
+        ttk.Label(barcode_align, text="Align to bytes:").pack(side="left", padx=(12, 4))
+        align_to_entry = ttk.Entry(
+            barcode_align, textvariable=self.barcode_align_to_var, width=8)
+        align_to_entry.pack(side="left")
+        ttk.Label(barcode_align, text="Padding byte:").pack(side="left", padx=(12, 4))
+        padding_entry = ttk.Entry(
+            barcode_align, textvariable=self.barcode_padding_var, width=8)
+        padding_entry.pack(side="left")
+
+        def update_align_state(*_args):
+            state = "normal" if self.barcode_align_var.get() else "disabled"
+            align_to_entry.configure(state=state)
+            padding_entry.configure(state=state)
+
+        self.barcode_align_var.trace_add("write", update_align_state)
+        update_align_state()
+
+        barcode_run = ttk.Frame(barcode_left)
+        barcode_run.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(8, 0))
+        ttk.Button(barcode_run, text="Start with barcode", command=self._barcode_start)\
+            .pack(side="left")
+        ttk.Label(barcode_run,
+                  text="Enter a value or decode one from a QR/barcode image.",
+                  style="Hint.TLabel").pack(side="left", padx=(12, 0))
+        ttk.Label(barcode_left, textvariable=self.offline_status_var)\
+            .grid(row=4, column=0, columnspan=4, sticky="w", pady=(8, 0))
+
+        preview = ttk.LabelFrame(barcode, text="Image preview", padding=4)
+        preview.grid(row=0, column=1, sticky="ns", padx=(12, 0))
+        preview_box = ttk.Frame(preview, width=210, height=160)
+        preview_box.pack(fill="both", expand=True)
+        preview_box.pack_propagate(False)
+        self.barcode_preview_label = ttk.Label(
+            preview_box, text="No image selected", anchor="center", relief="sunken")
+        self.barcode_preview_label.pack(fill="both", expand=True)
 
     def _build_broadcast_tab(self) -> None:
         tab = ttk.Frame(self.notebook, padding=12)
@@ -2400,12 +2493,15 @@ class PowerWriterGui:
                 self._t("Confirm"),
                 self._t("About to start an offline write (this erases/writes the target chip). Continue?")):
             return
+        self._start_offline_and_poll(lambda: self.client.offline_start())
+
+    def _start_offline_and_poll(self, start_call) -> None:
         self.offline_stop.clear()
         self.offline_status_var.set(self._t("Starting..."))
         self.offline_progress.configure(value=0, maximum=100)
 
         def task():
-            self.client.offline_start()
+            start_call()
             self._post(lambda: self.offline_status_var.set(
                 self._t("Offline write started")))
             deadline = time.monotonic() + 180.0
@@ -2441,6 +2537,117 @@ class PowerWriterGui:
                 "warn", "Offline polling stopped"))
 
         self._run(task)
+
+    def _barcode_browse_image(self) -> None:
+        path = filedialog.askopenfilename(
+            title=self._t("Select a QR or barcode image"),
+            filetypes=[
+                (self._t("Image files"),
+                 "*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff"),
+                (self._t("All files"), "*.*"),
+            ])
+        if not path:
+            return
+        try:
+            code = decode_barcode_image(path)
+        except BarcodeImageError as exc:
+            messagebox.showerror(
+                self._t("Barcode image"),
+                self._t("Failed to decode image: %s", exc))
+            return
+        self.barcode_value_var.set(code)
+        self._barcode_show_preview(path)
+        self._append_log("info", "Decoded barcode from image: %s" % path)
+
+    def _barcode_show_preview(self, path: str) -> None:
+        # Use the already bundled OpenCV to support PNG, JPEG, BMP and TIFF;
+        # Tk only receives the resized PNG.
+        try:
+            import base64
+            import cv2
+            import numpy as np
+
+            data = np.fromfile(path, dtype=np.uint8)
+            image = cv2.imdecode(data, cv2.IMREAD_COLOR)
+            if image is None:
+                raise ValueError("unsupported image")
+            height, width = image.shape[:2]
+            scale = min(
+                1.0,
+                200.0 / max(width, 1),
+                150.0 / max(height, 1),
+            )
+            if scale < 1.0:
+                image = cv2.resize(
+                    image,
+                    (max(1, int(width * scale)), max(1, int(height * scale))),
+                    interpolation=cv2.INTER_AREA,
+                )
+            ok, encoded = cv2.imencode(".png", image)
+            if not ok:
+                raise ValueError("PNG encode failed")
+            photo = tk.PhotoImage(
+                data=base64.b64encode(encoded.tobytes()).decode("ascii"))
+        except Exception:
+            self.barcode_preview_label.configure(
+                image="", text=self._t("Image preview is unavailable"))
+            return
+        self._barcode_preview_ref = photo
+        self.barcode_preview_label.configure(image=photo, text="")
+
+    def _barcode_clear(self) -> None:
+        self.barcode_value_var.set("")
+        self._barcode_preview_ref = None
+        self.barcode_preview_label.configure(
+            image="", text=self._t("No image selected"))
+
+    def _barcode_start(self) -> None:
+        if self.client is None or not self.client.is_open:
+            messagebox.showwarning(
+                self._t("Not connected"),
+                self._t("Connect the PowerWriter device first"))
+            return
+        code = self.barcode_value_var.get()
+        if not code:
+            messagebox.showwarning(
+                self._t("Barcode value"),
+                self._t("Barcode value is required"))
+            return
+        try:
+            address = self._collect_int(
+                self.barcode_address_var, "Address:", 0xFFFFFFFF)
+            align_to = self._collect_int(
+                self.barcode_align_to_var, "Align to bytes:", 0xFFFF)
+            padding = self._collect_int(
+                self.barcode_padding_var, "Padding byte:", 0xFF)
+        except ValueError as exc:
+            messagebox.showerror(self._t("Barcode value"), str(exc))
+            return
+
+        type_by_label = self._translated_value_map(BARCODE_VALUE_TYPE_LABELS)
+        value_type = type_by_label.get(
+            self.barcode_type_var.get(), BarcodeValueType.STRING_LITTLE)
+        program_by_label = self._translated_value_map(BARCODE_PROGRAM_LABELS)
+        programming_type = program_by_label.get(
+            self.barcode_program_var.get(), BarcodeProgramType.WITH_OFFLINE)
+        align_enable = self.barcode_align_var.get()
+
+        display = code if len(code) <= 64 else code[:61] + "..."
+        if not messagebox.askyesno(
+                self._t("Confirm"),
+                self._t("About to start an offline write with barcode %s "
+                        "(this erases/writes the target chip). Continue?", display)):
+            return
+        self._start_offline_and_poll(
+            lambda: self.client.offline_start_with_barcode(
+                code,
+                value_type=value_type,
+                programming_type=programming_type,
+                write_address=address,
+                align_enable=align_enable,
+                align_to_bytes=align_to,
+                align_padding_value=padding,
+            ))
 
     def _offline_progress(self, processed: int, total: int) -> None:
         if total and processed > total:

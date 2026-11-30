@@ -141,6 +141,7 @@ powerwriter_at_cli_python.exe -scan
 | `-prj-sw -mode 0\|1 -f FILE [-pwd PWD]` | 切换工程，`1` 表示重新加载 |
 | `-prj-dis` | 禁用离线工程 |
 | `-start` | 启动离线烧录 |
+| `-barcode-start -code CODE \| -image FILE [-barcode-type TYPE] [-program MODE] [-addr ADDR] [-align] [-align-to N] [-padding N]` | 使用码值或图片启动离线烧录 |
 | `-offline-status` | 查询一次离线烧录状态 |
 | `-factory-sram-fw -t MS` | 运行工厂 SRAM 固件 |
 | `-factory-flash-fw -t MS` | 运行工厂 Flash 固件 |
@@ -166,6 +167,38 @@ powerwriter_at_cli_python.exe -scan
 | `-wtrsp true\|false` | 是否等待广播响应 |
 | `-mode N` | `0` 继续，`1` 重新加载 |
 | `-fw-num N` | 保留参数；Python 版仅写 `.bin`，此参数被忽略 |
+
+条码参数（`-barcode-start`；子命令等价写法为
+`offline-start-with-barcode --code/--image/--type/--program/--address/--align/--align-to/--padding`）：
+
+| 参数 | 取值 | 含义 |
+|---|---|---|
+| `-code TEXT` / `--code` | 文本 | 条码值，与 `-image` 二选一 |
+| `-image FILE` / `--image` | 文件 | 从二维码/条形码图片解码码值 |
+| `-program MODE` / `--program` | `program-only` / `0` | 仅写入条码，不启动离线烧录 |
+| | `with-offline` / `1` | 执行离线编程，并在该过程中写入条码（默认） |
+| `-barcode-type TYPE` / `--type` | `string-little` / `0` | 字符串，小端 |
+| | `string-big` / `1` | 字符串，大端 |
+| | `bcd8421-compressed-little` / `2` | BCD8421 压缩，小端 |
+| | `bcd8421-compressed-big` / `3` | BCD8421 压缩，大端 |
+| | `bcd8421-uncompressed-little` / `4` | BCD8421 非压缩，小端 |
+| | `bcd8421-uncompressed-big` / `5` | BCD8421 非压缩，大端 |
+| | `decimal-little` / `6` | 十进制，小端 |
+| | `decimal-big` / `7` | 十进制，大端 |
+| | `hexadecimal-little` / `8` | 十六进制，小端 |
+| | `hexadecimal-big` / `9` | 十六进制，大端 |
+| | `four-char-big` / `10` | 四字符一组，大端 |
+| `-addr ADDR` / `--address` | 地址 | 条码写入地址（默认 `0x08000000`） |
+| `-align` / `--align` | 开关 | 启用对齐 |
+| `-align-to N` / `--align-to` | 数字 | 对齐字节数（默认 4） |
+| `-padding N` / `--padding` | 数字 | 对齐填充字节（默认 `0xFF`） |
+
+示例：
+
+```bat
+powerwriter_at_cli_python.exe --port COM3 -barcode-start -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
+powerwriter_at_cli_python.exe --port COM3 -barcode-start -image qr.png -program with-offline -y
+```
 
 示例：
 
@@ -212,6 +245,7 @@ powerwriter_at_cli_python.exe --port COM3 -offline-status
 | `project-load` | `project-load FILE [--name NAME] [--password PWD] [--name-encoding ENC] [-y]` | 加载工程 |
 | `project-disable` | `project-disable [-y]` | 禁用工程 |
 | `offline-start` | `offline-start [-y]` | 启动离线烧录 |
+| `offline-start-with-barcode` | `offline-start-with-barcode (--code CODE \| --image FILE) [--type TYPE] [--program MODE] [--address ADDR] [--align] [--align-to BYTES] [--padding BYTE] [-y]` | 使用码值或图片启动离线烧录 |
 | `offline-status` | `offline-status` | 查询一次状态 |
 | `project-switch` | `project-switch NAME [--password PWD] [--reload] [--name-encoding ENC]` | 切换工程 |
 | `broadcast` | `broadcast DATA [--hex] [--dir DIR] [--keep-frame] [--wait-rsp] [--timeout MS]` | 广播 |
@@ -247,6 +281,8 @@ powerwriter_at_cli_python.exe --port COM3 project-info
 powerwriter_at_cli_python.exe --port COM3 connect
 powerwriter_at_cli_python.exe --port COM3 status
 powerwriter_at_cli_python.exe --port COM3 offline-start -y
+powerwriter_at_cli_python.exe --port COM3 offline-start-with-barcode --code 1234567890 --type string-little --program with-offline --address 0x08001000 -y
+powerwriter_at_cli_python.exe --port COM3 offline-start-with-barcode --image qr.png --type string-little --program with-offline -y
 powerwriter_at_cli_python.exe --port COM3 offline-status
 ```
 
@@ -282,6 +318,11 @@ powerwriter_at_cli_python.exe --port COM3 offline-status
    powerwriter_at_cli_python.exe --port COM3 offline-start -y
    powerwriter_at_cli_python.exe --port COM3 offline-status
    ```
+
+   如果需要在启动前写入码值，使用
+   `offline-start-with-barcode --code 1234567890`；也可以使用
+   `--image qr.png` 从二维码/条形码图片解码。`--type`、`--program`、
+   `--address`、`--align`、`--align-to`、`--padding` 与条码 API 参数一一对应。
 
 ### 4.7 `-setcfg` JSON 示例
 
@@ -424,6 +465,10 @@ powerwriter_at_gui_python.exe
   `Disable Project`。
 - `Offline Write`：`Start offline write`、`Query status`、`Stop polling`。
   启动后 GUI 会自动轮询脱机状态，直到完成、失败或手动停止。
+- `Start with Barcode`：手动输入码值，或点击 `Browse...` 选择二维码/条形码
+  图片自动解码；可设置条码类型、编程模式、写入地址、对齐开关、对齐字节数和
+  填充字节，然后点击 `Start with barcode` 启动，同样会自动轮询脱机状态。
+  图片解码使用打包进 EXE 的 OpenCV；手动输入不依赖它。
 - `Switch Project (PWX1)`：工程名、密码、重新加载选项、`Switch`。
   切换成功后会显示成功提示并写入日志。
 

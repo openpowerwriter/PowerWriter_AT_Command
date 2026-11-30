@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -29,6 +30,7 @@ from test_bridge import (                  # noqa: E402
     CMD_CONNECT_TARGET,
     CMD_GET_WRITER_INFO,
     CMD_READ_TARGET_MEMORY,
+    CMD_START_OFFLINE_WITH_BARCODE,
     DEMO_PKG,
     FakeDevice,
     LoopTransport,
@@ -253,6 +255,28 @@ class GuiSimulationTests(unittest.TestCase):
         app._offline_query()
         self.wait_idle()
         self.assertEqual(app.offline_status_var.get(), "Offline write completed")
+
+        # Barcode offline start
+        app.barcode_value_var.set("1234567890")
+        app.barcode_type_var.set(app._t("String (little endian)"))
+        app.barcode_program_var.set(app._t("Program barcode during offline programming"))
+        app.barcode_address_var.set("0x08001000")
+        app.barcode_align_var.set(True)
+        app.barcode_align_to_var.set("4")
+        app.barcode_padding_var.set("0xFF")
+        app._barcode_start()
+        self.wait_idle()
+        self.assertEqual(app.offline_status_var.get(), "Offline write completed")
+        self.assertIn(CMD_START_OFFLINE_WITH_BARCODE, self.device.commands)
+
+        # Image selection fills the barcode value (decoder is mocked here).
+        with mock.patch.object(
+                gui_module.filedialog, "askopenfilename", return_value=__file__), \
+             mock.patch.object(
+                gui_module, "decode_barcode_image", return_value="IMAGE-CODE"):
+            app._barcode_browse_image()
+        self.assertEqual(app.barcode_value_var.get(), "IMAGE-CODE")
+
         app.switch_name_var.set("demo.pkg")
         app._project_switch()
         self.wait_idle()

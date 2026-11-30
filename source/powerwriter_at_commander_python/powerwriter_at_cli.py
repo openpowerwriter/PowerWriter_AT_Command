@@ -17,6 +17,11 @@ Examples:
     python powerwriter_at_cli.py --port COM3 connect
     python powerwriter_at_cli.py --port COM3 read 0x08000000 256
     python powerwriter_at_cli.py --port COM3 write 0x08000000 app.bin -y
+    python powerwriter_at_cli.py --port COM3 offline-start-with-barcode \
+        --code 1234567890 --type string-little --program with-offline \
+        --address 0x08001000 -y
+    python powerwriter_at_cli.py --port COM3 offline-start-with-barcode \
+        --image qr.png --type string-little --program with-offline -y
 """
 
 from __future__ import annotations
@@ -33,6 +38,8 @@ from pw_at import (
     ATError,
     ATLibraryLoadError,
     ATLibraryNotFound,
+    BarcodeProgramType,
+    BarcodeValueType,
     BroadcastDir,
     ClockType,
     EraseType,
@@ -50,6 +57,8 @@ from pw_at import (
     load_library,
     platform_tag,
 )
+from pw_at.barcode_image import BarcodeImageError, decode_barcode_image
+from pw_at.constants import BARCODE_PROGRAM_NAMES, BARCODE_VALUE_TYPE_NAMES
 from pw_at.demo import (
     DEFAULT_PROJECT,
     DEFAULT_PROJECT_NAME,
@@ -81,6 +90,36 @@ BOOL_MAP = {"on": 1, "off": 0, "1": 1, "0": 0}
 # ---------------------------------------------------------------------------
 def parse_int(text: str) -> int:
     return int(text, 0)
+
+
+def parse_barcode_value_type(text: str) -> int:
+    key = text.strip().lower()
+    if key in BARCODE_VALUE_TYPE_NAMES:
+        return int(BARCODE_VALUE_TYPE_NAMES[key])
+    try:
+        value = int(text, 0)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            "invalid barcode type %r; use %s or a numeric value"
+            % (text, ", ".join(sorted(BARCODE_VALUE_TYPE_NAMES))))
+    if not 0 <= value <= 0xFFFFFFFF:
+        raise argparse.ArgumentTypeError("barcode type must be 0..0xFFFFFFFF")
+    return value
+
+
+def parse_barcode_program_type(text: str) -> int:
+    key = text.strip().lower()
+    if key in BARCODE_PROGRAM_NAMES:
+        return int(BARCODE_PROGRAM_NAMES[key])
+    try:
+        value = int(text, 0)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            "invalid barcode program type %r; use %s or a numeric value"
+            % (text, ", ".join(sorted(BARCODE_PROGRAM_NAMES))))
+    if not 0 <= value <= 0xFFFFFFFF:
+        raise argparse.ArgumentTypeError("barcode program type must be 0..0xFFFFFFFF")
+    return value
 
 
 def make_logger(args):
@@ -485,6 +524,35 @@ def cmd_offline_start(args) -> int:
     return 0
 
 
+def cmd_offline_start_with_barcode(args) -> int:
+    if args.image:
+        try:
+            code = decode_barcode_image(args.image)
+        except BarcodeImageError as exc:
+            raise SystemExit("Failed to decode barcode image: %s" % exc)
+    else:
+        code = args.code
+    if not code:
+        raise SystemExit("Barcode value is empty")
+    display = code if len(code) <= 64 else code[:61] + "..."
+    confirm(args,
+            "This will start offline programming with barcode %r "
+            "(erasing/writing the target chip). Continue?" % display)
+    with open_device(args) as pw:
+        pw.offline_start_with_barcode(
+            code,
+            value_type=args.value_type,
+            programming_type=args.program_type,
+            write_address=args.address,
+            align_enable=args.align,
+            align_to_bytes=args.align_to,
+            align_padding_value=args.padding,
+        )
+    print("Offline programming started with barcode")
+    print("To check progress, run: offline-status")
+    return 0
+
+
 def cmd_offline_status(args) -> int:
     with open_device(args) as pw:
         status = pw.offline_status()
@@ -614,6 +682,7 @@ CPP_COMMANDS = {
     "-prj-sw": "prj_sw",
     "-prj-dis": "prj_dis",
     "-start": "start",
+    "-barcode-start": "barcode_start",
     "-offline-status": "offline_status",
     "-factory-sram-fw": "factory_sram",
     "-factory-flash-fw": "factory_flash",
@@ -625,6 +694,7 @@ CPP_COMMANDS = {
 CPP_VALUE_PARAMS = (
     "-f", "-pwd", "-b", "-type", "-addr", "-s", "-t",
     "-data", "-dir", "-kf", "-wtrsp", "-fw-num", "-mode",
+    "-code", "-image", "-barcode-type", "-program", "-align-to", "-padding",
 )
 
 CPP_HELP = """
@@ -660,6 +730,8 @@ Commands:
                        Switch offline project (1=reload)
   -prj-dis             Disable offline project
   -start               Start offline programming
+  -barcode-start -code CODE | -image FILE [-barcode-type TYPE] [-program MODE] [-addr ADDR] [-align] [-align-to N] [-padding N]
+                       Start offline programming with a barcode
   -offline-status      Query offline programming status once
   -factory-sram-fw -t MS
   -factory-flash-fw -t MS
@@ -676,12 +748,35 @@ Arguments:
   -wtrsp B  wait for response     -mode N   0=continue, 1=reload
   -fw-num N (Python supports .bin only; ignored)
 
+Barcode arguments (-barcode-start):
+  -code S      Barcode text value
+  -image F     QR/barcode image file
+  -barcode-type T
+               Barcode value type (name or 0-10):
+               string-little (0), string-big (1),
+               bcd8421-compressed-little (2), bcd8421-compressed-big (3),
+               bcd8421-uncompressed-little (4), bcd8421-uncompressed-big (5),
+               decimal-little (6), decimal-big (7),
+               hexadecimal-little (8), hexadecimal-big (9),
+               four-char-big (10)
+  -program M   Barcode programming mode (name or number):
+               program-only (0)  = write the barcode only
+               with-offline (1)  = offline programming, writing the barcode
+                                   during the process
+               Default: with-offline
+  -addr N      Barcode write address (default 0x08000000)
+  -align       Enable barcode data alignment
+  -align-to N  Alignment size in bytes (default 4)
+  -padding N   Alignment padding byte (default 0xFF)
+
 Examples:
   powerwriter_at_cli.py -info
   powerwriter_at_cli.py -read -addr 0x08000000 -s 0x100
   powerwriter_at_cli.py -write -addr 0x08000000 -f app.bin
   powerwriter_at_cli.py -prj-ld -f stm32f071.pkg
   powerwriter_at_cli.py -start
+  powerwriter_at_cli.py -barcode-start -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
+  powerwriter_at_cli.py -barcode-start -image qr.png -y
   powerwriter_at_cli.py -offline-status
 
 Note: the original subcommands (info, read, write, etc.) are still available.
@@ -941,6 +1036,35 @@ def _run_cpp_command(globals_: dict, flag: str, params: dict) -> int:
         return cmd_project_disable(_cpp_args(globals_, yes=True))
     if action == "start":
         return cmd_offline_start(_cpp_args(globals_, yes=True))
+    if action == "barcode_start":
+        if "-type" in params:
+            raise SystemExit(
+                "-barcode-start uses -barcode-type; -type is the reset type")
+        code = str(params.get("-code", "")).strip()
+        image = str(params.get("-image", "")).strip()
+        if code and image:
+            raise SystemExit("-barcode-start accepts either -code or -image, not both")
+        if not code and not image:
+            raise SystemExit("-barcode-start requires -code CODE or -image FILE")
+        try:
+            value_type = parse_barcode_value_type(
+                str(params.get("-barcode-type", "string-little")))
+            program_type = parse_barcode_program_type(
+                str(params.get("-program", "with-offline")))
+        except argparse.ArgumentTypeError as exc:
+            raise SystemExit(str(exc))
+        return cmd_offline_start_with_barcode(_cpp_args(
+            globals_,
+            code=code or None,
+            image=image or None,
+            value_type=value_type,
+            program_type=program_type,
+            address=_cpp_int(params, "-addr", 0x08000000),
+            align="-align" in params,
+            align_to=_cpp_int(params, "-align-to", 4),
+            padding=_cpp_int(params, "-padding", 0xFF),
+            yes=True,
+        ))
     if action == "offline_status":
         return cmd_offline_status(_cpp_args(globals_))
     if action in ("factory_sram", "factory_flash"):
@@ -1046,7 +1170,9 @@ def build_parser() -> argparse.ArgumentParser:
         description="PowerWriter AT Commander command-line edition (Python + C core dynamic library)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="C++ CLI style is also supported: -info, -read -addr ... -s ..., -prj-ld -f ...; "
-               "run `-help` for details. In subcommand mode, destructive operations require --yes.",
+               "run `-help` for details. In subcommand mode, destructive operations require --yes. "
+               "Barcode examples: offline-start-with-barcode --code 1234567890 -y; "
+               "offline-start-with-barcode --image qr.png -y.",
     )
     parser.add_argument("-V", "--version", action="version",
                         version="PowerWriter AT Commander %s" % __version__)
@@ -1192,6 +1318,35 @@ def build_parser() -> argparse.ArgumentParser:
     add_common(p, suppress=True)
     p.add_argument("-y", "--yes", action="store_true")
     p.set_defaults(func=cmd_offline_start)
+
+    p = sub.add_parser(
+        "offline-start-with-barcode", aliases=["barcode-start"],
+        help="Start offline programming with a barcode value or QR/barcode image")
+    add_common(p, suppress=True)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--code", help="Barcode text value")
+    source.add_argument("--image", metavar="FILE",
+                        help="Decode the value from a QR/barcode image")
+    p.add_argument("--type", dest="value_type", type=parse_barcode_value_type,
+                   default=int(BarcodeValueType.STRING_LITTLE), metavar="TYPE",
+                   help="Barcode type: %s (or numeric 0-10)"
+                        % ", ".join(sorted(BARCODE_VALUE_TYPE_NAMES)))
+    p.add_argument("--program", dest="program_type", type=parse_barcode_program_type,
+                   default=int(BarcodeProgramType.WITH_OFFLINE), metavar="MODE",
+                   help="program-only (0) = write barcode only; "
+                        "with-offline (1) = offline programming, writing the "
+                        "barcode during the process "
+                        "(default: with-offline; numeric 0/1 also accepted)")
+    p.add_argument("--address", type=parse_int, default=0x08000000,
+                   help="Barcode write address (default 0x08000000)")
+    p.add_argument("--align", action="store_true",
+                   help="Enable barcode data alignment")
+    p.add_argument("--align-to", type=int, default=4, metavar="BYTES",
+                   help="Align to this many bytes (default 4)")
+    p.add_argument("--padding", type=parse_int, default=0xFF, metavar="BYTE",
+                   help="Alignment padding byte (default 0xFF)")
+    p.add_argument("-y", "--yes", action="store_true")
+    p.set_defaults(func=cmd_offline_start_with_barcode)
 
     p = sub.add_parser("offline-status", help="Query offline programming status once")
     add_common(p, suppress=True)

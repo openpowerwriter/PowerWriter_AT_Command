@@ -21,10 +21,13 @@ from typing import Callable, List, Optional, Union
 
 from .constants import (
     ATError,
+    BARCODE_MAX_STRING_SIZE,
     PW_AT_DEFAULT_BAUDRATE,
     PW_MAX_FILE_NAME,
     PW_PACKAGE_SIZE,
     PW_PROJECT_PWD_SIZE,
+    BarcodeProgramType,
+    BarcodeValueType,
     BroadcastDir,
     ResetType,
     SwitchReloadType,
@@ -498,6 +501,47 @@ class PowerWriterAT:
             self._require_open()
             self._bridge.offline_start()
             self._log("info", "Offline write started")
+
+    def offline_start_with_barcode(
+        self,
+        barcode: str,
+        value_type: Union[int, BarcodeValueType] = BarcodeValueType.STRING_LITTLE,
+        programming_type: Union[int, BarcodeProgramType] = BarcodeProgramType.WITH_OFFLINE,
+        write_address: int = 0x08000000,
+        align_enable: bool = False,
+        align_to_bytes: int = 0,
+        align_padding_value: int = 0xFF,
+    ) -> None:
+        """Start offline programming with a barcode data string."""
+        data = barcode.encode("utf-8")
+        if not data:
+            raise PowerWriterATError(ATError.NULL_VALUE, "Barcode string is empty")
+        if len(data) > BARCODE_MAX_STRING_SIZE:
+            raise PowerWriterATError(
+                ATError.SIZE,
+                "Barcode string is longer than %d bytes" % BARCODE_MAX_STRING_SIZE)
+        if not 0 <= int(value_type) <= 0xFFFFFFFF:
+            raise PowerWriterATError(ATError.SIZE, "value_type must be 0..0xFFFFFFFF")
+        if not 0 <= int(programming_type) <= 0xFFFFFFFF:
+            raise PowerWriterATError(ATError.SIZE, "programming_type must be 0..0xFFFFFFFF")
+        if not 0 <= int(write_address) <= 0xFFFFFFFF:
+            raise PowerWriterATError(ATError.SIZE, "write_address must be 0..0xFFFFFFFF")
+        if not 0 <= int(align_to_bytes) <= 0xFFFF:
+            raise PowerWriterATError(ATError.SIZE, "align_to_bytes must be 0..65535")
+        if not 0 <= int(align_padding_value) <= 0xFF:
+            raise PowerWriterATError(ATError.SIZE, "align_padding_value must be 0..255")
+        with self._op_lock:
+            self._require_open()
+            self._bridge.offline_start_with_barcode(
+                data,
+                int(value_type),
+                int(programming_type),
+                int(write_address),
+                align_enable,
+                int(align_to_bytes),
+                int(align_padding_value),
+            )
+            self._log("info", "Offline write started with barcode: %s" % barcode)
 
     def offline_status(self) -> OfflineStatus:
         with self._op_lock:

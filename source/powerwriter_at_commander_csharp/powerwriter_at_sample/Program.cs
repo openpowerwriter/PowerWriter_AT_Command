@@ -197,6 +197,17 @@ namespace powerwriter_at_sample
         //    PW_At_Log.powerwriter_at_log(PW_At_Log.E_AT_LOG_TYPE.LOGD, "Progress: {0} / {1}", ps.m_progress.m_total, ps.m_progress.m_processed);
         //}
 
+        // Barcode offline programming example
+        //if (!PW_At_App.PwAtOffLineStartWithBarcode("1234567890",
+        //        E_BarcodeValueType.BarcodeStringLittle,
+        //        E_BarcodeProgramType.BarcodeProgramWithOffline,
+        //        0x08001000, false, 0, 0xFF))
+        //{
+        //    PW_At_Log.powerwriter_at_log(PW_At_Log.E_AT_LOG_TYPE.LOGE,
+        //        "Barcode offline start fail! {0}", PW_At_App.PwAtLastError());
+        //    goto END_FLAG;
+        //}
+
         // Switch offline project
         //PwAtProjectSwitch(powerwriter_at_type.S_SwitchPrjReloadType.SWITCH_PROJECT_TYPE_RELOAD, "pkg/2025-01/N32F031_FactoryTest.pkg", "");
 

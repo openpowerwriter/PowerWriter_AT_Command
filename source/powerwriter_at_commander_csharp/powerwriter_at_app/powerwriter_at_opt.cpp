@@ -173,15 +173,15 @@ E_ATCmdError PowerWriter_At_Opt::PwAtLastError() {
 }
 
 bool PowerWriter_At_Opt::PwAtGetWriterinfo(S_ATCmdRspWriterInfo* info) {
-	return powerwriter_at_get_writerinfo(&this->m_atCmdChannel, info);
+	return powerwriter_at_get_writer_info(&this->m_atCmdChannel, info);
 }
 
 bool  PowerWriter_At_Opt::PwAtGetWriterconfig(S_ATCmdWriterCfg* cfg) {
-	return powerwriter_at_get_writerconfig(&this->m_atCmdChannel, cfg);
+	return powerwriter_at_get_writer_config(&this->m_atCmdChannel, cfg);
 }
 
 bool PowerWriter_At_Opt::PwAtSetWriterconfig(const S_ATCmdWriterCfg* cfg) {
-	return powerwriter_at_set_writerconfig(&this->m_atCmdChannel, cfg);
+	return powerwriter_at_set_writer_config(&this->m_atCmdChannel, cfg);
 }
 
 bool PowerWriter_At_Opt::PwAtSetBaudrate(int baudrate) {
@@ -250,6 +250,15 @@ bool PowerWriter_At_Opt::PwAtProjectLoad(const char *prj_name, const char* passw
 
 bool PowerWriter_At_Opt::PwAtOffLineStart() {
 	return powerwriter_at_offline_start(&this->m_atCmdChannel);
+}
+
+bool PowerWriter_At_Opt::PwAtOffLineStartWithBarcode(
+	const char* barcode_string, E_BarcodeValueType value_type,
+	E_BarcodeProgramType programming_type, uint32_t write_address,
+	bool align_enable, uint16_t align_to_bytes, uint8_t align_padding_value) {
+	return powerwriter_at_offline_start_with_barcode(
+		&this->m_atCmdChannel, barcode_string, value_type, programming_type,
+		write_address, align_enable, align_to_bytes, align_padding_value);
 }
 
 bool PowerWriter_At_Opt::PwAtOffLineStatus(S_ATCmdStatus* ps) {

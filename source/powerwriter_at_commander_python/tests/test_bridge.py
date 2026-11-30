@@ -24,6 +24,8 @@ sys.path.insert(0, ROOT)
 
 from pw_at import (
     ATError,
+    BarcodeProgramType,
+    BarcodeValueType,
     Bridge,
     OfflineState,
     PowerWriterAT,
@@ -78,6 +80,7 @@ CMD_DISABLE_PROJECT = 204
 CMD_START_OFFLINE = 205
 CMD_GET_OFFLINE_STATUS = 206
 CMD_SWITCH_OFFLINE_PROJECT = 207
+CMD_START_OFFLINE_WITH_BARCODE = 208
 CMD_BROADCAST = 400
 
 
@@ -146,6 +149,7 @@ class FakeDevice:
         self.broadcast = None
         self.baudrate = 9600
         self.last_switch_prop = b""
+        self.last_barcode_prop = b""
         self.erase_count = 0
         self.commands = []
         # Map command -> error code to simulate abnormal device responses.
@@ -231,6 +235,10 @@ class FakeDevice:
             self.project_active = False
             return ok_frame()
         if cmd == CMD_START_OFFLINE:
+            self.offline_running = True
+            return ok_frame()
+        if cmd == CMD_START_OFFLINE_WITH_BARCODE:
+            self.last_barcode_prop = prop
             self.offline_running = True
             return ok_frame()
         if cmd == CMD_GET_OFFLINE_STATUS:
@@ -508,6 +516,38 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(status.state, OfflineState.OK)
 
         self.pw.project_switch("demo.pkg", reload=True)
+
+    def test_offline_start_with_barcode(self):
+        self.pw.offline_start_with_barcode(
+            "1234567890",
+            value_type=BarcodeValueType.HEXADECIMAL_BIG,
+            programming_type=BarcodeProgramType.PROGRAM_ONLY,
+            write_address=0x08001000,
+            align_enable=True,
+            align_to_bytes=4,
+            align_padding_value=0xAA,
+        )
+        prop = self.device.last_barcode_prop
+        self.assertEqual(len(prop), 16 + len("1234567890") + 1)
+        value_type, align_enable, align_to, padding, program, address = \
+            struct.unpack_from("<IBHBII", prop, 0)
+        self.assertEqual(value_type, int(BarcodeValueType.HEXADECIMAL_BIG))
+        self.assertEqual(align_enable, 1)
+        self.assertEqual(align_to, 4)
+        self.assertEqual(padding, 0xAA)
+        self.assertEqual(program, int(BarcodeProgramType.PROGRAM_ONLY))
+        self.assertEqual(address, 0x08001000)
+        self.assertEqual(prop[16:], b"1234567890\x00")
+
+    def test_offline_start_with_barcode_validation(self):
+        with self.assertRaises(PowerWriterATError):
+            self.pw.offline_start_with_barcode("")
+        with self.assertRaises(PowerWriterATError):
+            self.pw.offline_start_with_barcode("x" * 2332)
+        with self.assertRaises(PowerWriterATError):
+            self.pw.offline_start_with_barcode("x", align_to_bytes=0x10000)
+        with self.assertRaises(PowerWriterATError):
+            self.pw.offline_start_with_barcode("x", align_padding_value=0x100)
 
     def test_set_baudrate(self):
         self.pw.set_baudrate(115200)

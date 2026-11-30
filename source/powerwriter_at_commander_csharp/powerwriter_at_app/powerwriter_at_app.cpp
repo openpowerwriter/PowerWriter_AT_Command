@@ -182,6 +182,17 @@ bool PwAtOffLineStart() {
 	return g_pPwAtOpt->PwAtOffLineStart();
 }
 
+bool PwAtOffLineStartWithBarcode(const char* barcode_string,
+	E_BarcodeValueType value_type, E_BarcodeProgramType programming_type,
+	uint32_t write_address, bool align_enable, uint16_t align_to_bytes,
+	uint8_t align_padding_value) {
+	if (g_pPwAtOpt == NULL || barcode_string == NULL)
+		return false;
+	return g_pPwAtOpt->PwAtOffLineStartWithBarcode(
+		barcode_string, value_type, programming_type, write_address,
+		align_enable, align_to_bytes, align_padding_value);
+}
+
 bool PwAtOffLineStatus(S_ATCmdStatus* ps) {
 	if (g_pPwAtOpt == NULL)
 		return false;

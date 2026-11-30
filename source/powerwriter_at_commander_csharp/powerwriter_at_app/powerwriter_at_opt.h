@@ -91,6 +91,10 @@ public:
 	bool PwAtProjectLoad(const char *prj_name, const char* password, const void* prj_data, size_t prj_size, ATProgress p_cb);
 	/* start offline program */
 	bool PwAtOffLineStart();
+	/* start offline program with barcode */
+	bool PwAtOffLineStartWithBarcode(const char* barcode_string, E_BarcodeValueType value_type,
+		E_BarcodeProgramType programming_type, uint32_t write_address, bool align_enable,
+		uint16_t align_to_bytes, uint8_t align_padding_value);
 	/* query offline status */
 	bool PwAtOffLineStatus( S_ATCmdStatus* ps);
 	/* switch offline project */

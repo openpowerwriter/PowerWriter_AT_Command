@@ -86,6 +86,8 @@ extern "C"
 
 		ATCmdSwitchOfflineProject, // Switch offline project
 								   // Benchmark instruction
+		ATCmdStartOfflineWithBarcode = 208, // Start offline programming with barcode
+
 		ATCmdFactoryRunSRAMFW = 300, // Load & run factory SRAM firmware
 		ATCmdFactoryRunFlashFW,		 // Load & run factory Flash firmware
 
@@ -136,6 +138,52 @@ extern "C"
 		S_ATCmdFactoryRunSRAMFW,
 		S_ATCmdFactoryRunFlashFW,
 		S_ATCmdTargetReset;
+
+	/* start offline with barcode (data code )*/
+	/* user defined barcode value type */
+	typedef enum E_BarcodeValueType 
+	{
+		BarcodeStringLittle = 0,			/* string type (little endian) */
+		BarcodeStringBig,					/* string type (big endian) */
+		BarcodeBCD8421CompressedLittle,		/* 8421 BCD compressed type (little endian)  */
+		BarcodeBCD8421CompressedBig,		/* 8421 BCD compressed type (big endian)  */
+		BarcodeBCD8421UncompressedLittle,	/* 8421 BCD uncompressed type (little endian)  */
+		BarcodeBCD8421UncompressedBig,		/* 8421 BCD uncompressed type (big endian)  */
+		BarcodeDecimalLittle,				/* decimal type (little endian)  */
+		BarcodeDecimalBig,					/* decimal type (big endian)  */
+		BarcodeHexadecimalLittle,			/* hexadecimal type (little endian)  */
+		BarcodeHexadecimalBig,				/* hexadecimal type (big endian)  */
+		Barcode4charBig,					/* four byte char string */
+
+		BarcodeMaxType = UINT32_MAX
+	}E_BarcodeValueType;
+
+	/* user defined barcode align type */
+	typedef struct S_BarcodeAlignType
+	{
+		bool			m_enable;			/* Enable align */
+		uint16_t		m_align_to_bytes;	/* 0~1 : keep origin size */
+		uint8_t			m_padding_byte;		/* padding byte when not aligned */
+	}S_BarcodeAlignType;
+
+	/* user defined barcode program type */
+	typedef enum E_BarcodeProgramType
+	{
+		BarcodeProgramOnly = 0,				/* programming barcode only */
+		BarcodeProgramWithOffline,			/* program barcode data during offline programming */
+
+		BarcodeProgramMaxType = UINT32_MAX
+	}E_BarcodeProgramType;
+
+	/* user defined barcode scanner data */
+	typedef struct S_ATCmdStartOfflineWithBarcode
+	{
+		E_BarcodeValueType			m_barcode_type;		/* Barcode type */
+		S_BarcodeAlignType			m_align_type;		/* align type */
+		E_BarcodeProgramType		m_program_type;		/* program type */
+		uint32_t					m_write_address;	/* write address */
+		char						m_barcode_string[BARCODE_MAX_STRING_SIZE];	/* barcode string */	
+	}S_ATCmdStartOfflineWithBarcode;
 
 	// ATCmdStatusProgress
 	typedef struct S_ATCmdStatusProgress
@@ -261,7 +309,7 @@ extern "C"
 	// Reset Target type
 	typedef enum E_resetType
 	{
-		HWKeepLow,	   // Hardware Keeplow
+		HWKeepLow,	   // Hardware keep low
 		HWNoneReset,   // Hardware high resistance state
 		HWReset,	   // Hardware reset
 		HWCoreReset,   // Hardware & core reset
@@ -375,6 +423,7 @@ extern "C"
 		S_ATCmdDisableProject m_ATCmdDisableProject;
 		S_ATCmdStartOffline m_ATCmdStartOffline;
 		S_ATCmdGetOfflineStatus m_ATCmdGetOfflineStatus;
+		S_ATCmdStartOfflineWithBarcode m_ATCmdStartOfflineWithBarcode;
 
 		S_ATCmdFactoryRunSRAMFW m_ATCmdFactoryRunSRAMFW;
 		S_ATCmdFactoryRunFlashFW m_ATCmdFactoryRunFlashFW;

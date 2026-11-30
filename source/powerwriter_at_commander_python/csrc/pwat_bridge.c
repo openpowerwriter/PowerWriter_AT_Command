@@ -167,7 +167,7 @@ PWAT_API int pwat_get_writer_info(void *handle, PWAT_WRITER_INFO *info)
     {
         return 0;
     }
-    if (!powerwriter_at_get_writerinfo(&CTX(handle)->ch, &value))
+    if (!powerwriter_at_get_writer_info(&CTX(handle)->ch, &value))
     {
         return 0;
     }
@@ -182,7 +182,7 @@ PWAT_API int pwat_get_writer_config(void *handle, PWAT_WRITER_CFG *cfg)
     {
         return 0;
     }
-    if (!powerwriter_at_get_writerconfig(&CTX(handle)->ch, &value))
+    if (!powerwriter_at_get_writer_config(&CTX(handle)->ch, &value))
     {
         return 0;
     }
@@ -198,7 +198,7 @@ PWAT_API int pwat_set_writer_config(void *handle, const PWAT_WRITER_CFG *cfg)
         return 0;
     }
     memcpy(&value, cfg, sizeof(value));
-    return powerwriter_at_set_writerconfig(&CTX(handle)->ch, &value) ? 1 : 0;
+    return powerwriter_at_set_writer_config(&CTX(handle)->ch, &value) ? 1 : 0;
 }
 
 PWAT_API int pwat_set_baudrate(void *handle, uint32_t baudrate)
@@ -407,6 +407,27 @@ PWAT_API int pwat_offline_start(void *handle)
         return 0;
     }
     return powerwriter_at_offline_start(&CTX(handle)->ch) ? 1 : 0;
+}
+
+PWAT_API int pwat_offline_start_with_barcode(void *handle, const char *barcode_string,
+                                             uint32_t value_type,
+                                             uint32_t programming_type,
+                                             uint32_t write_address,
+                                             int align_enable,
+                                             uint16_t align_to_bytes,
+                                             uint8_t align_padding_value)
+{
+    if (!handle || !barcode_string)
+    {
+        return 0;
+    }
+    return powerwriter_at_offline_start_with_barcode(
+               &CTX(handle)->ch, barcode_string,
+               (E_BarcodeValueType)value_type,
+               (E_BarcodeProgramType)programming_type,
+               write_address, align_enable != 0,
+               align_to_bytes, align_padding_value)
+               ? 1 : 0;
 }
 
 PWAT_API int pwat_offline_status(void *handle, PWAT_OFFLINE_STATUS *status)

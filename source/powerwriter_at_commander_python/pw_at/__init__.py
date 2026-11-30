@@ -13,6 +13,8 @@ core. Python only handles serial I/O, the CLI/GUI and parameter conversion.
 from .client import PowerWriterAT
 from .constants import (
     ATError,
+    BarcodeProgramType,
+    BarcodeValueType,
     BroadcastDir,
     ClockType,
     EraseType,
@@ -47,6 +49,8 @@ __all__ = [
     "ATLibraryNotFound",
     "ATLibraryLoadError",
     "ATError",
+    "BarcodeProgramType",
+    "BarcodeValueType",
     "BroadcastDir",
     "ClockType",
     "EraseType",

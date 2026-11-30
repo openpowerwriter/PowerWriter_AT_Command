@@ -136,6 +136,18 @@ namespace powerwriter_at_app
         [return: MarshalAs(UnmanagedType.I1)]
         public unsafe static extern bool PwAtOffLineStart();
 
+        // start offline program with barcode
+        [DllImport(libraryName, CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        public unsafe static extern bool PwAtOffLineStartWithBarcode(
+            [MarshalAs(UnmanagedType.LPStr)] string barcode_string,
+            E_BarcodeValueType value_type,
+            E_BarcodeProgramType programming_type,
+            UInt32 write_address,
+            [MarshalAs(UnmanagedType.I1)] bool align_enable,
+            UInt16 align_to_bytes,
+            UInt8 align_padding_value);
+
         // query offline status
         [DllImport(libraryName, CallingConvention = CallingConvention.Cdecl)]
         [return: MarshalAs(UnmanagedType.I1)]

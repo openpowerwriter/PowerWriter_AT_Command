@@ -1,2 +1,5 @@
 # Build-time only. The generated EXEs are self-contained and need no packages.
 pyinstaller>=6.0
+opencv-contrib-python>=4.10
+numpy>=1.24
+pillow>=10

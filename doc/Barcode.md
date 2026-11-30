@@ -55,7 +55,7 @@ ATCmdStartOfflineWithBarcode 和 ATCmdStartOffline 命令类似，也是用于�
 	typedef enum E_BarcodeProgramType
 	{
 		BarcodeProgramOnly = 0,				/* programming barcode only */
-		BarcodeProgramWithOffline,			/* programming barcode with offline start */
+		BarcodeProgramWithOffline,			/* program barcode data during offline programming */
 
 		BarcodeProgramMaxType = UINT32_MAX
 	}E_BarcodeProgramType;

@@ -54,6 +54,11 @@ PW_AT_APP_EXPORT bool PwAtProjectDisable();
 PW_AT_APP_EXPORT bool PwAtProjectLoad(const char *prj_name, const char* password, const void* prj_data, size_t prj_size, ATProgress p_cb);
 /* start offline program */
 PW_AT_APP_EXPORT bool PwAtOffLineStart();
+/* start offline program with barcode */
+PW_AT_APP_EXPORT bool PwAtOffLineStartWithBarcode(const char* barcode_string,
+	E_BarcodeValueType value_type, E_BarcodeProgramType programming_type,
+	uint32_t write_address, bool align_enable, uint16_t align_to_bytes,
+	uint8_t align_padding_value);
 /* query offline status */
 PW_AT_APP_EXPORT bool PwAtOffLineStatus(S_ATCmdStatus* ps);
 /* switch offline project */

@@ -47,11 +47,13 @@ class CliParserTests(unittest.TestCase):
             "erase", "erase-sector", "ob-read", "ob-write-vendor",
             "ob-write-user", "reset",
             "project-info", "project-load", "project-disable",
-            "offline-start", "offline-status", "project-switch",
+            "offline-start", "offline-start-with-barcode", "offline-status",
+            "project-switch",
             "broadcast", "factory-sram", "factory-flash", "benchmark",
             "about", "guide", "doctor", "list",
         ]:
             self.assertIn(name, actions)
+        self.assertIn("barcode-start", actions)
 
     def test_write_prepare_accepts_size(self):
         args = self.parser.parse_args(
@@ -59,6 +61,61 @@ class CliParserTests(unittest.TestCase):
         )
         self.assertEqual(args.total, 0x1000)
         self.assertEqual(args.port, "COM3")
+
+    def test_offline_start_with_barcode_options(self):
+        args = self.parser.parse_args([
+            "offline-start-with-barcode", "--code", "1234567890",
+            "--type", "hexadecimal-big", "--program", "program-only",
+            "--address", "0x08001000", "--align", "--align-to", "4",
+            "--padding", "0xFF", "-y",
+        ])
+        self.assertEqual(args.code, "1234567890")
+        self.assertIsNone(args.image)
+        self.assertEqual(args.value_type, 9)
+        self.assertEqual(args.program_type, 0)
+        self.assertEqual(args.address, 0x08001000)
+        self.assertTrue(args.align)
+        self.assertEqual(args.align_to, 4)
+        self.assertEqual(args.padding, 0xFF)
+        self.assertTrue(args.yes)
+
+    def test_offline_start_with_barcode_accepts_numeric_type(self):
+        args = self.parser.parse_args([
+            "offline-start-with-barcode", "--code", "123",
+            "--type", "42", "--program", "7",
+        ])
+        self.assertEqual(args.value_type, 42)
+        self.assertEqual(args.program_type, 7)
+
+    def test_offline_start_with_barcode_requires_code_or_image(self):
+        with self.assertRaises(SystemExit):
+            self.parser.parse_args(["offline-start-with-barcode"])
+        with self.assertRaises(SystemExit):
+            self.parser.parse_args([
+                "offline-start-with-barcode", "--code", "1",
+                "--image", "qr.png",
+            ])
+
+    def test_cpp_help_lists_barcode_start(self):
+        self.assertEqual(cli.CPP_COMMANDS["-barcode-start"], "barcode_start")
+        self.assertIn("-barcode-start", cli.CPP_HELP)
+        params = cli._cpp_parse_params([
+            "-code", "1234567890", "-barcode-type", "hexadecimal-big",
+            "-program", "program-only", "-addr", "0x08001000",
+            "-align", "-align-to", "4", "-padding", "0xFF",
+        ])
+        self.assertEqual(params["-code"], "1234567890")
+        self.assertEqual(params["-barcode-type"], "hexadecimal-big")
+        self.assertEqual(params["-program"], "program-only")
+        self.assertEqual(params["-addr"], "0x08001000")
+        self.assertIn("-align", params)
+        self.assertEqual(params["-align-to"], "4")
+        self.assertEqual(params["-padding"], "0xFF")
+
+    def test_cpp_barcode_start_rejects_reset_type_flag(self):
+        with self.assertRaises(SystemExit):
+            cli._run_cpp_command(
+                {}, "-barcode-start", {"-code": "1", "-type": "3"})
 
     def test_encryption_options_before_and_after_command(self):
         args = self.parser.parse_args([
