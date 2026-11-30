@@ -79,7 +79,7 @@ ATCmdStartOfflineWithBarcode 和 ATCmdStartOffline 命令类似，也是用于�
 	//   offset 8:  m_program_type (4 bytes)
 	//   offset 12: m_write_address (4 bytes)
 	//   offset 16: m_barcode_string (2332 bytes: max 2331 data bytes + NUL)
-	//   sizeof(S_ATCmdStartOfflineWithBarcode) = 2348
+	//   sizeof(S_ATCmdStartOfflineWithBarcode) = 2348 (max buffer; wire m_cmdSize is variable)
 ```
 
 扫码枪在at core 中的支持，主要以数据码为主，并且本身不需要支持动作码，动作码可以直接通过调用api 实现，此外，码的识别动作，裁剪配置，由调用方的应用打码提供，所以，在烧录器端，只需要处理接收到的码以何种方式写入到芯片的什么地方，就可以实现最终的操作，根据以上的结论，对扫码枪的结构进行了精简，只保留数据码写入动作。
@@ -106,7 +106,9 @@ ATCmdStartOfflineWithBarcode 和 ATCmdStartOffline 命令类似，也是用于�
 
 - 本命令的行为与 `ATCmdStartOffline` 一致：设备接受时返回 `ATCmdStatusOK`，参数或状态错误时返回 `ATCmdStatusError`（携带错误码）。
 - 本命令本身不返回烧录进度；离线烧录进度通过 `ATCmdGetOfflineStatus` 查询。
-- 码字符串以 NUL 结尾；设备应按 `m_cmdSize` 读取实际 property 长度，不要只按 `sizeof(S_ATCmdStartOfflineWithBarcode)` 假定固定长度。当前 AT core 发送固定大小 2348 字节的 property。
+- 码字符串以 NUL 结尾；property 长度是动态的：`m_cmdSize = offsetof(S_ATCmdStartOfflineWithBarcode, m_barcode_string) + strlen(m_barcode_string) + 1`，最大 2348 字节。
+- 设备必须按 `m_cmdSize` 读取实际 property 长度，不能假定固定 2348；固定字段偏移仍为 0/4/8/12，字符串从偏移 16 开始，NUL 必须位于 property 末尾之前。
+- CRC 和 AES 加密按帧的实际 payload 长度处理；AES 时 payload 会按 16 字节向上取整。例如 10 字符码：`m_cmdSize = 27`，未加密帧 47 字节，AES 帧 60 字节。
 
 API 侧校验：
 

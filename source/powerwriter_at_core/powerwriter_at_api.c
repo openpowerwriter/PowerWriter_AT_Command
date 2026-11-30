@@ -22,6 +22,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 #endif
 
+#include <stddef.h>
 #include "powerwriter_at_api.h"
 
 /*
@@ -288,7 +289,10 @@ static size_t _cmdGetPropertySize(
 	case ATCmdStartOffline:
 		return sizeof(S_ATCmdStartOffline); // Start offline program
 	case ATCmdStartOfflineWithBarcode:
-		return sizeof(S_ATCmdStartOfflineWithBarcode); // Start offline program with barcode	
+		// The barcode string is sent as a variable-length, NUL-terminated field.
+		return offsetof(S_ATCmdStartOfflineWithBarcode, m_barcode_string) +
+			   strlen(pf->m_payload.m_cmdProperty
+						  .m_ATCmdStartOfflineWithBarcode.m_barcode_string) + 1;
 	case ATCmdGetOfflineStatus:
 		return sizeof(S_ATCmdGetOfflineStatus); // Get offline program status
 	case ATCmdBroadcast:						// Broadcast
