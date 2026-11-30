@@ -539,15 +539,35 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(address, 0x08001000)
         self.assertEqual(prop[16:], b"1234567890\x00")
 
+    def test_offline_start_with_barcode_defaults(self):
+        self.pw.offline_start_with_barcode("abc", write_address=0x08001000)
+        prop = self.device.last_barcode_prop
+        value_type, align_enable, align_to, padding, program, address = \
+            struct.unpack_from("<IBHBII", prop, 0)
+        self.assertEqual(value_type, int(BarcodeValueType.STRING_LITTLE))
+        self.assertEqual(align_enable, 0)
+        self.assertEqual(align_to, 0)
+        self.assertEqual(padding, 0xFF)
+        self.assertEqual(program, int(BarcodeProgramType.WITH_OFFLINE))
+        self.assertEqual(address, 0x08001000)
+
+    def test_offline_start_with_barcode_requires_address(self):
+        with self.assertRaises(TypeError):
+            self.pw.offline_start_with_barcode("abc")
+
     def test_offline_start_with_barcode_validation(self):
         with self.assertRaises(PowerWriterATError):
-            self.pw.offline_start_with_barcode("")
+            self.pw.offline_start_with_barcode(
+                "", write_address=0x08001000)
         with self.assertRaises(PowerWriterATError):
-            self.pw.offline_start_with_barcode("x" * 2332)
+            self.pw.offline_start_with_barcode(
+                "x" * 2332, write_address=0x08001000)
         with self.assertRaises(PowerWriterATError):
-            self.pw.offline_start_with_barcode("x", align_to_bytes=0x10000)
+            self.pw.offline_start_with_barcode(
+                "x", write_address=0x08001000, align_to_bytes=0x10000)
         with self.assertRaises(PowerWriterATError):
-            self.pw.offline_start_with_barcode("x", align_padding_value=0x100)
+            self.pw.offline_start_with_barcode(
+                "x", write_address=0x08001000, align_padding_value=0x100)
 
     def test_set_baudrate(self):
         self.pw.set_baudrate(115200)

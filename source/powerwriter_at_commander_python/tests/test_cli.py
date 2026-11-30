@@ -79,10 +79,14 @@ class CliParserTests(unittest.TestCase):
         self.assertEqual(args.padding, 0xFF)
         self.assertTrue(args.yes)
 
+        with self.assertRaises(SystemExit):
+            self.parser.parse_args([
+                "offline-start-with-barcode", "--code", "1"])
+
     def test_offline_start_with_barcode_accepts_numeric_type(self):
         args = self.parser.parse_args([
             "offline-start-with-barcode", "--code", "123",
-            "--type", "42", "--program", "7",
+            "--address", "0x08001000", "--type", "42", "--program", "7",
         ])
         self.assertEqual(args.value_type, 42)
         self.assertEqual(args.program_type, 7)
@@ -116,6 +120,13 @@ class CliParserTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             cli._run_cpp_command(
                 {}, "-barcode-start", {"-code": "1", "-type": "3"})
+
+    def test_cpp_barcode_start_requires_address(self):
+        with self.assertRaises(SystemExit):
+            cli._run_cpp_command({}, "-barcode-start", {"-code": "1"})
+
+    def test_cpp_help_marks_barcode_address_required(self):
+        self.assertIn("Barcode write address (required", cli.CPP_HELP)
 
     def test_encryption_options_before_and_after_command(self):
         args = self.parser.parse_args([

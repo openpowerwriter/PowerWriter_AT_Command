@@ -1470,7 +1470,7 @@ class PowerWriterGui:
             values=list(BARCODE_PROGRAM_LABELS.values()),
             state="readonly", width=44)
         self.barcode_program_combo.pack(side="left", padx=(4, 12))
-        ttk.Label(barcode_options, text="Address:").pack(side="left")
+        ttk.Label(barcode_options, text="Address (required):").pack(side="left")
         ttk.Entry(barcode_options, textvariable=self.barcode_address_var, width=12)\
             .pack(side="left", padx=(4, 0))
 
@@ -1495,15 +1495,23 @@ class PowerWriterGui:
         self.barcode_align_var.trace_add("write", update_align_state)
         update_align_state()
 
+        ttk.Label(
+            barcode_left,
+            text="Barcode address is required. 0x08001000 is only an example; "
+                 "verify the target memory map and never use 0x08000000 "
+                 "(interrupt vector table).",
+            style="Bad.TLabel", wraplength=900)\
+            .grid(row=3, column=0, columnspan=4, sticky="w", pady=(6, 0))
+
         barcode_run = ttk.Frame(barcode_left)
-        barcode_run.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(8, 0))
+        barcode_run.grid(row=4, column=0, columnspan=4, sticky="ew", pady=(8, 0))
         ttk.Button(barcode_run, text="Start with barcode", command=self._barcode_start)\
             .pack(side="left")
         ttk.Label(barcode_run,
                   text="Enter a value or decode one from a QR/barcode image.",
                   style="Hint.TLabel").pack(side="left", padx=(12, 0))
         ttk.Label(barcode_left, textvariable=self.offline_status_var)\
-            .grid(row=4, column=0, columnspan=4, sticky="w", pady=(8, 0))
+            .grid(row=5, column=0, columnspan=4, sticky="w", pady=(8, 0))
 
         preview = ttk.LabelFrame(barcode, text="Image preview", padding=4)
         preview.grid(row=0, column=1, sticky="ns", padx=(12, 0))
@@ -2633,10 +2641,19 @@ class PowerWriterGui:
         align_enable = self.barcode_align_var.get()
 
         display = code if len(code) <= 64 else code[:61] + "..."
-        if not messagebox.askyesno(
-                self._t("Confirm"),
-                self._t("About to start an offline write with barcode %s "
-                        "(this erases/writes the target chip). Continue?", display)):
+        if 0x08000000 <= address < 0x08000100:
+            confirm_text = self._t(
+                "WARNING: the barcode address 0x%08X is inside the interrupt "
+                "vector table and will corrupt the firmware. Continue anyway?",
+                address)
+        else:
+            confirm_text = self._t(
+                "Barcode write address: 0x%08X. Verify that it is outside the "
+                "firmware image, the interrupt vector table and any area used "
+                "by the project; writing to the wrong address will corrupt the "
+                "firmware. Start offline programming with barcode %s? Continue?",
+                address, display)
+        if not messagebox.askyesno(self._t("Confirm"), confirm_text):
             return
         self._start_offline_and_poll(
             lambda: self.client.offline_start_with_barcode(

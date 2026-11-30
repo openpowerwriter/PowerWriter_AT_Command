@@ -71,6 +71,11 @@ in `powerwriter_at_sample/powerwriter_at_type.cs`.
 performs offline programming and writes the barcode data during that process;
 it is not a separate "write first, then start" sequence.
 
+`write_address` is a required parameter. `0x08001000` is only an example;
+choose an address that is outside the firmware image, the interrupt vector
+table and any area used by the project. `0x08000000` is normally the interrupt
+vector table; writing there will corrupt the firmware.
+
 > The firmware side of command 208 must be implemented before the barcode
 > feature can be used on hardware. Without firmware support the call returns a
 > device error or times out.

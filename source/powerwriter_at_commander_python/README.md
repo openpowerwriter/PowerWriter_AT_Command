@@ -208,7 +208,7 @@ python powerwriter_at_cli.py -prj-sw -mode 1 -f stm32f071.pkg
 python powerwriter_at_cli.py -prj-dis
 python powerwriter_at_cli.py -start
 python powerwriter_at_cli.py -barcode-start -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
-python powerwriter_at_cli.py -barcode-start -image qr.png
+python powerwriter_at_cli.py -barcode-start -image qr.png -addr 0x08001000
 python powerwriter_at_cli.py -offline-status
 python powerwriter_at_cli.py -factory-sram-fw -t 1000
 python powerwriter_at_cli.py -factory-flash-fw -t 1000
@@ -226,7 +226,7 @@ python powerwriter_at_cli.py -scan
 - 广播方向：C++ 的 `usbtouart` 对应 Python 的 `cdc2uart`，`uarttousb`
   对应 `uart2cdc`。
 - 原有子命令（`info`、`read`、`write` 等）继续可用。
-- `-barcode-start` 支持 `-code` 或 `-image`，并可配合 `-barcode-type`、`-program`、`-addr`、`-align`、`-align-to`、`-padding`；等价于子命令 `offline-start-with-barcode`。扁平参数使用 `-barcode-type`，避免与 `-reset -type` 的复位类型冲突；子命令仍使用 `--type`。
+- `-barcode-start` 支持 `-code` 或 `-image`；`-addr` 为必选，另可配合 `-barcode-type`、`-program`、`-align`、`-align-to`、`-padding`；等价于子命令 `offline-start-with-barcode`。扁平参数使用 `-barcode-type`，避免与 `-reset -type` 的复位类型冲突；子命令仍使用 `--type`。
 
 条码参数取值：
 
@@ -245,6 +245,7 @@ python powerwriter_at_cli.py -scan
 | | `hexadecimal-little` / `8` | 十六进制，小端 |
 | | `hexadecimal-big` / `9` | 十六进制，大端 |
 | | `four-char-big` / `10` | 四字符一组，大端 |
+| `-addr` / `--address` | 地址 | 条码写入地址，**必选**（示例 `0x08001000`）；必须按目标芯片和工程的内存布局确认，**严禁使用 `0x08000000`**（中断向量表，会写坏固件） |
 
 ### 在线操作（需要先连接目标芯片）
 
@@ -289,7 +290,8 @@ python powerwriter_at_cli.py --port COM3 offline-start-with-barcode \
   --code 1234567890 --type string-little --program with-offline \
   --address 0x08001000 -y                                     # 使用码值启动
 python powerwriter_at_cli.py --port COM3 offline-start-with-barcode \
-  --image qr.png --type string-little --program with-offline -y  # 从二维码/条形码图片解码
+  --image qr.png --type string-little --program with-offline \
+  --address 0x08001000 -y                                     # 从二维码/条形码图片解码
 python powerwriter_at_cli.py --port COM3 project-switch "项目.pkg" --reload
 ```
 

@@ -149,7 +149,7 @@ VID/PID or description. `doctor` also checks the shared library and platform.
 | `-prj-sw -mode 0\|1 -f FILE [-pwd PWD]` | Switch offline project; `1` reloads |
 | `-prj-dis` | Disable the offline project |
 | `-start` | Start offline programming |
-| `-barcode-start -code CODE \| -image FILE [-barcode-type TYPE] [-program MODE] [-addr ADDR] [-align] [-align-to N] [-padding N]` | Start offline programming with a barcode |
+| `-barcode-start -code CODE \| -image FILE -addr ADDR [-barcode-type TYPE] [-program MODE] [-align] [-align-to N] [-padding N]` | Start offline programming with a barcode |
 | `-offline-status` | Query offline programming status once |
 | `-factory-sram-fw -t MS` | Run factory SRAM firmware |
 | `-factory-flash-fw -t MS` | Run factory Flash firmware |
@@ -196,7 +196,7 @@ Barcode parameters (`-barcode-start`; the subcommand equivalents are
 | | `hexadecimal-little` / `8` | Hexadecimal, little endian |
 | | `hexadecimal-big` / `9` | Hexadecimal, big endian |
 | | `four-char-big` / `10` | Four-character groups, big endian |
-| `-addr ADDR` / `--address` | address | Barcode write address (default `0x08000000`) |
+| `-addr ADDR` / `--address` | address | Barcode write address, **required** (example `0x08001000`); verify it against the target memory map, and **never use `0x08000000`** (interrupt vector table), or the firmware will be corrupted |
 | `-align` / `--align` | switch | Enable alignment |
 | `-align-to N` / `--align-to` | number | Alignment size in bytes (default 4) |
 | `-padding N` / `--padding` | number | Alignment padding byte (default `0xFF`) |
@@ -205,7 +205,7 @@ Examples:
 
 ```bat
 powerwriter_at_cli_python.exe --port COM3 -barcode-start -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
-powerwriter_at_cli_python.exe --port COM3 -barcode-start -image qr.png -program with-offline -y
+powerwriter_at_cli_python.exe --port COM3 -barcode-start -image qr.png -program with-offline -addr 0x08001000 -y
 ```
 
 Examples:
@@ -253,7 +253,7 @@ powerwriter_at_cli_python.exe --port COM3 -offline-status
 | `project-load` | `project-load FILE [--name NAME] [--password PWD] [--name-encoding ENC] [-y]` | Load project |
 | `project-disable` | `project-disable [-y]` | Disable project |
 | `offline-start` | `offline-start [-y]` | Start offline programming |
-| `offline-start-with-barcode` | `offline-start-with-barcode (--code CODE \| --image FILE) [--type TYPE] [--program MODE] [--address ADDR] [--align] [--align-to BYTES] [--padding BYTE] [-y]` | Start offline programming with a barcode |
+| `offline-start-with-barcode` | `offline-start-with-barcode (--code CODE \| --image FILE) --address ADDR [--type TYPE] [--program MODE] [--align] [--align-to BYTES] [--padding BYTE] [-y]` | Start offline programming with a barcode |
 | `offline-status` | `offline-status` | Query status once |
 | `project-switch` | `project-switch NAME [--password PWD] [--reload] [--name-encoding ENC]` | Switch project |
 | `broadcast` | `broadcast DATA [--hex] [--dir DIR] [--keep-frame] [--wait-rsp] [--timeout MS]` | Broadcast |
@@ -290,7 +290,7 @@ powerwriter_at_cli_python.exe --port COM3 connect
 powerwriter_at_cli_python.exe --port COM3 status
 powerwriter_at_cli_python.exe --port COM3 offline-start -y
 powerwriter_at_cli_python.exe --port COM3 offline-start-with-barcode --code 1234567890 --type string-little --program with-offline --address 0x08001000 -y
-powerwriter_at_cli_python.exe --port COM3 offline-start-with-barcode --image qr.png --type string-little --program with-offline -y
+powerwriter_at_cli_python.exe --port COM3 offline-start-with-barcode --image qr.png --type string-little --program with-offline --address 0x08001000 -y
 powerwriter_at_cli_python.exe --port COM3 offline-status
 ```
 
@@ -327,9 +327,10 @@ powerwriter_at_cli_python.exe --port COM3 offline-status
    powerwriter_at_cli_python.exe --port COM3 offline-status
    ```
 
-   To write a barcode value before starting, use
-   `offline-start-with-barcode --code 1234567890`, or decode the value from an
-   image with `--image qr.png`. The `--type`, `--program`, `--address`,
+   To start offline programming and write a barcode value during that process,
+   use `offline-start-with-barcode --code 1234567890 --address 0x08001000`, or
+   decode the value from an image with `--image qr.png`. `--address` is
+   required and must match the target memory map. The `--type`, `--program`,
    `--align`, `--align-to` and `--padding` options map directly to the barcode
    API parameters.
 
@@ -496,7 +497,11 @@ comments and cannot be edited.
   QR/barcode image. Set the barcode type, programming mode, write address and
   optional alignment, then click `Start with barcode`. The same automatic
   offline-status polling is used. Image decoding requires OpenCV, which is
-  bundled in the packaged EXE; manual entry works without it.
+  bundled in the packaged EXE; manual entry works without it. The address is
+  required; `0x08001000` is prefilled only as an example. Starting always asks
+  for confirmation showing the actual address, which must be outside the
+  firmware image and the interrupt vector table; `0x08000000` must never be
+  used.
 - `Switch Project (PWX1)`: project name, password, reload option, `Switch`.
   A success message and log entry are shown after switching.
 

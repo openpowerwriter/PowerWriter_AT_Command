@@ -145,6 +145,8 @@ def main() -> int:
     app.read_size_var.set("16")
     app.write_addr_var.set("0x08000000")
     app.write_file_var.set("app.bin")
+    app.barcode_value_var.set("1234567890")
+    app.barcode_address_var.set("0x08001000")
     app.broadcast_text.delete("1.0", "end")
     app.broadcast_text.insert("1.0", "Hello PowerWriter")
     app.broadcast_response.configure(state="normal")

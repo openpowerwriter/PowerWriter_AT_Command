@@ -507,12 +507,18 @@ class PowerWriterAT:
         barcode: str,
         value_type: Union[int, BarcodeValueType] = BarcodeValueType.STRING_LITTLE,
         programming_type: Union[int, BarcodeProgramType] = BarcodeProgramType.WITH_OFFLINE,
-        write_address: int = 0x08000000,
         align_enable: bool = False,
         align_to_bytes: int = 0,
         align_padding_value: int = 0xFF,
+        *,
+        write_address: int,
     ) -> None:
-        """Start offline programming with a barcode data string."""
+        """Start offline programming with a barcode data string.
+
+        ``write_address`` is required: the barcode is application data, so only
+        the caller knows which target address is safe. It must be outside the
+        firmware image, the interrupt vector table and any project-used area.
+        """
         data = barcode.encode("utf-8")
         if not data:
             raise PowerWriterATError(ATError.NULL_VALUE, "Barcode string is empty")

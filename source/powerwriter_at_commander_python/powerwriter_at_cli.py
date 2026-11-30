@@ -21,7 +21,8 @@ Examples:
         --code 1234567890 --type string-little --program with-offline \
         --address 0x08001000 -y
     python powerwriter_at_cli.py --port COM3 offline-start-with-barcode \
-        --image qr.png --type string-little --program with-offline -y
+        --image qr.png --type string-little --program with-offline \
+        --address 0x08001000 -y
 """
 
 from __future__ import annotations
@@ -534,10 +535,15 @@ def cmd_offline_start_with_barcode(args) -> int:
         code = args.code
     if not code:
         raise SystemExit("Barcode value is empty")
+    if 0x08000000 <= args.address < 0x08000100:
+        print("[Warning] Barcode address 0x%08X is inside the interrupt "
+              "vector table; writing there will corrupt the firmware."
+              % args.address, file=sys.stderr)
     display = code if len(code) <= 64 else code[:61] + "..."
     confirm(args,
-            "This will start offline programming with barcode %r "
-            "(erasing/writing the target chip). Continue?" % display)
+            "This will start offline programming with barcode %r at 0x%08X "
+            "(erasing/writing the target chip). Continue?"
+            % (display, args.address))
     with open_device(args) as pw:
         pw.offline_start_with_barcode(
             code,
@@ -730,7 +736,7 @@ Commands:
                        Switch offline project (1=reload)
   -prj-dis             Disable offline project
   -start               Start offline programming
-  -barcode-start -code CODE | -image FILE [-barcode-type TYPE] [-program MODE] [-addr ADDR] [-align] [-align-to N] [-padding N]
+  -barcode-start -code CODE | -image FILE -addr ADDR [-barcode-type TYPE] [-program MODE] [-align] [-align-to N] [-padding N]
                        Start offline programming with a barcode
   -offline-status      Query offline programming status once
   -factory-sram-fw -t MS
@@ -764,7 +770,9 @@ Barcode arguments (-barcode-start):
                with-offline (1)  = offline programming, writing the barcode
                                    during the process
                Default: with-offline
-  -addr N      Barcode write address (default 0x08000000)
+  -addr N      Barcode write address (required; example 0x08001000)
+               Verify the target memory map first. Never use 0x08000000:
+               it is the interrupt vector table and will corrupt the firmware.
   -align       Enable barcode data alignment
   -align-to N  Alignment size in bytes (default 4)
   -padding N   Alignment padding byte (default 0xFF)
@@ -776,7 +784,7 @@ Examples:
   powerwriter_at_cli.py -prj-ld -f stm32f071.pkg
   powerwriter_at_cli.py -start
   powerwriter_at_cli.py -barcode-start -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
-  powerwriter_at_cli.py -barcode-start -image qr.png -y
+  powerwriter_at_cli.py -barcode-start -image qr.png -addr 0x08001000 -y
   powerwriter_at_cli.py -offline-status
 
 Note: the original subcommands (info, read, write, etc.) are still available.
@@ -1046,6 +1054,10 @@ def _run_cpp_command(globals_: dict, flag: str, params: dict) -> int:
             raise SystemExit("-barcode-start accepts either -code or -image, not both")
         if not code and not image:
             raise SystemExit("-barcode-start requires -code CODE or -image FILE")
+        if not params.get("-addr"):
+            raise SystemExit(
+                "-barcode-start requires -addr ADDRESS "
+                "(for example 0x08001000; verify the target memory map)")
         try:
             value_type = parse_barcode_value_type(
                 str(params.get("-barcode-type", "string-little")))
@@ -1059,7 +1071,7 @@ def _run_cpp_command(globals_: dict, flag: str, params: dict) -> int:
             image=image or None,
             value_type=value_type,
             program_type=program_type,
-            address=_cpp_int(params, "-addr", 0x08000000),
+            address=_cpp_int(params, "-addr"),
             align="-align" in params,
             align_to=_cpp_int(params, "-align-to", 4),
             padding=_cpp_int(params, "-padding", 0xFF),
@@ -1171,8 +1183,9 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="C++ CLI style is also supported: -info, -read -addr ... -s ..., -prj-ld -f ...; "
                "run `-help` for details. In subcommand mode, destructive operations require --yes. "
-               "Barcode examples: offline-start-with-barcode --code 1234567890 -y; "
-               "offline-start-with-barcode --image qr.png -y.",
+               "Barcode examples: offline-start-with-barcode --code 1234567890 "
+               "--address 0x08001000 -y; offline-start-with-barcode "
+               "--image qr.png --address 0x08001000 -y.",
     )
     parser.add_argument("-V", "--version", action="version",
                         version="PowerWriter AT Commander %s" % __version__)
@@ -1337,8 +1350,11 @@ def build_parser() -> argparse.ArgumentParser:
                         "with-offline (1) = offline programming, writing the "
                         "barcode during the process "
                         "(default: with-offline; numeric 0/1 also accepted)")
-    p.add_argument("--address", type=parse_int, default=0x08000000,
-                   help="Barcode write address (default 0x08000000)")
+    p.add_argument("--address", type=parse_int, required=True, metavar="ADDR",
+                   help="Barcode write address (required; example "
+                        "0x08001000). Verify the target memory map first; "
+                        "never use 0x08000000 (interrupt vector table) "
+                        "or the firmware will be corrupted")
     p.add_argument("--align", action="store_true",
                    help="Enable barcode data alignment")
     p.add_argument("--align-to", type=int, default=4, metavar="BYTES",

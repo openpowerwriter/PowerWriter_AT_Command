@@ -77,13 +77,15 @@ class GuiSimulationTests(unittest.TestCase):
 
         self.dialogs = []
         self.errors = []
+        self.confirmations = []
         self._dialog_backup = {
             "askyesno": gui_module.messagebox.askyesno,
             "showinfo": gui_module.messagebox.showinfo,
             "showwarning": gui_module.messagebox.showwarning,
             "showerror": gui_module.messagebox.showerror,
         }
-        gui_module.messagebox.askyesno = lambda *a, **k: True
+        gui_module.messagebox.askyesno = (
+            lambda *a, **k: self.confirmations.append(a) or True)
         gui_module.messagebox.showinfo = (
             lambda *a, **k: self.dialogs.append(("info", a)))
         gui_module.messagebox.showwarning = (
@@ -257,6 +259,7 @@ class GuiSimulationTests(unittest.TestCase):
         self.assertEqual(app.offline_status_var.get(), "Offline write completed")
 
         # Barcode offline start
+        self.assertEqual(app.barcode_address_var.get(), "0x08001000")
         app.barcode_value_var.set("1234567890")
         app.barcode_type_var.set(app._t("String (little endian)"))
         app.barcode_program_var.set(app._t("Program barcode during offline programming"))
@@ -268,6 +271,9 @@ class GuiSimulationTests(unittest.TestCase):
         self.wait_idle()
         self.assertEqual(app.offline_status_var.get(), "Offline write completed")
         self.assertIn(CMD_START_OFFLINE_WITH_BARCODE, self.device.commands)
+        self.assertTrue(any(
+            "0x08001000" in str(dialog[1])
+            for dialog in self.confirmations))
 
         # Image selection fills the barcode value (decoder is mocked here).
         with mock.patch.object(
@@ -315,6 +321,14 @@ class GuiSimulationTests(unittest.TestCase):
         app._run_demo(True)
         self.wait_idle(timeout=60.0)
         self.assertEqual(app.demo_status_var.get(), "Done")
+
+    def test_barcode_address_is_required(self):
+        app = self.app
+        app.barcode_value_var.set("1234567890")
+        app.barcode_address_var.set("")
+        app._barcode_start()
+        self.assertTrue(self.errors)
+        self.assertIn("Address", self.errors[-1][1][1])
 
     def test_language_switch_updates_widgets(self):
         app = self.app

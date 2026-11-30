@@ -141,7 +141,7 @@ powerwriter_at_cli_python.exe -scan
 | `-prj-sw -mode 0\|1 -f FILE [-pwd PWD]` | 切换工程，`1` 表示重新加载 |
 | `-prj-dis` | 禁用离线工程 |
 | `-start` | 启动离线烧录 |
-| `-barcode-start -code CODE \| -image FILE [-barcode-type TYPE] [-program MODE] [-addr ADDR] [-align] [-align-to N] [-padding N]` | 使用码值或图片启动离线烧录 |
+| `-barcode-start -code CODE \| -image FILE -addr ADDR [-barcode-type TYPE] [-program MODE] [-align] [-align-to N] [-padding N]` | 使用码值或图片启动离线烧录 |
 | `-offline-status` | 查询一次离线烧录状态 |
 | `-factory-sram-fw -t MS` | 运行工厂 SRAM 固件 |
 | `-factory-flash-fw -t MS` | 运行工厂 Flash 固件 |
@@ -188,7 +188,7 @@ powerwriter_at_cli_python.exe -scan
 | | `hexadecimal-little` / `8` | 十六进制，小端 |
 | | `hexadecimal-big` / `9` | 十六进制，大端 |
 | | `four-char-big` / `10` | 四字符一组，大端 |
-| `-addr ADDR` / `--address` | 地址 | 条码写入地址（默认 `0x08000000`） |
+| `-addr ADDR` / `--address` | 地址 | 条码写入地址，**必选**（示例 `0x08001000`）；必须按目标芯片和工程的内存布局确认，**严禁使用 `0x08000000`**（中断向量表），否则会写坏固件 |
 | `-align` / `--align` | 开关 | 启用对齐 |
 | `-align-to N` / `--align-to` | 数字 | 对齐字节数（默认 4） |
 | `-padding N` / `--padding` | 数字 | 对齐填充字节（默认 `0xFF`） |
@@ -197,7 +197,7 @@ powerwriter_at_cli_python.exe -scan
 
 ```bat
 powerwriter_at_cli_python.exe --port COM3 -barcode-start -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
-powerwriter_at_cli_python.exe --port COM3 -barcode-start -image qr.png -program with-offline -y
+powerwriter_at_cli_python.exe --port COM3 -barcode-start -image qr.png -program with-offline -addr 0x08001000 -y
 ```
 
 示例：
@@ -245,7 +245,7 @@ powerwriter_at_cli_python.exe --port COM3 -offline-status
 | `project-load` | `project-load FILE [--name NAME] [--password PWD] [--name-encoding ENC] [-y]` | 加载工程 |
 | `project-disable` | `project-disable [-y]` | 禁用工程 |
 | `offline-start` | `offline-start [-y]` | 启动离线烧录 |
-| `offline-start-with-barcode` | `offline-start-with-barcode (--code CODE \| --image FILE) [--type TYPE] [--program MODE] [--address ADDR] [--align] [--align-to BYTES] [--padding BYTE] [-y]` | 使用码值或图片启动离线烧录 |
+| `offline-start-with-barcode` | `offline-start-with-barcode (--code CODE \| --image FILE) --address ADDR [--type TYPE] [--program MODE] [--align] [--align-to BYTES] [--padding BYTE] [-y]` | 使用码值或图片启动离线烧录 |
 | `offline-status` | `offline-status` | 查询一次状态 |
 | `project-switch` | `project-switch NAME [--password PWD] [--reload] [--name-encoding ENC]` | 切换工程 |
 | `broadcast` | `broadcast DATA [--hex] [--dir DIR] [--keep-frame] [--wait-rsp] [--timeout MS]` | 广播 |
@@ -282,7 +282,7 @@ powerwriter_at_cli_python.exe --port COM3 connect
 powerwriter_at_cli_python.exe --port COM3 status
 powerwriter_at_cli_python.exe --port COM3 offline-start -y
 powerwriter_at_cli_python.exe --port COM3 offline-start-with-barcode --code 1234567890 --type string-little --program with-offline --address 0x08001000 -y
-powerwriter_at_cli_python.exe --port COM3 offline-start-with-barcode --image qr.png --type string-little --program with-offline -y
+powerwriter_at_cli_python.exe --port COM3 offline-start-with-barcode --image qr.png --type string-little --program with-offline --address 0x08001000 -y
 powerwriter_at_cli_python.exe --port COM3 offline-status
 ```
 
@@ -319,10 +319,11 @@ powerwriter_at_cli_python.exe --port COM3 offline-status
    powerwriter_at_cli_python.exe --port COM3 offline-status
    ```
 
-   如果需要在启动前写入码值，使用
-   `offline-start-with-barcode --code 1234567890`；也可以使用
-   `--image qr.png` 从二维码/条形码图片解码。`--type`、`--program`、
-   `--address`、`--align`、`--align-to`、`--padding` 与条码 API 参数一一对应。
+   如果需要在离线编程过程中写入码值，使用
+   `offline-start-with-barcode --code 1234567890 --address 0x08001000`；
+   也可以使用 `--image qr.png` 从二维码/条形码图片解码。`--address` 为必选，
+   必须按目标内存布局确认；`--type`、`--program`、`--align`、`--align-to`、
+   `--padding` 与条码 API 参数一一对应。
 
 ### 4.7 `-setcfg` JSON 示例
 
@@ -468,7 +469,9 @@ powerwriter_at_gui_python.exe
 - `Start with Barcode`：手动输入码值，或点击 `Browse...` 选择二维码/条形码
   图片自动解码；可设置条码类型、编程模式、写入地址、对齐开关、对齐字节数和
   填充字节，然后点击 `Start with barcode` 启动，同样会自动轮询脱机状态。
-  图片解码使用打包进 EXE 的 OpenCV；手动输入不依赖它。
+  图片解码使用打包进 EXE 的 OpenCV；手动输入不依赖它。写入地址为必选项，
+  `0x08001000` 仅作为示例预填；启动前会弹出确认框显示实际地址，必须确认该
+  地址不在固件区和中断向量表内；`0x08000000` 严禁使用。
 - `Switch Project (PWX1)`：工程名、密码、重新加载选项、`Switch`。
   切换成功后会显示成功提示并写入日志。
 
