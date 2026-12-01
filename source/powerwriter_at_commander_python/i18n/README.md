@@ -1,6 +1,6 @@
-# GUI language resources
+# GUI 语言资源
 
-Each JSON file contains one GUI language:
+`i18n/` 下的每个 JSON 文件对应一种界面语言：
 
 ```json
 {
@@ -12,17 +12,17 @@ Each JSON file contains one GUI language:
 }
 ```
 
-- The lookup key is the English source string used in `powerwriter_at_gui.py`.
-- Missing keys fall back to English.
-- `%s`, `%d`, `%%` placeholders must match the English source; the GUI falls
-  back to English for a template whose placeholders do not match.
-- To add a language, copy `en.json`, translate the values, and add the language
-  code/native name to `LANGUAGES` in `pw_at/i18n.py`.
+## 规则
 
-The repository ships 48 language files. Chinese is the reference translation
-for terminology; other languages were machine-translated from the Simplified
-Chinese semantics and checked for key coverage and placeholder integrity, so
-native-speaker refinements are welcome. Technical names such as
-`PowerWriter AT`, `Flash`, `HEX`, `CRC32` and all `%` placeholders stay
-unchanged. Right-to-left and Indic scripts are rendered by the operating
-system font; the window layout itself remains left-to-right.
+- 查找键为 `powerwriter_at_gui.py` 中使用的英文原文。
+- 缺失键回退到英文。
+- `%s`、`%d`、`%%` 占位符必须与英文原文一致；占位符不匹配时该条回退到英文。
+- 新增语言：复制 `en.json`，翻译值，并在 `powerwriter_at/i18n.py` 的 `LANGUAGES` 中登记
+  语言代码与本地名称。
+
+## 现状
+
+仓库包含 48 个语言文件。中文是术语参考；其他语言基于简体中文语义机器翻译，
+并已校验键覆盖与占位符完整性。`PowerWriter AT`、`Flash`、`HEX`、
+`CRC32` 等技术名称与所有 `%` 占位符保持英文。从右到左及印度语系文字由系统字体
+渲染，窗口布局方向保持从左到右。

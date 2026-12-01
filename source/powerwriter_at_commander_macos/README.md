@@ -1,18 +1,62 @@
----
-title: PowerWriter AT 命令接口
-description: PowerWriter AT Command
-toc_max_heading_level: 6
-keywords: [powerwriter,PowerWriter AT,AT command,icworkshop,docs]
----
+# PowerWriter AT Commander（macOS）
 
+macOS 原生 C++ CLI。串口通道通常为 `/dev/cu.usbmodem*` 或 `/dev/tty.usbmodem*`。
+协议层复用 `powerwriter_at_core`，行为遵循统一命令契约。
 
+## 能力
 
-# PowerWriter AT for cross-platform
+- 完整命令集：信息与配置、在线读写擦除、OptionByte、复位、离线工程、条码启动、
+  广播、工厂测试、`benchmark`、`about`/`guide`/`doctor`/`list`。
+- 支持 C++ 扁平参数风格与 `--encrypt` 加密会话。
+- 支持 `tcp://host:port` 测试传输。
 
-PowerWriter 在Linux（Unix like ） 中的串口通道为 
+## 环境要求
+
+- CMake 3.15+
+- Xcode Command Line Tools（Clang）
+- macOS 11 及以上
+
+## 构建
 
 ```bash
-/dev/ttyACM*
+cd source/powerwriter_at_commander_macos
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j4
 ```
 
-powerwriter_at_core 无需修改，只需将串口读写实现即可，其他无需修改，由于Linux （Unix like）系统用户量较少，作者并未提供sample， 如果需要请提交issues，并返回给我们。
+产物：`build/powerwriter_at_commander`
+
+## 运行
+
+```bash
+build/powerwriter_at_commander list
+build/powerwriter_at_commander --port /dev/cu.usbmodem1234 info --config
+build/powerwriter_at_commander --port /dev/cu.usbmodem1234 read 0x08000000 64
+build/powerwriter_at_commander --port /dev/cu.usbmodem1234 -read -addr 0x08000000 -s 16
+```
+
+## 测试
+
+```bash
+cd source/powerwriter_at_commander_python
+python3 tools/compare_cli.py --candidate ../powerwriter_at_commander_macos/build/powerwriter_at_commander
+```
+
+macOS 的构建与对拍命令与 Linux 相同，可直接在本地执行。
+
+## 目录结构
+
+```text
+powerwriter_at_commander_macos/
+  CMakeLists.txt     构建入口
+  main.cpp           平台入口（调用共享 CLI）
+  build/             构建产物（已忽略）
+```
+
+共享实现位于 `source/powerwriter_at_commander_common`，串口层使用 termios。
+
+## 相关文档
+
+- [CLI 参考](../../doc/CLI_REFERENCE.md)
+- [构建指南](../../doc/BUILDING.md)
+- [测试指南](../../doc/TESTING.md)

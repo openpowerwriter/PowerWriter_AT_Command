@@ -1,4 +1,12 @@
 # -*- coding: utf-8 -*-
+##
+# @file    test_gui_sim.py
+# @brief   test_gui_sim for the PowerWriter AT project.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
 """
 GUI simulation test.
 
@@ -21,10 +29,10 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
-from pw_at import ATError, PowerWriterAT   # noqa: E402
-from pw_at.demo import SampleWorkflowSettings  # noqa: E402
-from pw_at.i18n import LANGUAGE_NAMES      # noqa: E402
-from pw_at.models import WriterConfig      # noqa: E402
+from powerwriter_at import ATError, PowerWriterAT   # noqa: E402
+from powerwriter_at.demo import SampleWorkflowSettings  # noqa: E402
+from powerwriter_at.i18n import LANGUAGE_NAMES      # noqa: E402
+from powerwriter_at.models import WriterConfig      # noqa: E402
 from test_bridge import (                  # noqa: E402
     CMD_BROADCAST,
     CMD_CONNECT_TARGET,

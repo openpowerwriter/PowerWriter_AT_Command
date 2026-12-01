@@ -1,6 +1,16 @@
 # -*- coding: utf-8 -*-
+##
+# @file    test_cli.py
+# @brief   test_cli for the PowerWriter AT project.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
 """Tests for command-line argument parsing and command coverage."""
 
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -11,8 +21,8 @@ sys.path.insert(0, ROOT)
 
 import powerwriter_at_cli as cli
 from powerwriter_at_cli import build_parser
-from pw_at.serial_backend import SerialPortInfo
-from pw_at.utils import parse_aes_material
+from powerwriter_at.serial_backend import SerialPortInfo
+from powerwriter_at.utils import parse_aes_material
 
 AES_KEY = "00112233445566778899AABBCCDDEEFF"
 AES_IV = "0102030405060708090A0B0C0D0E0F10"
@@ -175,8 +185,9 @@ class CliParserTests(unittest.TestCase):
     def test_list_powerwriter_option(self):
         args = self.parser.parse_args(["list", "--powerwriter"])
         self.assertTrue(args.powerwriter)
-        args = self.parser.parse_args(["list", "--pw"])
-        self.assertTrue(args.powerwriter)
+        # The abbreviated product name is intentionally not accepted.
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.parser.parse_args(["list", "--pw"])
 
     def test_choose_port_prefers_powerwriter(self):
         powerwriter = SerialPortInfo(

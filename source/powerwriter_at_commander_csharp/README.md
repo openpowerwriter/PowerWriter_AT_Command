@@ -1,100 +1,69 @@
-# PowerWriter AT Commander - C# native DLL
+# PowerWriter AT Commander（C#）
 
-This folder contains the C# sample and the native `powerwriter_at_core.dll` used
-by C# applications through P/Invoke. The DLL is built from the same C core as
-the Python and C++ editions.
+跨平台 C# CLI（Windows / Linux / macOS）。通过 P/Invoke 调用由
+`powerwriter_at_core` 编译的 bridge 动态库，协议层不重复实现，
+命令、参数、输出与退出码遵循统一命令契约。
 
-## Deliverable
+## 能力
 
-- `powerwriter_at_app/build/bin/Release/powerwriter_at_core.dll` - Windows x64
-  native DLL, Authenticode-signed by ICWORKSHOP Technology (Shenzhen) Co., Ltd.
-- `powerwriter_at_sample/` - C# sample project showing the P/Invoke declarations
-  and the offline/barcode call flow.
+- 完整命令集：信息与配置、在线读写擦除、OptionByte、复位、离线工程、条码启动、
+  广播、工厂测试、`benchmark`、`about`/`guide`/`doctor`/`list`。
+- 支持 C++ 扁平参数风格、帮助文本与版本输出。
+- 支持 `--encrypt` 加密会话与 `tcp://host:port` 测试传输。
+- 支持 `--name-encoding auto|gbk|utf-8`，包含 GBK 工程名转换。
 
-The DLL must be placed next to the C# application executable (or loaded from an
-absolute path). The sample uses `./powerwriter_at_core.dll`.
+## 环境要求
 
-## Barcode offline-start API
+- .NET SDK 7.0（默认目标框架 `net7.0`；可升级到 `net8.0`）
+- 已构建的 Python bridge 动态库（见下）
 
-The DLL exports:
+## 构建
 
-```c
-bool PwAtOffLineStartWithBarcode(
-    const char *barcode_string,
-    E_BarcodeValueType value_type,
-    E_BarcodeProgramType programming_type,
-    uint32_t write_address,
-    bool align_enable,
-    uint16_t align_to_bytes,
-    uint8_t align_padding_value);
+```bash
+cd source/powerwriter_at_commander_python
+./build_linux.sh          # Windows: build_windows.bat；macOS: build_macos.sh
+
+cd ../powerwriter_at_commander_csharp/powerwriter_at_cli
+dotnet build -c Release
 ```
 
-C# P/Invoke declaration (see `powerwriter_at_sample/powerwriter_at_app.cs`):
+产物：`bin/Release/net7.0/powerwriter_at_commander`（Windows 为 `.exe`）。
+构建过程会把对应平台的 bridge 库复制到输出目录。
 
-```csharp
-[DllImport("./powerwriter_at_core.dll", CallingConvention = CallingConvention.Cdecl)]
-[return: MarshalAs(UnmanagedType.I1)]
-public static extern bool PwAtOffLineStartWithBarcode(
-    [MarshalAs(UnmanagedType.LPStr)] string barcode_string,
-    E_BarcodeValueType value_type,
-    E_BarcodeProgramType programming_type,
-    UInt32 write_address,
-    [MarshalAs(UnmanagedType.I1)] bool align_enable,
-    UInt16 align_to_bytes,
-    UInt8 align_padding_value);
+## 运行
+
+```bash
+bin/Release/net7.0/powerwriter_at_commander --port COM23 info --config
+bin/Release/net7.0/powerwriter_at_commander --port /dev/ttyACM0 read 0x08000000 64
+bin/Release/net7.0/powerwriter_at_commander --port COM23 -read -addr 0x08000000 -s 16
 ```
 
-Example:
+## 测试
 
-```csharp
-if (!PW_At_App.PwAtOffLineStartWithBarcode(
-        "1234567890",
-        E_BarcodeValueType.BarcodeStringLittle,
-        E_BarcodeProgramType.BarcodeProgramWithOffline,
-        0x08001000, false, 0, 0xFF))
-{
-    Console.WriteLine("Barcode offline start failed: {0}",
-        PW_At_App.PwAtLastError());
-}
+```bash
+cd source/powerwriter_at_commander_python
+python tools/compare_cli.py \
+  --candidate ../powerwriter_at_commander_csharp/powerwriter_at_cli/bin/Release/net7.0/powerwriter_at_commander
 ```
 
-The barcode command is `ATCmdStartOfflineWithBarcode = 208`. It behaves like
-`ATCmdStartOffline`: an accepted command returns `ATCmdStatusOK`; progress is
-queried with `PwAtOffLineStatus`. The device must parse the barcode property by
-`m_cmdSize`; see `doc/Barcode.md` in the repository root for the packed layout,
-maximum string length and dynamic property length.
+## 目录结构
 
-`E_BarcodeValueType`, `E_BarcodeProgramType` and `S_BarcodeAlignType` are defined
-in `powerwriter_at_sample/powerwriter_at_type.cs`.
-
-`BarcodeProgramOnly` writes the barcode data only. `BarcodeProgramWithOffline`
-performs offline programming and writes the barcode data during that process;
-it is not a separate "write first, then start" sequence.
-
-`write_address` is a required parameter. `0x08001000` is only an example;
-choose an address that is outside the firmware image, the interrupt vector
-table and any area used by the project. `0x08000000` is normally the interrupt
-vector table; writing there will corrupt the firmware.
-
-> The firmware side of command 208 must be implemented before the barcode
-> feature can be used on hardware. Without firmware support the call returns a
-> device error or times out.
-
-## Build
-
-```bat
-cd powerwriter_at_app
-cmake -S . -B build -A x64
-cmake --build build --config Release
+```text
+powerwriter_at_cli/
+  powerwriter_at_cli.csproj  项目与原生库复制规则
+  Program.cs                 入口、参数解析、帮助与校验辅助
+  Commands.cs                命令实现与参数校验
+  Benchmark.cs               示例工作流
+  Bridge.cs                  bridge ABI 的 P/Invoke 声明
+  Transport.cs               串口（System.IO.Ports）与 TCP 传输
+  ErrorTable.cs              由统一契约生成的错误表
+  HelpTexts.cs               由 Python argparse 生成的帮助文本
+  Texts.cs                   about / guide 文本
+  bin/ obj/                  构建产物（已忽略）
 ```
 
-The CMake configure step copies the current core sources from
-`../../powerwriter_at_core/` before building. The signed DLL is produced at
-`powerwriter_at_app/build/bin/Release/powerwriter_at_core.dll`.
+## 相关文档
 
-C# sample:
-
-```bat
-cd powerwriter_at_sample
-dotnet build powerwriter_at_sample.csproj -c Release -p:Platform=x64
-```
+- [CLI 参考](../../doc/CLI_REFERENCE.md)
+- [构建指南](../../doc/BUILDING.md)
+- [测试指南](../../doc/TESTING.md)

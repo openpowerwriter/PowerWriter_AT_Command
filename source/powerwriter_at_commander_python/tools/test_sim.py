@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+##
+# @file    test_sim.py
+# @brief   Simulator protocol and injection self-checks.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
+"""Exercise the device simulator over TCP, including fault injection.
+
+Usage:
+    python tools/test_sim.py
+"""
+
+from __future__ import annotations
+
+import socket
+import struct
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+
+from device_sim import (  # noqa: E402
+    SimulatorServer,
+    make_frame,
+    split_frames,
+    frame_is_valid,
+    STATUS_ERROR,
+    ERROR_CMD,
+    CMD_GET_WRITER_INFO,
+    CMD_CONNECT_TARGET,
+    CMD_GET_TARGET_STATUS,
+    CMD_GET_TARGET_CHIP_ID,
+    CMD_READ_TARGET_MEMORY,
+    CMD_ERASE_TARGET,
+    CMD_TARGET_RESET,
+    CMD_GET_PROJECT_INFO,
+)
+
+CMD_SEND_UNKNOWN = 999
+FAILURES = []
+
+
+def read_raw(connection, timeout=0.6):
+    connection.settimeout(timeout)
+    try:
+        data = connection.recv(65536)
+    except socket.timeout:
+        return b""
+    connection.settimeout(0.05)
+    while True:
+        try:
+            chunk = connection.recv(65536)
+            if not chunk:
+                break
+            data += chunk
+        except socket.timeout:
+            break
+    return data
+
+
+def status_code(frames):
+    if not frames or not frame_is_valid(frames[0]):
+        return None
+    length = struct.unpack_from("<I", frames[0], 4)[0]
+    payload = frames[0][8 : length - 4]
+    command, size = struct.unpack_from("<iI", payload, 0)
+    if command != STATUS_ERROR:
+        return None
+    return struct.unpack_from("<I", payload, 8)[0]
+
+
+def response_command(frames):
+    if not frames or not frame_is_valid(frames[0]):
+        return None
+    length = struct.unpack_from("<I", frames[0], 4)[0]
+    return struct.unpack_from("<i", frames[0], 8)[0]
+
+
+def check(name, condition, detail=""):
+    if condition:
+        print("PASS %-28s %s" % (name, detail))
+    else:
+        FAILURES.append(name)
+        print("FAIL %-28s %s" % (name, detail))
+
+
+def open_connection(address):
+    connection = socket.create_connection(address, timeout=2)
+    connection.settimeout(1.0)
+    return connection
+
+
+def main():
+    scenario = {
+        "writer": {"oem": "PW200", "sn": "SIM0001", "hardware": "2.0",
+                   "bootloader": "1.00.08", "interface": "1.01.64"},
+        "project": {"active": True, "size": 1024, "crc32": 0x11223344},
+        "target_connected": True,
+        "injections": {
+            "101": {"mode": "timeout"},
+            "102": {"mode": "error", "code": 0x42, "times": 1},
+            "100": {"mode": "wrong_type", "cmd": 2, "times": 1},
+            "104": {"mode": "bad_crc"},
+            "200": {"mode": "truncated"},
+            "106": {"mode": "duplicate"},
+            "114": {"mode": "garbage"},
+        },
+    }
+    server = SimulatorServer("127.0.0.1:0", scenario)
+    port = server.socket.getsockname()[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    address = ("127.0.0.1", port)
+    print("simulator on", address)
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_GET_WRITER_INFO))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        check("writer-info", len(frames) == 1 and frame_is_valid(frames[0]),
+              "frames=%d" % len(frames))
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_GET_TARGET_STATUS))
+        raw = read_raw(connection, timeout=0.5)
+        check("inject-timeout", raw == b"", "bytes=%d" % len(raw))
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_GET_TARGET_CHIP_ID))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        check("inject-error-once", status_code(frames) == 0x42,
+              "code=%s" % status_code(frames))
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_CONNECT_TARGET))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        check("inject-wrong-type", response_command(frames) == 2,
+              "cmd=%s" % response_command(frames))
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_READ_TARGET_MEMORY,
+                                      struct.pack("<II", 0x08000000, 16)))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        check("inject-bad-crc",
+              len(frames) == 1 and not frame_is_valid(frames[0]),
+              "frames=%d" % len(frames))
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_GET_PROJECT_INFO))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        check("inject-truncated", len(raw) > 0 and len(frames) == 0,
+              "raw=%d frames=%d" % (len(raw), len(frames)))
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_ERASE_TARGET))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        check("inject-duplicate", len(frames) == 2, "frames=%d" % len(frames))
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_TARGET_RESET))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        check("inject-garbage", len(raw) > 0 and len(frames) == 0,
+              "raw=%d frames=%d" % (len(raw), len(frames)))
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_SEND_UNKNOWN))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        check("unsupported-command", status_code(frames) == ERROR_CMD,
+              "code=%s" % status_code(frames))
+
+    with open_connection(address) as connection:
+        broken = bytearray(make_frame(CMD_GET_PROJECT_INFO))
+        broken[-1] ^= 0xFF
+        connection.sendall(bytes(broken))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        check("bad-request-crc", status_code(frames) == 1,
+              "code=%s" % status_code(frames))
+
+    server.device.target_connected = True
+    server.device.flash[0:16] = bytes(range(16))
+    with open_connection(address) as connection:
+        argument = struct.pack("<II", 0x08000000, 16) + bytes(16).ljust(256, b"\x00")
+        connection.sendall(make_frame(109, argument))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        check("write-not-erased", status_code(frames) == 0x18,
+              "code=%s" % status_code(frames))
+
+    server.device.project_disabled = True
+    server.device.project_active = False
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_CONNECT_TARGET))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        check("connect-disabled", status_code(frames) == 0x24,
+              "code=%s" % status_code(frames))
+
+    server.stop()
+    if FAILURES:
+        print("FAILED:", ", ".join(FAILURES))
+        return 1
+    print("all simulator checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

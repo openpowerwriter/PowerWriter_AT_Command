@@ -1,4 +1,12 @@
 # -*- coding: utf-8 -*-
+##
+# @file    test_i18n.py
+# @brief   test_i18n for the PowerWriter AT project.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
 """Tests for GUI language resources and system-language detection."""
 
 import json
@@ -8,7 +16,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from pw_at.i18n import (
+from powerwriter_at.i18n import (
     DEFAULT_LANGUAGE,
     LANGUAGES,
     Translator,
@@ -17,7 +25,7 @@ from pw_at.i18n import (
     load_saved_language,
     save_language,
 )
-from pw_at.utils import resource_root
+from powerwriter_at.utils import resource_root
 
 
 class I18nTests(unittest.TestCase):
@@ -92,11 +100,11 @@ class I18nTests(unittest.TestCase):
         self.assertEqual(translator.language, DEFAULT_LANGUAGE)
 
     def test_environment_override(self):
-        with mock.patch.dict(os.environ, {"PWAT_GUI_LANGUAGE": "ja"}):
+        with mock.patch.dict(os.environ, {"POWERWRITER_AT_GUI_LANGUAGE": "ja"}):
             self.assertEqual(detect_system_language(), "ja")
-        with mock.patch.dict(os.environ, {"PWAT_GUI_LANGUAGE": "iw"}):
+        with mock.patch.dict(os.environ, {"POWERWRITER_AT_GUI_LANGUAGE": "iw"}):
             self.assertEqual(detect_system_language(), "he")
-        with mock.patch.dict(os.environ, {"PWAT_GUI_LANGUAGE": "nb_NO"}):
+        with mock.patch.dict(os.environ, {"POWERWRITER_AT_GUI_LANGUAGE": "nb_NO"}):
             self.assertEqual(detect_system_language(), "no")
 
     def test_placeholder_formatting(self):
@@ -112,7 +120,7 @@ class I18nTests(unittest.TestCase):
     def test_save_and_load_language(self):
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory) / "settings.json"
-            with mock.patch("pw_at.i18n.settings_path", return_value=path):
+            with mock.patch("powerwriter_at.i18n.settings_path", return_value=path):
                 save_language("ja")
                 self.assertEqual(load_saved_language(), "ja")
 

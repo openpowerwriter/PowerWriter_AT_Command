@@ -1,4 +1,12 @@
 # -*- coding: utf-8 -*-
+##
+# @file    capture_manual_screenshots.py
+# @brief   Capture GUI screenshots for the manual.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
 """Capture GUI screenshots for the user manual with simulated device data."""
 
 from __future__ import annotations
@@ -17,7 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from powerwriter_at_gui import PowerWriterGui  # noqa: E402
-from pw_at.models import ProjectInfo, WriterConfig, WriterInfo  # noqa: E402
+from powerwriter_at.models import ProjectInfo, WriterConfig, WriterInfo  # noqa: E402
 
 OUT = ROOT / "docs" / "images"
 OUT.mkdir(parents=True, exist_ok=True)

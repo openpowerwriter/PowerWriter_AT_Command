@@ -1,0 +1,130 @@
+/**
+ * @file    cli_common.h
+ * @brief   Shared types and helpers for the native C++ CLI.
+ * @author  cshsoft (csh@icworkshop.com)
+ * @copyright MIT License (commercial use permitted)
+ *
+ * SPDX-License-Identifier: MIT
+ */
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+extern "C" {
+#include "powerwriter_at_api.h"
+}
+
+/** @brief One entry of the AT error table. */
+struct PowerWriterErrorEntry {
+    int value;           /**< Error code. */
+    const char* name;    /**< C-style error name. */
+    const char* message; /**< Human-readable description. */
+};
+
+/** @brief Return the C-style error name, or "Unknown". */
+std::string powerwriter_error_name(int code);
+/** @brief Return the human-readable description for an error code. */
+std::string powerwriter_describe_error(int code);
+
+#if defined(_WIN32)
+/** @brief Convert a UTF-8 path to the wide form expected by MSVC file streams. */
+std::wstring powerwriter_utf8_path(const std::string& path);
+#endif
+/** @brief Format bytes as a hexadecimal and ASCII dump. */
+std::string powerwriter_hexdump(const uint8_t* data, size_t size, uint32_t base = 0);
+/** @brief Format a writer configuration as multi-line text. */
+std::string powerwriter_describe_config(const S_ATCmdRspWriterCfg& config);
+/** @brief Convert a fixed-size, NUL-padded field to std::string. */
+std::string powerwriter_fixed_string(const uint8_t* data, size_t size);
+
+/** @brief Byte-stream transport abstraction (serial or TCP). */
+class Transport {
+public:
+    using Receiver = std::function<void(const uint8_t*, size_t)>; /**< Byte receiver callback. */
+    virtual ~Transport() = default;
+    /** @brief Write bytes to the transport. */
+    virtual bool write(const uint8_t* data, size_t size) = 0;
+    /** @brief Close the transport and join the reader thread. */
+    virtual void close() = 0;
+    /** @brief Whether the transport is open. */
+    virtual bool is_open() const = 0;
+    /** @brief Switch the serial baud rate (no-op for TCP). */
+    virtual bool set_baudrate(int baudrate) = 0;
+};
+
+/** @brief One detected serial port. */
+struct SerialPortItem {
+    std::string device;      /**< Device path or COM name. */
+    std::string description; /**< Human-readable description. */
+    std::string vid_pid;     /**< USB VID:PID when available. */
+    std::string hwid;        /**< Hardware identifier. */
+    bool is_powerwriter = false; /**< Whether the port looks like a PowerWriter. */
+};
+
+/** @brief Open a serial transport; throws std::runtime_error on failure. */
+Transport* powerwriter_open_serial_transport(const std::string& port, int baudrate,
+                                             Transport::Receiver receiver);
+/** @brief Open a TCP test transport; throws std::runtime_error on failure. */
+Transport* powerwriter_open_tcp_transport(const std::string& endpoint,
+                                          Transport::Receiver receiver);
+/** @brief Enumerate serial ports on the current platform. */
+std::vector<SerialPortItem> powerwriter_list_ports();
+
+/** @brief Parsed command-line options shared by all commands. */
+struct CliOptions {
+    std::string port;                    /**< Serial port or tcp:// endpoint. */
+    int baudrate = 9600;                 /**< AT baud rate. */
+    bool encrypt = false;                /**< Enable encrypted session. */
+    std::string encrypt_key;             /**< AES key as hex text. */
+    std::string encrypt_iv;              /**< AES IV as hex text. */
+    bool debug = false;                  /**< Debug logging. */
+    bool quiet = false;                  /**< Suppress info logging. */
+    bool assume_yes = false;             /**< Skip destructive confirmation. */
+    bool cpp_style = false;              /**< C++ flat-flag style command. */
+    std::string command;                 /**< Command or flat flag. */
+    std::map<std::string, std::string> values; /**< Named option values. */
+    std::vector<std::string> positional; /**< Positional arguments. */
+};
+
+/** @brief Open AT channel plus its byte-stream transport. */
+struct PowerWriterDevice {
+    S_ATChannel channel{};            /**< AT core channel state. */
+    Transport* transport = nullptr;   /**< Active transport. */
+    bool initialized = false;         /**< Whether the channel is initialized. */
+    bool encrypt = false;             /**< Whether encryption is enabled. */
+    bool debug = false;               /**< Whether [Debug] logging is enabled. */
+    bool quiet = false;               /**< Whether [Info] logging is suppressed. */
+    std::string port;                 /**< Opened port description. */
+    int baudrate = 9600;              /**< Current baud rate. */
+
+    PowerWriterDevice() = default;
+    ~PowerWriterDevice() { close(); }
+    /** @brief Open the transport and initialize the AT channel. */
+    bool open(const CliOptions& options, std::string& error);
+    /** @brief Close the transport and release the channel. */
+    void close();
+    /** @brief Last AT error code. */
+    int last_error() const;
+    /** @brief Last AT error description. */
+    std::string last_error_text() const;
+};
+
+/** @brief Currently open device, used by the C core stream callback. */
+extern PowerWriterDevice* g_powerwriter_device;
+
+/** @brief Shared entry point used by the thin platform main.cpp files. */
+int powerwriter_cli_main(int argc, char** argv);
+
+/** @brief Parse "0x..." or decimal; returns false on malformed input. */
+bool powerwriter_parse_integer(const std::string& text, uint32_t& value);
+/** @brief Parse 32 hexadecimal digits into a 16-byte key or IV. */
+bool powerwriter_parse_aes_material(const std::string& text, uint8_t output[16]);
+/** @brief Read an entire file into memory. */
+bool powerwriter_read_file(const std::string& path, std::vector<uint8_t>& data);
+/** @brief Write bytes to a file. */
+bool powerwriter_write_file(const std::string& path, const uint8_t* data, size_t size);

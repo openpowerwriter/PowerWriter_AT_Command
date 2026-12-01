@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+##
+# @file    build_exe.py
+# @brief   build_exe for the PowerWriter AT project.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
 """
 Build standalone executables for the CLI and GUI with PyInstaller.
 
 The resulting one-file executables contain:
 - the Python runtime and standard library;
-- the pw_at package;
+- the powerwriter_at package;
 - the C bridge library (powerwriter_at.dll / .so / .dylib);
 - the demo project asset.
 
@@ -126,7 +134,7 @@ def main() -> int:
     library = find_library()
     print("Using C library: %s" % library)
 
-    build_one(library, "powerwriter_at_cli.py", "powerwriter_at_cli_python", windowed=False)
+    build_one(library, "powerwriter_at_cli.py", "powerwriter_at_commander", windowed=False)
 
     build_gui = importlib.util.find_spec("tkinter") is not None
     if not build_gui and args.require_gui:
@@ -142,7 +150,7 @@ def main() -> int:
     gui_name = "powerwriter_at_gui_python.app" if sys.platform == "darwin" else "powerwriter_at_gui_python"
     print("=" * 72)
     print("Output:")
-    print("  %s" % (ROOT / "dist" / ("powerwriter_at_cli_python" + suffix)))
+    print("  %s" % (ROOT / "dist" / ("powerwriter_at_commander" + suffix)))
     if build_gui:
         print("  %s" % (ROOT / "dist" / (gui_name + ("" if sys.platform == "darwin" else suffix))))
     return 0

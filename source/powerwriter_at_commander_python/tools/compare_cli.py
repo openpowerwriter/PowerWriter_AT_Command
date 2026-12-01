@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+##
+# @file    compare_cli.py
+# @brief   Cross-implementation CLI comparison harness.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
+"""Compare the reference CLI with a native C++ or C# CLI build.
+
+Both CLIs run as subprocesses against an in-process device simulator; the
+comparison covers exit codes, normalized output, and the command sequence the
+simulator received.
+
+Usage:
+    python tools/compare_cli.py --candidate path/to/powerwriter_at_commander.exe
+    python tools/compare_cli.py --candidate build/powerwriter_at_commander \
+        --reference "python powerwriter_at_cli.py"
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "tools") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tools"))
+
+from device_sim import SimulatorServer  # noqa: E402
+from verify_sim_golden import load_records, extract_state, build_scenario  # noqa: E402
+
+GOLDEN_DIR = ROOT.parent / "_device_test_internal" / "golden_frames"
+SAMPLE_PKG = ROOT.parent.parent / "samples" / "sample_project.pkg"
+
+CASES = [
+    ("info", ["info"]),
+    ("config-get", ["config-get"]),
+    ("config-set", ["config-set", "--buzzer", "off"]),
+    ("set-baud", ["set-baud", "115200"]),
+    ("connect", ["connect"]),
+    ("status", ["status"]),
+    ("id", ["id"]),
+    ("read", ["read", "0x08000000", "32"]),
+    ("read-output", ["read", "0x08000000", "16", "-o", "{out}"]),
+    ("ob-read", ["ob-read"]),
+    ("project-info", ["project-info"]),
+    ("write-prepare", ["write-prepare", "256"]),
+    ("erase-sector", ["erase-sector", "0x08001000", "1024", "-y"]),
+    ("write-verify", ["write", "0x08001000", "{bin}", "--verify", "-y"]),
+    ("ob-write-vendor", ["ob-write-vendor", "-y"]),
+    ("ob-write-user", ["ob-write-user", "-y"]),
+    ("reset", ["reset"]),
+    ("broadcast", ["broadcast", "hello"]),
+    ("broadcast-wait", ["broadcast", "hello", "--wait-rsp", "--timeout", "800"]),
+    ("project-load", ["project-load", "{pkg}", "-y"]),
+    ("project-load-utf8", ["project-load", "{pkg}", "--name-encoding", "utf-8", "-y"]),
+    ("project-info-after-load", ["project-info"]),
+    ("offline-start-with-barcode", ["offline-start-with-barcode", "--code", "1234567890",
+                                    "--type", "string-little", "--program", "with-offline",
+                                    "--address", "0x08001000", "-y"]),
+    ("barcode-start", ["barcode-start", "--code", "9876543210",
+                       "--address", "0x08001000", "-y"]),
+    ("project-switch", ["project-switch", "sample_project.pkg"]),
+    ("offline-start", ["offline-start", "-y"]),
+    ("offline-status", ["offline-status"]),
+    ("project-disable", ["project-disable", "-y"]),
+    ("connect-disabled", ["connect"]),
+    ("factory-sram", ["factory-sram"]),
+    ("cxx-info", ["-info"]),
+    ("cxx-read", ["-read", "-addr", "0x08000000", "-s", "16"]),
+    ("cxx-cid", ["-cid"]),
+    ("cxx-status", ["-status"]),
+    ("about", ["about"]),
+    ("guide", ["guide"]),
+    ("benchmark-safe", ["benchmark"]),
+    ("benchmark-destructive", ["benchmark", "--destructive", "-y"]),
+    ("help-top", ["--help"]),
+    ("help-read", ["read", "--help"]),
+    ("help-barcode", ["barcode-start", "--help"]),
+    ("version", ["-V"]),
+    ("cpp-help", ["-help"]),
+]
+
+PARAM_ERROR_CASES = [
+    ("err-missing-read", ["read"]),
+    ("err-invalid-vext", ["config-set", "--vext", "9"]),
+    ("err-invalid-int", ["set-baud", "abc"]),
+    ("err-barcode-missing-address", ["barcode-start", "--code", "123"]),
+    # Argument-contract regressions: argparse rejects these before any I/O.
+    ("err-unknown-command", ["frobnicate"]),
+    ("err-unknown-option", ["read", "0", "16", "--bogus"]),
+    ("err-extra-positional", ["erase", "-y", "5000"]),
+    ("err-invalid-timeout", ["erase", "-y", "--timeout", "abc"]),
+    ("err-invalid-address", ["read", "zz", "16"]),
+    ("err-flag-explicit-value", ["write", "0", "f.bin", "--verify=false"]),
+    ("err-missing-port-value", ["info", "--port"]),
+    ("err-output-missing-value", ["read", "0", "16", "-o"]),
+    ("err-removed-factory", ["factory"]),
+    ("err-removed-setcfg", ["setcfg", "--file", "config.json"]),
+    ("err-project-switch-mode", ["project-switch", "MyProject", "--mode", "1"]),
+    ("err-project-switch-name", ["project-switch", "--name", "MyProject"]),
+    ("err-broadcast-data-option", ["broadcast", "--data", "hello"]),
+    ("err-broadcast-hex", ["broadcast", "--hex", "aa:bb"]),
+    ("err-set-baud-hex", ["set-baud", "0x1C200"]),
+    ("err-set-baud-option", ["set-baud", "--baudrate", "115200"]),
+    ("err-config-set-int", ["config-set", "--in-debounce", "abc"]),
+    ("err-write-prepare-int", ["write-prepare", "abc"]),
+    ("err-erase-sector-int", ["erase-sector", "0x08000000", "zz"]),
+    ("err-barcode-address", ["barcode-start", "--code", "X", "--address", "zz"]),
+    ("err-cpp-invalid-timeout", ["-erase", "-t", "abc"]),
+    ("err-cpp-unknown", ["-frobnicate"]),
+    ("err-encrypt-without-flag",
+     ["--encrypt-key", "00" * 16, "--encrypt-iv", "00" * 16, "info"]),
+]
+
+ERROR_CASES = [
+    ("err-status-timeout", ["status"], {"101": {"mode": "timeout"}}),
+    ("err-id-error", ["id"], {"102": {"mode": "error", "code": 0x42}}),
+    ("err-read-wrong-type", ["read", "0x08000000", "16"],
+     {"104": {"mode": "wrong_type", "cmd": 2}}),
+    ("err-erase-bad-crc", ["erase-sector", "0x08001000", "1024", "-y"],
+     {"107": {"mode": "bad_crc"}}),
+    ("err-connect-unsupported", ["connect"], {"100": {"mode": "error", "code": 43}}),
+    ("err-broadcast-timeout", ["broadcast", "hello", "--wait-rsp", "--timeout", "500"],
+     {"400": {"mode": "timeout"}}),
+]
+
+CUSTOM_KEY = "00112233445566778899AABBCCDDEEFF"
+CUSTOM_IV = "0102030405060708090A0B0C0D0E0F10"
+
+ENCRYPT_CASES = [
+    ("encrypted-info", ["--encrypt", "info"], {"encrypt": True}),
+    ("encrypted-read", ["--encrypt", "read", "0x08000000", "16"], {"encrypt": True}),
+    ("encrypted-custom-key",
+     ["--encrypt", "--encrypt-key", CUSTOM_KEY, "--encrypt-iv", CUSTOM_IV, "info"],
+     {"encrypt": True, "encrypt_key": CUSTOM_KEY, "encrypt_iv": CUSTOM_IV}),
+    ("encrypted-wrong-key",
+     ["--encrypt", "--encrypt-key", "FF" * 16, "--encrypt-iv", "EE" * 16, "info"],
+     {"encrypt": True}),
+]
+
+
+def normalize(text: str) -> str:
+    lines = []
+    for raw in text.replace("\r", "\n").splitlines():
+        line = raw.rstrip()
+        # Python 3.9 and older print "optional arguments:"; 3.10+ prints "options:".
+        line = line.replace("optional arguments:", "options:")
+        if line.startswith("[Info]"):
+            continue
+        if any(key in line for key in ("Write:", "Read:", "Loading project", "Verifying...")):
+            continue
+        if line.startswith("Offline programming: ") and "/" in line:
+            lines.append("Offline programming: <progress>")
+            continue
+        if not line.strip():
+            continue
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def run_sequence(command, port, test_bin, out_path):
+    results = []
+    server = SimulatorServer("127.0.0.1:0", scenario)
+    port_number = server.socket.getsockname()[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    endpoint = "tcp://127.0.0.1:%d" % port_number
+    command_log_start = 0
+    try:
+        for name, arguments in CASES:
+            resolved = [
+                value.replace("{bin}", str(test_bin)).replace("{pkg}", str(SAMPLE_PKG))
+                     .replace("{out}", str(out_path))
+                for value in arguments
+            ]
+            full = list(command) + ["--port", endpoint] + resolved
+            process = subprocess.run(
+                full, cwd=str(ROOT), capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=180,
+            )
+            log = server.device.command_log[command_log_start:]
+            command_log_start += len(log)
+            out_hex = ""
+            if out_path.exists():
+                out_hex = out_path.read_bytes().hex()
+                out_path.unlink()
+            results.append({
+                "name": name,
+                "exit": process.returncode,
+                "stdout": normalize(process.stdout).replace(str(out_path), "{out}"),
+                "stderr": normalize(process.stderr).replace(str(out_path), "{out}"),
+                "commands": [entry["command"] for entry in log],
+                "file": out_hex,
+            })
+    finally:
+        server.stop()
+    return results
+
+
+def compare(reference, candidate):
+    failures = []
+    for expected, actual in zip(reference, candidate):
+        if expected["name"] != actual["name"]:
+            failures.append((expected["name"], "case order mismatch"))
+            continue
+        problems = []
+        if expected["exit"] != actual["exit"]:
+            problems.append("exit %s != %s" % (expected["exit"], actual["exit"]))
+        if expected["stdout"] != actual["stdout"]:
+            problems.append("stdout differs")
+        if expected["stderr"] != actual["stderr"]:
+            problems.append("stderr differs")
+        if expected["commands"] != actual["commands"]:
+            problems.append("commands %s != %s" % (expected["commands"], actual["commands"]))
+        if expected.get("file") != actual.get("file"):
+            problems.append("output file differs")
+        if problems:
+            failures.append((expected["name"], "; ".join(problems)))
+    return failures
+
+
+def run_error_case(command, name, arguments, overrides):
+    error_scenario = dict(scenario)
+    error_scenario.update(overrides)
+    server = SimulatorServer("127.0.0.1:0", error_scenario)
+    port_number = server.socket.getsockname()[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    endpoint = "tcp://127.0.0.1:%d" % port_number
+    try:
+        process = subprocess.run(
+            list(command) + ["--port", endpoint] + list(arguments),
+            cwd=str(ROOT), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=180,
+        )
+        commands = [entry["command"] for entry in server.device.command_log]
+    finally:
+        server.stop()
+    return {
+        "name": name,
+        "exit": process.returncode,
+        "stdout": normalize(process.stdout),
+        "stderr": normalize(process.stderr),
+        "commands": commands,
+    }
+
+
+def show_diff(expected, actual):
+    print("--- expected stdout ---")
+    print(expected["stdout"])
+    print("--- actual stdout ---")
+    print(actual["stdout"])
+    print("--- expected stderr ---")
+    print(expected["stderr"])
+    print("--- actual stderr ---")
+    print(actual["stderr"])
+    print("--- commands ---")
+    print("expected:", expected["commands"])
+    print("actual  :", actual["commands"])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate", required=True,
+                        help="C/C++ CLI executable")
+    parser.add_argument("--reference", default=None,
+                        help="Reference command (default: python powerwriter_at_cli.py)")
+    parser.add_argument("--verbose", action="store_true")
+    args = parser.parse_args()
+
+    global scenario
+    sessions = load_records(GOLDEN_DIR)
+    if sessions:
+        scenario = build_scenario(extract_state(sessions[0][1]))
+    else:
+        scenario = {
+            "writer": {"oem": "PW200", "sn": "SIM0001"},
+            "project": {"active": True, "size": 1024, "crc32": 0x11223344},
+            "target_connected": True,
+        }
+
+    reference_command = ([sys.executable, str(ROOT / "powerwriter_at_cli.py")]
+                         if args.reference is None else args.reference.split())
+    candidate_command = [args.candidate]
+    test_bin = Path(tempfile.gettempdir()) / "powerwriter_at_compare_write.bin"
+    test_bin.write_bytes(bytes((index * 11 + 5) & 0xFF for index in range(256)))
+
+    print("reference:", " ".join(reference_command))
+    print("candidate:", " ".join(candidate_command))
+    ref_out = Path(tempfile.gettempdir()) / "powerwriter_at_compare_ref.bin"
+    cand_out = Path(tempfile.gettempdir()) / "powerwriter_at_compare_cand.bin"
+    ref_out.unlink(missing_ok=True)
+    cand_out.unlink(missing_ok=True)
+    reference = run_sequence(reference_command, None, test_bin, ref_out)
+    candidate = run_sequence(candidate_command, None, test_bin, cand_out)
+
+    failures = compare(reference, candidate)
+    for expected, actual in zip(reference, candidate):
+        status = "PASS" if expected["name"] not in {name for name, _ in failures} else "FAIL"
+        print("%-4s %-24s" % (status, expected["name"]))
+        if status == "FAIL" and args.verbose:
+            show_diff(expected, actual)
+
+    for name, arguments, injections in ERROR_CASES:
+        overrides = {"injections": injections}
+        expected = run_error_case(reference_command, name, arguments, overrides)
+        actual = run_error_case(candidate_command, name, arguments, overrides)
+        problems = compare([expected], [actual])
+        status = "PASS" if not problems else "FAIL"
+        print("%-4s %-24s" % (status, name))
+        if problems:
+            failures.extend(problems)
+            if args.verbose:
+                show_diff(expected, actual)
+
+    for name, arguments, overrides in ENCRYPT_CASES:
+        expected = run_error_case(reference_command, name, arguments, overrides)
+        actual = run_error_case(candidate_command, name, arguments, overrides)
+        problems = compare([expected], [actual])
+        status = "PASS" if not problems else "FAIL"
+        print("%-4s %-24s" % (status, name))
+        if problems:
+            failures.extend(problems)
+            if args.verbose:
+                show_diff(expected, actual)
+
+    for name, arguments in PARAM_ERROR_CASES:
+        expected = run_error_case(reference_command, name, arguments, {})
+        actual = run_error_case(candidate_command, name, arguments, {})
+        problems = compare([expected], [actual])
+        status = "PASS" if not problems else "FAIL"
+        print("%-4s %-24s" % (status, name))
+        if problems:
+            failures.extend(problems)
+            if args.verbose:
+                show_diff(expected, actual)
+    test_bin.unlink(missing_ok=True)
+    if failures:
+        print("FAILED:")
+        for name, problem in failures:
+            print("  %s: %s" % (name, problem))
+        return 1
+    print("all %d cases match" % len(reference))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,9 +1,17 @@
 # -*- coding: utf-8 -*-
+##
+# @file    at_frame_batch_test.py
+# @brief   Raw AT-frame batch tester for real devices.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
 """
 Raw AT-frame batch tester for a real PowerWriter device.
 
 This script deliberately does not use the C core for framing: it builds and
-parses the documented PWAT frames directly on the serial port.  That makes it
+parses the documented POWERWRITER_AT frames directly on the serial port.  That makes it
 possible to distinguish:
 
   * a valid success response frame,
@@ -31,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from pw_at.serial_backend import list_serial_ports, open_backend  # noqa: E402
+from powerwriter_at.serial_backend import list_serial_ports, open_backend  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +176,7 @@ def build_frame(cmd: int, prop: bytes) -> bytes:
 
 
 class FrameDecoder:
-    """Incremental PWAT frame decoder used only for observation."""
+    """Incremental POWERWRITER_AT frame decoder used only for observation."""
 
     def __init__(self) -> None:
         self.buffer = b""
@@ -520,9 +528,9 @@ def safe_cases() -> list[Case]:
         Case("project-info", CMD_PROJECT_INFO, p4(0), 1500, "projinfo"),
         Case("connect-target", CMD_CONNECT, p4(0), 2000, "status"),
         Case("offline-status", CMD_OFFLINE_STATUS, p4(0), 1500, "status"),
-        Case("broadcast-no-rsp", CMD_BROADCAST, broadcast_prop(b"PWAT batch\r\n"),
+        Case("broadcast-no-rsp", CMD_BROADCAST, broadcast_prop(b"POWERWRITER_AT batch\r\n"),
              400, "none", stop_on_status=False),
-        Case("broadcast-wait-rsp", CMD_BROADCAST, broadcast_prop(b"PWAT batch\r\n"),
+        Case("broadcast-wait-rsp", CMD_BROADCAST, broadcast_prop(b"POWERWRITER_AT batch\r\n"),
              1200, "any", stop_on_status=False),
     ]
 
@@ -825,7 +833,7 @@ def run_config_roundtrip(
 
 
 def main(argv: Optional[Iterable[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Raw PWAT frame batch tester")
+    parser = argparse.ArgumentParser(description="Raw POWERWRITER_AT frame batch tester")
     parser.add_argument("--port", help="serial port, default: auto-detect PowerWriter")
     parser.add_argument("--baud", type=int, default=9600)
     parser.add_argument("--repeat", type=int, default=3)

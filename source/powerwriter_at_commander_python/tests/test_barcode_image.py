@@ -1,4 +1,12 @@
 # -*- coding: utf-8 -*-
+##
+# @file    test_barcode_image.py
+# @brief   test_barcode_image for the PowerWriter AT project.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
 """Image-based barcode decoding tests (skipped when OpenCV is unavailable)."""
 
 import os
@@ -10,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
-from pw_at.barcode_image import BarcodeImageError, decode_barcode_image  # noqa: E402
+from powerwriter_at.barcode_image import BarcodeImageError, decode_barcode_image  # noqa: E402
 
 try:
     import cv2
@@ -40,7 +48,7 @@ class BarcodeImageTests(unittest.TestCase):
     def test_missing_image(self):
         with self.assertRaises(BarcodeImageError):
             decode_barcode_image(os.path.join(tempfile.gettempdir(),
-                                              "pwat-missing-image.png"))
+                                              "powerwriter_at-missing-image.png"))
 
     def test_corrupted_image(self):
         with tempfile.TemporaryDirectory() as directory:

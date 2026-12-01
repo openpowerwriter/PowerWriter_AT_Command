@@ -1,4 +1,12 @@
 # -*- coding: utf-8 -*-
+##
+# @file    test_serial.py
+# @brief   test_serial for the PowerWriter AT project.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
 """Tests for the standard-library serial backend and the transport thread."""
 
 import os
@@ -11,10 +19,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
-import pw_at.transport as transport_module
-from pw_at import serial_backend
-from pw_at.serial_backend import SerialPortInfo
-from pw_at.transport import SerialTransport
+import powerwriter_at.transport as transport_module
+from powerwriter_at import serial_backend
+from powerwriter_at.serial_backend import SerialPortInfo
+from powerwriter_at.transport import SerialTransport
 
 
 class SerialBackendTests(unittest.TestCase):
@@ -27,7 +35,7 @@ class SerialBackendTests(unittest.TestCase):
 
     def test_invalid_port_raises(self):
         with self.assertRaises(OSError):
-            serial_backend.open_backend("PWAT_NO_SUCH_PORT_12345", 9600)
+            serial_backend.open_backend("POWERWRITER_AT_NO_SUCH_PORT_12345", 9600)
 
     @unittest.skipUnless(sys.platform.startswith("win"), "Windows only")
     def test_win32_structure_sizes(self):

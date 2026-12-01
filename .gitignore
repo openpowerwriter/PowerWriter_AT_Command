@@ -22,6 +22,18 @@
 *.idb
 *.pdb
 
+# Build outputs (native CLI, Python packaging, C#)
+source/powerwriter_at_commander_windows/build/
+source/powerwriter_at_commander_linux/build/
+source/powerwriter_at_commander_macos/build/
+source/powerwriter_at_commander_python/build/
+source/powerwriter_at_commander_python/dist/
+source/powerwriter_at_commander_csharp/**/bin/
+source/powerwriter_at_commander_csharp/**/obj/
+source/powerwriter_at_commander_embedded system/powerwriter_at_sample/build/
+.vs/
+*.user
+
 # Kernel Module Compile Results
 *.mod*
 *.cmd

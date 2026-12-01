@@ -1,11 +1,19 @@
 # -*- coding: utf-8 -*-
+##
+# @file    test_hexfile.py
+# @brief   test_hexfile for the PowerWriter AT project.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
 """Tests for the Intel HEX parser."""
 
 import tempfile
 import unittest
 from pathlib import Path
 
-from pw_at.hexfile import HexError, parse_intel_hex
+from powerwriter_at.hexfile import HexError, parse_intel_hex
 
 
 def record(address, record_type, payload):

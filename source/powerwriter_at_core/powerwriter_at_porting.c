@@ -1,24 +1,11 @@
 /**
- * @file    powerwriter_porting.c
- * @brief   ICWorkShop Safety License Shield Api Functions
+ * @file    powerwriter_at_porting.c
+ * @brief   Platform porting layer: system tick, sleep and CRC32.
+ * @author  cshsoft (csh@icworkshop.com)
+ * @copyright MIT License (commercial use permitted)
  *
- * Safety License Shield
- * Copyright (c) 2009-2021, ICWorkshop Limited, All Rights Reserved
- * SPDX-License-Identifier: Apache-2.0
- *
- * Licensed under the Apache License, Version 2.0 (the "License"); you may
- * not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
- * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: MIT
  */
-
 #include "powerwriter_at_porting.h"
 #include "3rd/crc/crc.h"
 

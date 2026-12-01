@@ -1,0 +1,655 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+##
+# @file    device_sim.py
+# @brief   Independent device simulator with fault injection.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
+"""PowerWriter AT device simulator.
+
+Speaks the POWERWRITER_AT frame protocol over a byte stream (TCP by default) and models
+the device-side state machine independently of the C core. Golden frames
+captured from a real PW200 are used to validate the simulator, not to drive
+it: the simulator must produce equivalent responses from its own state.
+
+Scenario JSON (all fields optional):
+{
+  "writer": {"oem": "PW200", "sn": "...", "hardware": "2.0",
+             "bootloader": "1.00.08", "interface": "1.01.64"},
+  "config_hex": "...",              # 70 bytes, S_ATCmdRspWriterCfg
+  "chip_id_hex": "...",             # raw S_ATCmdRspTargetChipID payload
+  "ob_hex": "...",                  # option byte data
+  "flash_hex": "...",               # flash contents starting at flash_base
+  "flash_base": "0x08000000",
+  "target_connected": true,
+  "project": {"active": true, "disabled": false, "size": 67918,
+              "crc32": 1411637972},
+  "injections": {
+     "104": {"mode": "timeout"},
+     "100": {"mode": "error", "code": 9, "times": 2},
+     "201": {"mode": "wrong_type", "cmd": 2},
+     "106": {"mode": "bad_crc"}
+  },
+  "latency_ms": 0
+}
+
+Injection modes: normal, error, timeout, wrong_type, bad_crc, truncated,
+duplicate, delay, garbage. "times" limits how many requests are affected.
+
+Usage:
+    python tools/device_sim.py --listen 127.0.0.1:19000 --scenario scenario.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import socket
+import struct
+import threading
+import time
+import zlib
+from pathlib import Path
+
+STATUS_OK = 0x7FFFFFFF - 100
+STATUS_ERROR = STATUS_OK + 1
+STATUS_PROGRESS = STATUS_OK + 2
+
+# Command codes (E_ATCmdType)
+CMD_GET_WRITER_INFO = 1
+CMD_RSP_WRITER_INFO = 2
+CMD_GET_WRITER_CFG = 3
+CMD_RSP_WRITER_CFG = 4
+CMD_SET_WRITER_CFG = 5
+CMD_SET_BAUDRATE = 6
+CMD_CONNECT_TARGET = 100
+CMD_GET_TARGET_STATUS = 101
+CMD_GET_TARGET_CHIP_ID = 102
+CMD_RSP_TARGET_CHIP_ID = 103
+CMD_READ_TARGET_MEMORY = 104
+CMD_RSP_TARGET_MEMORY = 105
+CMD_ERASE_TARGET = 106
+CMD_ERASE_TARGET_SECTORS = 107
+CMD_WRITE_TARGET_MEMORY_PREPARE = 108
+CMD_WRITE_TARGET_MEMORY = 109
+CMD_READ_TARGET_OPTION_BYTE = 110
+CMD_RSP_TARGET_OPTION_BYTE = 111
+CMD_WRITE_TARGET_VENDOR_OPTION_BYTE = 112
+CMD_WRITE_TARGET_USER_OPTION_BYTE = 113
+CMD_TARGET_RESET = 114
+CMD_GET_PROJECT_INFO = 200
+CMD_RSP_PROJECT_INFO = 201
+CMD_LOAD_PROJECT = 202
+CMD_LOAD_PROJECT_SEND = 203
+CMD_DISABLE_PROJECT = 204
+CMD_START_OFFLINE = 205
+CMD_GET_OFFLINE_STATUS = 206
+CMD_SWITCH_OFFLINE_PROJECT = 207
+CMD_START_OFFLINE_WITH_BARCODE = 208
+CMD_FACTORY_RUN_SRAM_FW = 300
+CMD_FACTORY_RUN_FLASH_FW = 301
+CMD_BROADCAST = 400
+
+# Error codes (E_ATCmdError)
+ERROR_NONE = 0
+ERROR_CRC = 1
+ERROR_TARGET_CONNECT = 9
+ERROR_TARGET_ERASE = 10
+ERROR_TARGET_WRITE = 11
+ERROR_TARGET_READ = 12
+ERROR_TIMEOUT = 13
+ERROR_WRITE_FLASH_DATA = 24
+ERROR_OFFLINE_OEM = 33
+ERROR_OFFLINE_DISABLE = 36
+ERROR_FACTORY_TEST_DISABLE = 0x59
+ERROR_BROADCAST_DIR = 0x5E
+ERROR_CMD = 0x31
+
+PACKAGE_SIZE = 256
+FLASH_SIZE = 0x20000
+FLASH_BASE = 0x08000000
+
+# C core defaults from powerwriter_at_config.h.
+DEFAULT_ENCRYPT_KEY = bytes.fromhex("72C634F2CF2EF3D5F740DA5CEEBE4018")
+DEFAULT_ENCRYPT_IV = bytes.fromhex("4BFEB618B2F1F1C92C7E4C376DF0B28A")
+
+try:
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+except ImportError:  # pragma: no cover - only needed for encrypted sessions
+    Cipher = None
+
+
+class AesCbc:
+    """AES128-CBC with zero padding, matching the C core's frame crypto."""
+
+    def __init__(self, key: bytes, iv: bytes) -> None:
+        if Cipher is None:
+            raise RuntimeError("cryptography is required for encrypted simulator mode")
+        self.key = key
+        self.iv = iv
+
+    def _cipher(self):
+        try:
+            return Cipher(algorithms.AES(self.key), modes.CBC(self.iv))
+        except TypeError:
+            from cryptography.hazmat.backends import default_backend
+            return Cipher(algorithms.AES(self.key), modes.CBC(self.iv),
+                          backend=default_backend())
+
+    def encrypt(self, data: bytes) -> bytes:
+        if len(data) % 16:
+            data += b"\x00" * (16 - len(data) % 16)
+        encryptor = self._cipher().encryptor()
+        return encryptor.update(data) + encryptor.finalize()
+
+    def decrypt(self, data: bytes) -> bytes:
+        decryptor = self._cipher().decryptor()
+        return decryptor.update(data) + decryptor.finalize()
+
+
+def make_frame(command: int, argument: bytes = b"") -> bytes:
+    payload = struct.pack("<iI", command, len(argument)) + argument
+    body = b"PWAT" + struct.pack("<I", 12 + len(payload)) + payload
+    return body + struct.pack("<I", zlib.crc32(body) & 0xFFFFFFFF)
+
+
+def status_ok() -> bytes:
+    return make_frame(STATUS_OK, struct.pack("<I", 0))
+
+
+def status_error(code: int) -> bytes:
+    return make_frame(STATUS_ERROR, struct.pack("<I", code))
+
+
+def status_progress(processed: int, total: int) -> bytes:
+    # S_ATCmdStatusProgress: m_total, m_processed
+    return make_frame(STATUS_PROGRESS, struct.pack("<II", total, processed))
+
+
+def fixed_string(text: str, size: int) -> bytes:
+    raw = text.encode("ascii", "replace")[:size]
+    return raw.ljust(size, b"\x00")
+
+
+def split_frames(buffer: bytes):
+    frames = []
+    while len(buffer) >= 12:
+        if buffer[:4] != b"PWAT":
+            index = buffer.find(b"PWAT")
+            if index < 0:
+                return frames, buffer
+            buffer = buffer[index:]
+            continue
+        length = struct.unpack_from("<I", buffer, 4)[0]
+        if length < 12 or length > (16 << 20):
+            buffer = buffer[1:]
+            continue
+        if len(buffer) < length:
+            break
+        frames.append(buffer[:length])
+        buffer = buffer[length:]
+    return frames, buffer
+
+
+def frame_is_valid(frame: bytes) -> bool:
+    if len(frame) < 12 or frame[:4] != b"PWAT":
+        return False
+    length = struct.unpack_from("<I", frame, 4)[0]
+    if length != len(frame):
+        return False
+    expected = struct.unpack_from("<I", frame, length - 4)[0]
+    return (zlib.crc32(frame[: length - 4]) & 0xFFFFFFFF) == expected
+
+
+class Injector:
+    """Applies per-command response modes from the scenario."""
+
+    def __init__(self, spec: dict) -> None:
+        self.spec = {int(key): value for key, value in (spec or {}).items()}
+        self.remaining = {}
+        for command, entry in self.spec.items():
+            if "times" in entry:
+                self.remaining[command] = int(entry["times"])
+        self.lock = threading.Lock()
+
+    def mode_for(self, command: int):
+        with self.lock:
+            entry = self.spec.get(command)
+            if entry is None:
+                return None
+            if command in self.remaining:
+                if self.remaining[command] <= 0:
+                    return None
+                self.remaining[command] -= 1
+            return dict(entry)
+
+
+class Device:
+    def __init__(self, scenario: dict) -> None:
+        scenario = scenario or {}
+        writer = scenario.get("writer", {})
+        self.writer = {
+            "oem": writer.get("oem", "PW200"),
+            "sn": writer.get("sn", "00000000000000000000000000000000"),
+            "hardware": writer.get("hardware", "2.0"),
+            "bootloader": writer.get("bootloader", "1.00.08"),
+            "interface": writer.get("interface", "1.01.64"),
+        }
+        self.config = bytearray(bytes.fromhex(scenario.get("config_hex", "")) or bytes(70))
+        self.flash_base = int(scenario.get("flash_base", FLASH_BASE))
+        self.flash = bytearray(b"\xFF" * FLASH_SIZE)
+        flash_hex = scenario.get("flash_hex")
+        if flash_hex:
+            raw = bytes.fromhex(flash_hex)
+            self.flash[: len(raw)] = raw
+        chip_id = scenario.get("chip_id_hex")
+        if chip_id:
+            self.chip_id = bytes.fromhex(chip_id)
+        else:
+            self.chip_id = bytes([4, 0x1B, 0xA0, 0x5A, 0xC3]).ljust(17, b"\x00")
+        ob_hex = scenario.get("ob_hex")
+        if ob_hex:
+            self.option_byte = bytes.fromhex(ob_hex)
+        else:
+            self.option_byte = bytes.fromhex("00FFFFFFFFFFFFFF")
+        self.target_connected = bool(scenario.get("target_connected", True))
+        project = scenario.get("project", {})
+        self.project_active = bool(project.get("active", False))
+        self.project_disabled = bool(project.get("disabled", False))
+        self.project_size = int(project.get("size", 0))
+        self.project_crc = int(project.get("crc32", 0))
+        self.project_name = ""
+        self.load_received = 0
+        self.load_expected = 0
+        self.load_crc = 0
+        self.offline_state = "idle"  # idle, progress, ok, error
+        self.offline_total = 0
+        self.offline_processed = 0
+        self.offline_error = 0
+        self.offline_started_at = 0.0
+        self.offline_speed = int(scenario.get("offline_bytes_per_second", 20000))
+        self.injector = Injector(scenario.get("injections", {}))
+        self.latency_ms = float(scenario.get("latency_ms", 0))
+        self.encrypt = bool(scenario.get("encrypt", False))
+        self.aes = None
+        if self.encrypt:
+            key_hex = scenario.get("encrypt_key")
+            iv_hex = scenario.get("encrypt_iv")
+            key = bytes.fromhex(key_hex) if key_hex else DEFAULT_ENCRYPT_KEY
+            iv = bytes.fromhex(iv_hex) if iv_hex else DEFAULT_ENCRYPT_IV
+            self.aes = AesCbc(key, iv)
+        self.lock = threading.Lock()
+        self.command_log = []
+
+    # ------------------------------------------------------------------
+    # Command handling
+    # ------------------------------------------------------------------
+    def handle(self, frame: bytes):
+        if self.encrypt:
+            plain = self._decrypt_request(frame)
+            if plain is None:
+                return [self._encrypt_response(status_error(ERROR_CRC))]
+            responses = self._handle_plain(plain)
+            return [self._encrypt_response(response) for response in responses]
+        return self._handle_plain(frame)
+
+    def _decrypt_request(self, frame: bytes):
+        if len(frame) < 12 or frame[:4] != b"PWAT":
+            return None
+        length = struct.unpack_from("<I", frame, 4)[0]
+        if length != len(frame) or (length - 12) % 16 != 0:
+            return None
+        encrypted = frame[8 : length - 4]
+        try:
+            payload = self.aes.decrypt(encrypted)
+        except Exception:
+            return None
+        expected = struct.unpack_from("<I", frame, length - 4)[0]
+        if (zlib.crc32(frame[:8] + payload) & 0xFFFFFFFF) != expected:
+            return None
+        return frame[:8] + payload + frame[length - 4 :]
+
+    def _encrypt_response(self, plain_frame: bytes):
+        length = struct.unpack_from("<I", plain_frame, 4)[0]
+        payload = plain_frame[8 : length - 4]
+        if len(payload) % 16:
+            payload += b"\x00" * (16 - len(payload) % 16)
+        header = b"PWAT" + struct.pack("<I", 8 + len(payload) + 4)
+        crc = struct.pack("<I", zlib.crc32(header + payload) & 0xFFFFFFFF)
+        return header + self.aes.encrypt(payload) + crc
+
+    def _handle_plain(self, frame: bytes):
+        if not frame_is_valid(frame):
+            return [status_error(ERROR_CRC)]
+        length = struct.unpack_from("<I", frame, 4)[0]
+        payload = frame[8 : length - 4]
+        if len(payload) < 8:
+            return [status_error(ERROR_CRC)]
+        command, size = struct.unpack_from("<iI", payload, 0)
+        argument = payload[8 : 8 + size]
+        mode = self.injector.mode_for(command)
+        with self.lock:
+            self.command_log.append({"command": command, "size": size})
+            try:
+                responses = self._dispatch(command, argument)
+            except (struct.error, ValueError):
+                responses = [status_error(ERROR_CRC)]
+        return self._apply_mode(mode, responses)
+
+    def _apply_mode(self, mode, responses):
+        if not mode:
+            if self.latency_ms:
+                time.sleep(self.latency_ms / 1000.0)
+            return responses
+        name = mode.get("mode", "normal")
+        delay = mode.get("delay_ms", self.latency_ms)
+        if delay:
+            time.sleep(float(delay) / 1000.0)
+        if name == "normal":
+            return responses
+        if name == "timeout":
+            return []
+        if name == "error":
+            return [status_error(int(mode.get("code", ERROR_CMD)))]
+        if name == "wrong_type":
+            command = int(mode.get("cmd", CMD_RSP_WRITER_INFO))
+            if responses:
+                length = struct.unpack_from("<I", responses[0], 4)[0]
+                original = responses[0][8 : length - 4]
+                argument = original[8:]
+                return [make_frame(command, argument)]
+            return [make_frame(command, bytes(64))]
+        if name == "bad_crc":
+            if not responses:
+                return []
+            broken = bytearray(responses[0])
+            broken[-1] ^= 0xFF
+            return [bytes(broken)]
+        if name == "truncated":
+            if not responses:
+                return []
+            return [responses[0][: max(8, len(responses[0]) // 2)]]
+        if name == "duplicate":
+            return responses + responses
+        if name == "delay":
+            return responses
+        if name == "garbage":
+            return [b"NOT-A-FRAME" + b"\x00" * 16]
+        return responses
+
+    def _dispatch(self, command: int, argument: bytes):
+        if command == CMD_GET_WRITER_INFO:
+            payload = (
+                fixed_string(self.writer["oem"], 8)
+                + fixed_string(self.writer["sn"], 32)
+                + fixed_string(self.writer["hardware"], 8)
+                + fixed_string(self.writer["bootloader"], 8)
+                + fixed_string(self.writer["interface"], 8)
+            )
+            return [make_frame(CMD_RSP_WRITER_INFO, payload)]
+
+        if command == CMD_GET_WRITER_CFG:
+            return [make_frame(CMD_RSP_WRITER_CFG, bytes(self.config))]
+
+        if command == CMD_SET_WRITER_CFG:
+            self.config = bytearray(argument[: len(self.config)].ljust(len(self.config), b"\x00"))
+            return [status_ok()]
+
+        if command == CMD_SET_BAUDRATE:
+            # The simulator transport is baud-agnostic; acknowledge the change.
+            return [status_ok()]
+
+        if command == CMD_CONNECT_TARGET:
+            if self.project_disabled:
+                return [status_error(ERROR_OFFLINE_DISABLE)]
+            self.target_connected = True
+            return [status_ok()]
+
+        if command == CMD_GET_TARGET_STATUS:
+            return [status_ok() if self.target_connected else status_error(ERROR_TARGET_CONNECT)]
+
+        if command == CMD_GET_TARGET_CHIP_ID:
+            if not self.target_connected:
+                return [status_error(ERROR_TARGET_CONNECT)]
+            return [make_frame(CMD_RSP_TARGET_CHIP_ID, self.chip_id.ljust(17, b"\x00"))]
+
+        if command == CMD_READ_TARGET_MEMORY:
+            if not self.target_connected:
+                return [status_error(ERROR_TARGET_CONNECT)]
+            if len(argument) < 8:
+                return [status_error(ERROR_CRC)]
+            address, size = struct.unpack_from("<II", argument, 0)
+            size = min(size, PACKAGE_SIZE)
+            offset = address - self.flash_base
+            if 0 <= offset <= len(self.flash):
+                data = bytes(self.flash[offset : offset + size])
+            else:
+                data = b""
+            data = data.ljust(PACKAGE_SIZE, b"\x00")
+            payload = struct.pack("<II", address, size) + data
+            return [make_frame(CMD_RSP_TARGET_MEMORY, payload)]
+
+        if command == CMD_ERASE_TARGET:
+            if not self.target_connected:
+                return [status_error(ERROR_TARGET_CONNECT)]
+            self.flash[:] = b"\xFF" * len(self.flash)
+            return [status_ok()]
+
+        if command == CMD_ERASE_TARGET_SECTORS:
+            if not self.target_connected:
+                return [status_error(ERROR_TARGET_CONNECT)]
+            if len(argument) < 8:
+                return [status_error(ERROR_CRC)]
+            address, size = struct.unpack_from("<II", argument, 0)
+            offset = address - self.flash_base
+            if 0 <= offset < len(self.flash):
+                end = min(offset + size, len(self.flash))
+                self.flash[offset:end] = b"\xFF" * (end - offset)
+            return [status_ok()]
+
+        if command == CMD_WRITE_TARGET_MEMORY_PREPARE:
+            if not self.target_connected:
+                return [status_error(ERROR_TARGET_CONNECT)]
+            return [status_ok()]
+
+        if command == CMD_WRITE_TARGET_MEMORY:
+            if not self.target_connected:
+                return [status_error(ERROR_TARGET_CONNECT)]
+            if len(argument) < 8:
+                return [status_error(ERROR_CRC)]
+            address, size = struct.unpack_from("<II", argument, 0)
+            data = argument[8 : 8 + size]
+            offset = address - self.flash_base
+            region = self.flash[offset : offset + size]
+            if any(value != 0xFF for value in region):
+                return [status_error(ERROR_WRITE_FLASH_DATA)]
+            if 0 <= offset < len(self.flash):
+                end = min(offset + size, len(self.flash))
+                self.flash[offset:end] = data[: end - offset]
+            return [status_ok()]
+
+        if command == CMD_READ_TARGET_OPTION_BYTE:
+            if not self.target_connected:
+                return [status_error(ERROR_TARGET_CONNECT)]
+            payload = struct.pack("<I", len(self.option_byte)) + self.option_byte.ljust(1024, b"\x00")
+            return [make_frame(CMD_RSP_TARGET_OPTION_BYTE, payload)]
+
+        if command in (CMD_WRITE_TARGET_VENDOR_OPTION_BYTE, CMD_WRITE_TARGET_USER_OPTION_BYTE):
+            if not self.target_connected:
+                return [status_error(ERROR_TARGET_CONNECT)]
+            return [status_ok()]
+
+        if command == CMD_TARGET_RESET:
+            # A target reset does not end the online connection (golden: a
+            # factory command after reset still reports target-connected).
+            return [status_ok()]
+
+        if command == CMD_GET_PROJECT_INFO:
+            payload = struct.pack(
+                "<BII", 1 if self.project_active and not self.project_disabled else 0,
+                self.project_size, self.project_crc,
+            )
+            return [make_frame(CMD_RSP_PROJECT_INFO, payload)]
+
+        if command == CMD_LOAD_PROJECT:
+            if len(argument) < 24:
+                return [status_error(ERROR_CRC)]
+            password = argument[:16]
+            size, crc = struct.unpack_from("<II", argument, 16)
+            name = argument[24:].split(b"\x00", 1)[0]
+            self.project_name = name.decode("utf-8", "replace")
+            self.load_expected = size
+            self.load_crc = crc
+            self.load_received = 0
+            self.project_size = size
+            self.project_crc = crc
+            self.project_active = True
+            self.project_disabled = False
+            return [status_ok()]
+
+        if command == CMD_LOAD_PROJECT_SEND:
+            if len(argument) < 8:
+                return [status_error(ERROR_CRC)]
+            offset, size = struct.unpack_from("<II", argument, 0)
+            self.load_received += size
+            return [status_ok()]
+
+        if command == CMD_DISABLE_PROJECT:
+            self.project_active = False
+            self.project_disabled = True
+            return [status_ok()]
+
+        if command == CMD_START_OFFLINE:
+            if self.project_disabled or not self.project_active:
+                return [status_error(ERROR_OFFLINE_DISABLE)]
+            self._start_offline()
+            return [status_ok()]
+
+        if command == CMD_START_OFFLINE_WITH_BARCODE:
+            if self.project_disabled or not self.project_active:
+                return [status_error(ERROR_OFFLINE_DISABLE)]
+            self._start_offline()
+            return [status_ok()]
+
+        if command == CMD_GET_OFFLINE_STATUS:
+            return [self._offline_status_frame()]
+
+        if command == CMD_SWITCH_OFFLINE_PROJECT:
+            # Real PW200 firmware does not answer this command (golden sample).
+            return []
+
+        if command in (CMD_FACTORY_RUN_SRAM_FW, CMD_FACTORY_RUN_FLASH_FW):
+            if not self.target_connected:
+                return [status_error(ERROR_TARGET_CONNECT)]
+            return [status_error(ERROR_FACTORY_TEST_DISABLE)]
+
+        if command == CMD_BROADCAST:
+            if len(argument) < 9:
+                return [status_error(ERROR_CRC)]
+            keep_frame, direction = struct.unpack_from("<Bi", argument, 0)
+            size = struct.unpack_from("<I", argument, 5)[0]
+            if direction not in (0, 1):
+                return [status_error(ERROR_BROADCAST_DIR)]
+            if direction == 1:
+                return [status_error(ERROR_BROADCAST_DIR)]
+            # CDC to UART broadcast has no immediate response from the device.
+            return []
+
+        return [status_error(ERROR_CMD)]
+
+    def _start_offline(self) -> None:
+        self.offline_state = "progress"
+        self.offline_total = max(self.project_size, 1)
+        self.offline_processed = 0
+        self.offline_started_at = time.monotonic()
+
+    def _offline_status_frame(self) -> bytes:
+        if self.offline_state == "idle":
+            return status_error(0xFFFF)
+        if self.offline_state == "ok":
+            return status_ok()
+        if self.offline_state == "error":
+            return status_error(self.offline_error)
+        elapsed = time.monotonic() - self.offline_started_at
+        processed = min(self.offline_total, int(elapsed * self.offline_speed))
+        self.offline_processed = processed
+        if processed >= self.offline_total:
+            self.offline_state = "ok"
+            self.target_connected = False
+            return status_ok()
+        return status_progress(processed, self.offline_total)
+
+
+class SimulatorServer:
+    def __init__(self, listen: str, scenario: dict) -> None:
+        host, port = listen.rsplit(":", 1)
+        self.address = (host, int(port))
+        self.device = Device(scenario)
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.socket.bind(self.address)
+        self.socket.listen(8)
+        self.running = True
+
+    def serve_forever(self) -> None:
+        print("device simulator listening on %s:%d" % self.address, flush=True)
+        while self.running:
+            try:
+                connection, peer = self.socket.accept()
+            except OSError:
+                break
+            threading.Thread(
+                target=self._handle_client, args=(connection, peer), daemon=True
+            ).start()
+
+    def _handle_client(self, connection: socket.socket, peer) -> None:
+        buffer = b""
+        try:
+            while self.running:
+                data = connection.recv(4096)
+                if not data:
+                    break
+                buffer += data
+                frames, buffer = split_frames(buffer)
+                for frame in frames:
+                    for response in self.device.handle(frame):
+                        connection.sendall(response)
+        except OSError:
+            pass
+        finally:
+            connection.close()
+
+    def stop(self) -> None:
+        self.running = False
+        try:
+            self.socket.close()
+        except OSError:
+            pass
+
+
+def load_scenario(path: str) -> dict:
+    if not path:
+        return {}
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--listen", default="127.0.0.1:19000")
+    parser.add_argument("--scenario", default="")
+    args = parser.parse_args()
+    server = SimulatorServer(args.listen, load_scenario(args.scenario))
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.stop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

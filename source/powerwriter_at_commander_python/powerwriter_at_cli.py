@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+##
+# @file    powerwriter_at_cli.py
+# @brief   Command-line interface for PowerWriter AT.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
 """
 PowerWriter AT Commander - command-line version.
 
@@ -35,7 +43,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from pw_at import (
+from powerwriter_at import (
     ATError,
     ATLibraryLoadError,
     ATLibraryNotFound,
@@ -58,9 +66,9 @@ from pw_at import (
     load_library,
     platform_tag,
 )
-from pw_at.barcode_image import BarcodeImageError, decode_barcode_image
-from pw_at.constants import BARCODE_PROGRAM_NAMES, BARCODE_VALUE_TYPE_NAMES
-from pw_at.demo import (
+from powerwriter_at.barcode_image import BarcodeImageError, decode_barcode_image
+from powerwriter_at.constants import BARCODE_PROGRAM_NAMES, BARCODE_VALUE_TYPE_NAMES
+from powerwriter_at.demo import (
     DEFAULT_PROJECT,
     DEFAULT_PROJECT_NAME,
     GUIDE_TEXT,
@@ -68,8 +76,8 @@ from pw_at.demo import (
     run_sample_workflow,
     wait_target_connected,
 )
-from pw_at.transport import list_serial_ports
-from pw_at.utils import hexdump
+from powerwriter_at.transport import list_serial_ports
+from powerwriter_at.utils import hexdump
 
 LOG_PREFIX = {
     "debug": "[Debug]",
@@ -188,8 +196,15 @@ def confirm(args, message: str) -> None:
         raise SystemExit("Cancelled")
 
 
+def _write_output_file(path: str, data: bytes) -> None:
+    try:
+        Path(path).write_bytes(data)
+    except OSError:
+        raise SystemExit("Cannot write %s" % path)
+
+
 def make_progress(label: str):
-    state = {"last": -1}
+    state = {"last": -1, "ended": False}
 
     def callback(processed: int, total: int) -> None:
         if total <= 0:
@@ -199,10 +214,14 @@ def make_progress(label: str):
             state["last"] = percent
             print("\r%s: %3d%% (%d/%d)" % (label, percent, processed, total),
                   end="", file=sys.stderr, flush=True)
+            if percent == 100:
+                print(file=sys.stderr)
+                state["ended"] = True
 
     def finish() -> None:
-        if state["last"] >= 0:
+        if state["last"] >= 0 and not state["ended"]:
             print(file=sys.stderr)
+            state["ended"] = True
 
     callback.finish = finish
     return callback
@@ -263,7 +282,7 @@ def cmd_doctor(args) -> int:
         print(str(exc))
         return 1
     print("  Library     : %s" % path)
-    print("  ABI version : 0x%08X" % lib.pwat_version())
+    print("  ABI version : 0x%08X" % lib.powerwriter_at_bridge_version())
     print("  Candidates  : %s" % ", ".join(library_names()))
     print("  Run mode    : %s" % ("packaged EXE" if getattr(sys, "frozen", False) else "Python source"))
     print("  Demo project: %s%s" % (
@@ -379,7 +398,7 @@ def cmd_read(args) -> int:
         if progress:
             progress.finish()
         if args.output:
-            Path(args.output).write_bytes(data)
+            _write_output_file(args.output, data)
             print("Saved %d bytes to %s" % (len(data), args.output))
         else:
             print(hexdump(data, args.address))
@@ -399,7 +418,8 @@ def cmd_write(args) -> int:
         progress = make_progress("Write")
         pw.target_write(args.address, data, prepare=not args.no_prepare, progress=progress)
         progress.finish()
-        print("Write complete: %d bytes @ 0x%08X" % (len(data), args.address))
+        print("Write complete: %d bytes @ 0x%08X"
+              % (len(data), args.address & 0xFFFFFFFF))
         if args.verify:
             print("Verifying...", file=sys.stderr)
             readback = pw.target_read(args.address, len(data))
@@ -411,7 +431,7 @@ def cmd_write(args) -> int:
                         print("Verification failed: offset 0x%X expected 0x%02X got 0x%02X"
                               % (i, b, a), file=sys.stderr)
                         break
-                return 2
+                return 1
     return 0
 
 
@@ -443,7 +463,7 @@ def cmd_ob_read(args) -> int:
     with open_device(args) as pw:
         ob = pw.target_read_ob()
         if args.output:
-            Path(args.output).write_bytes(ob.data)
+            _write_output_file(args.output, ob.data)
             print("Saved %d bytes to %s" % (len(ob.data), args.output))
         else:
             print("OptionByte (%d bytes):" % len(ob.data))
@@ -468,7 +488,7 @@ def cmd_ob_write_user(args) -> int:
 
 
 def cmd_reset(args) -> int:
-    from pw_at.constants import RESET_TYPE_NAMES
+    from powerwriter_at.constants import RESET_TYPE_NAMES
     value = args.type
     if value in RESET_TYPE_NAMES:
         reset_type = RESET_TYPE_NAMES[value]
@@ -707,7 +727,7 @@ CPP_HELP = """
 PowerWriter AT Commander (C++ CLI compatible flags)
 ===================================================
 Usage:
-  powerwriter_at_cli.py [--port COMx] [--baud 9600] [-command [args]]
+  powerwriter_at_commander [--port COMx] [--baud 9600] [-command [args]]
   Add --encrypt --encrypt-key HEX --encrypt-iv HEX for encrypted devices.
 
 Commands:
@@ -752,7 +772,7 @@ Arguments:
   -t MS     timeout               -data S   broadcast text
   -dir S    broadcast direction   -kf B     forward full AT frame
   -wtrsp B  wait for response     -mode N   0=continue, 1=reload
-  -fw-num N (Python supports .bin only; ignored)
+  -fw-num N (ignored; only .bin firmware is supported)
 
 Barcode arguments (-barcode-start):
   -code S      Barcode text value
@@ -778,17 +798,25 @@ Barcode arguments (-barcode-start):
   -padding N   Alignment padding byte (default 0xFF)
 
 Examples:
-  powerwriter_at_cli.py -info
-  powerwriter_at_cli.py -read -addr 0x08000000 -s 0x100
-  powerwriter_at_cli.py -write -addr 0x08000000 -f app.bin
-  powerwriter_at_cli.py -prj-ld -f stm32f071.pkg
-  powerwriter_at_cli.py -start
-  powerwriter_at_cli.py -barcode-start -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
-  powerwriter_at_cli.py -barcode-start -image qr.png -addr 0x08001000 -y
-  powerwriter_at_cli.py -offline-status
+  powerwriter_at_commander -info
+  powerwriter_at_commander -read -addr 0x08000000 -s 0x100
+  powerwriter_at_commander -write -addr 0x08000000 -f app.bin
+  powerwriter_at_commander -prj-ld -f stm32f071.pkg
+  powerwriter_at_commander -start
+  powerwriter_at_commander -barcode-start -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
+  powerwriter_at_commander -barcode-start -image qr.png -addr 0x08001000 -y
+  powerwriter_at_commander -offline-status
 
 Note: the original subcommands (info, read, write, etc.) are still available.
 """.strip()
+
+
+def _cpp_baud_value(value) -> int:
+    """Validate --baud the same way as the native flat parsers."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise SystemExit("invalid literal for int() with base 10: %r" % value)
 
 
 def _cpp_globals(tokens: list[str]) -> tuple[dict, list[str]]:
@@ -801,7 +829,10 @@ def _cpp_globals(tokens: list[str]) -> tuple[dict, list[str]]:
         if token in ("--port", "--baud", "--encrypt-key", "--encrypt-iv"):
             if i + 1 >= len(tokens):
                 raise SystemExit("%s is missing a value" % token)
-            values[token[2:].replace("-", "_")] = tokens[i + 1]
+            value = tokens[i + 1]
+            if token == "--baud":
+                value = _cpp_baud_value(value)
+            values[token[2:].replace("-", "_")] = value
             i += 2
             continue
         if token.startswith("--port="):
@@ -809,7 +840,7 @@ def _cpp_globals(tokens: list[str]) -> tuple[dict, list[str]]:
             i += 1
             continue
         if token.startswith("--baud="):
-            values["baud"] = token.split("=", 1)[1]
+            values["baud"] = _cpp_baud_value(token.split("=", 1)[1])
             i += 1
             continue
         if token.startswith("--encrypt-key="):
@@ -903,6 +934,13 @@ def _cpp_args(globals_: dict, **kwargs) -> argparse.Namespace:
     )
 
 
+def _cpp_json_int(value, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def _cpp_setcfg(globals_: dict, path: str) -> int:
     if not path:
         raise SystemExit("-setcfg requires -f config file")
@@ -910,32 +948,41 @@ def _cpp_setcfg(globals_: dict, path: str) -> int:
     if not source.is_file():
         raise SystemExit("Config file not found: %s" % source)
     try:
-        data = json.loads(source.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise SystemExit("Failed to read config JSON: %s" % exc)
-    names = data.get("names", {})
-    base = data.get("base config", {})
-    offline = data.get("offline config", {})
-    output = data.get("output config", {})
+        data = json.loads(source.read_text(encoding="utf-8-sig"))
+    except OSError:
+        raise SystemExit("Config file not found: %s" % source)
+    except ValueError:
+        raise SystemExit("Failed to read config JSON: invalid JSON document")
+    if not isinstance(data, dict):
+        raise SystemExit(
+            "Failed to read config JSON: top-level value must be an object")
+    names = data.get("names")
+    base = data.get("base config")
+    offline = data.get("offline config")
+    output = data.get("output config")
+    names = names if isinstance(names, dict) else {}
+    base = base if isinstance(base, dict) else {}
+    offline = offline if isinstance(offline, dict) else {}
+    output = output if isinstance(output, dict) else {}
     cfg = WriterConfig(
         target_vendor=str(names.get("vendor", "")),
         target_series=str(names.get("series", "")),
         target_model=str(names.get("model", "")),
-        erase_type=int(base.get("erase", 0)),
-        output_vext_type=int(base.get("vext", 0)),
-        clock_type=int(base.get("clock", 0)),
+        erase_type=_cpp_json_int(base.get("erase", 0)),
+        output_vext_type=_cpp_json_int(base.get("vext", 0)),
+        clock_type=_cpp_json_int(base.get("clock", 0)),
         buzzer_enable=1 if _cpp_bool(base.get("buzzer", False)) else 0,
-        ob_update_type=int(base.get("option byte type", 0)),
+        ob_update_type=_cpp_json_int(base.get("option byte type", 0)),
         limit_number_enable=1 if _cpp_bool(offline.get("limit enable", False)) else 0,
-        limit_number=int(offline.get("limit number", 0)),
+        limit_number=_cpp_json_int(offline.get("limit number", 0)),
         target_auto_enable=1 if _cpp_bool(offline.get("auto", False)) else 0,
-        target_auto_in_debounce=int(offline.get("in debounce(ms)", 0)),
-        target_auto_out_debounce=int(offline.get("out debounce(ms)", 0)),
+        target_auto_in_debounce=_cpp_json_int(offline.get("in debounce(ms)", 0)),
+        target_auto_out_debounce=_cpp_json_int(offline.get("out debounce(ms)", 0)),
         disable_power_ap=1 if _cpp_bool(output.get("disable power after programming", False)) else 0,
         run_ap=1 if _cpp_bool(output.get("run target after programming", False)) else 0,
-        power_on_debounce=int(output.get("power on debounce(ms)", 0)),
-        power_off_debounce=int(output.get("power off debounce(ms)", 0)),
-        reset_type=int(output.get("reset pin ctrl", 0)),
+        power_on_debounce=_cpp_json_int(output.get("power on debounce(ms)", 0)),
+        power_off_debounce=_cpp_json_int(output.get("power off debounce(ms)", 0)),
+        reset_type=_cpp_json_int(output.get("reset pin ctrl", 0)),
     )
     with open_device(_cpp_args(globals_)) as pw:
         pw.set_writer_config(cfg)
@@ -1102,7 +1149,11 @@ def _run_cpp_command(globals_: dict, flag: str, params: dict) -> int:
             timeout=_cpp_int(params, "-t", 5000),
         ))
     if action == "sleep":
-        time.sleep(_cpp_int(params, "-t", 1000) / 1000.0)
+        milliseconds = _cpp_int(params, "-t", 1000)
+        if milliseconds < 0:
+            raise SystemExit("Parameter -t is not a valid number: %s"
+                             % params.get("-t"))
+        time.sleep(milliseconds / 1000.0)
         return 0
     if action == "scan":
         return cmd_list(_cpp_args(globals_, powerwriter=True))
@@ -1176,10 +1227,37 @@ def add_common(parser: argparse.ArgumentParser, suppress: bool = False) -> None:
                         help="Only output warnings and errors")
 
 
+class _PowerWriterTopHelpFormatter(argparse.RawDescriptionHelpFormatter):
+    """Keep the top-level help at a fixed width across terminal sizes."""
+
+    def __init__(self, prog, **kwargs):
+        super().__init__(prog, width=80)
+
+
+class _PowerWriterCommandHelpFormatter(argparse.HelpFormatter):
+    """Keep subcommand help at a fixed width across terminal sizes."""
+
+    def __init__(self, prog, **kwargs):
+        super().__init__(prog, width=80)
+
+
+def _stabilize_help(parser: argparse.ArgumentParser) -> None:
+    """Pin width and the option heading so help is identical on Python 3.8+."""
+    parsers = [parser]
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            parsers.extend(dict.fromkeys(action.choices.values()))
+    for candidate in parsers:
+        candidate.formatter_class = (
+            _PowerWriterTopHelpFormatter if candidate is parser
+            else _PowerWriterCommandHelpFormatter)
+        candidate._optionals.title = "options"
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="powerwriter_at_cli.py",
-        description="PowerWriter AT Commander command-line edition (Python + C core dynamic library)",
+        prog="powerwriter_at_commander",
+        description="PowerWriter AT Commander command-line edition (built on the PowerWriter AT protocol core)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="C++ CLI style is also supported: -info, -read -addr ... -s ..., -prj-ld -f ...; "
                "run `-help` for details. In subcommand mode, destructive operations require --yes. "
@@ -1194,7 +1272,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
 
     p = sub.add_parser("list", help="List serial ports")
-    p.add_argument("--powerwriter", "--pw", action="store_true",
+    p.add_argument("--powerwriter", action="store_true",
                    help="Only list detected PowerWriter devices")
     p.set_defaults(func=cmd_list)
 
@@ -1339,7 +1417,8 @@ def build_parser() -> argparse.ArgumentParser:
     source = p.add_mutually_exclusive_group(required=True)
     source.add_argument("--code", help="Barcode text value")
     source.add_argument("--image", metavar="FILE",
-                        help="Decode the value from a QR/barcode image")
+                        help="Decode the value from a QR/barcode image "
+                             "(Python edition only)")
     p.add_argument("--type", dest="value_type", type=parse_barcode_value_type,
                    default=int(BarcodeValueType.STRING_LITTLE), metavar="TYPE",
                    help="Barcode type: %s (or numeric 0-10)"
@@ -1405,7 +1484,43 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--project-name", help="Project name to load into the writer")
     p.set_defaults(func=cmd_benchmark)
 
+    _stabilize_help(parser)
     return parser
+
+
+def _rewrite_empty_flag_assignment(parser: argparse.ArgumentParser,
+                                   argv: list[str]) -> list[str]:
+    """Rewrite ``-y=`` to ``--yes=`` so argparse reports a clean error.
+
+    CPython 3.8-3.10 raise IndexError from argparse for a short flag with an
+    empty explicit argument (``-y=``). The long spelling produces the intended
+    "ignored explicit argument" error with exit code 2.
+    """
+    rewritten: list[str] = []
+    active = parser
+    for token in argv:
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction) and token in action.choices:
+                active = action.choices[token]
+                break
+        if len(token) == 3 and token[0] == "-" and token[1] != "-" and token[2] == "=":
+            short = token[:2]
+            replacement = None
+            for action in active._actions:
+                if getattr(action, "nargs", None) != 0:
+                    continue
+                if short not in action.option_strings:
+                    continue
+                long_options = [option for option in action.option_strings
+                                if option.startswith("--")]
+                if long_options:
+                    replacement = long_options[0] + "="
+                break
+            if replacement:
+                rewritten.append(replacement)
+                continue
+        rewritten.append(token)
+    return rewritten
 
 
 def main(argv=None) -> int:
@@ -1432,7 +1547,7 @@ def main(argv=None) -> int:
             return 130
 
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(_rewrite_empty_flag_assignment(parser, raw))
     try:
         return args.func(args)
     except PowerWriterATError as exc:

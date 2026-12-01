@@ -1,4 +1,12 @@
 # -*- coding: utf-8 -*-
+##
+# @file    offline_probe.py
+# @brief   Offline programming USB stability probe.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
 """Run one offline-programming cycle and watch USB for drops/restarts."""
 
 from __future__ import annotations
@@ -14,7 +22,7 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 
-from pw_at import PowerWriterAT, PowerWriterATError  # noqa: E402
+from powerwriter_at import PowerWriterAT, PowerWriterATError  # noqa: E402
 from at_frame_batch_test import UsbMonitor  # noqa: E402
 
 

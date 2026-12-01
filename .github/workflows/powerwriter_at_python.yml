@@ -127,7 +127,7 @@ jobs:
           fetch-depth: 1
           sparse-checkout: |
             .github
-            source/powerwriter_at_commander_python/pw_at/__init__.py
+            source/powerwriter_at_commander_python/powerwriter_at/__init__.py
           sparse-checkout-cone-mode: false
 
       - name: Resolve release
@@ -141,7 +141,7 @@ jobs:
             tag="${RELEASE_TAG}"
             title=""
           else
-            version="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' source/powerwriter_at_commander_python/pw_at/__init__.py)"
+            version="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' source/powerwriter_at_commander_python/powerwriter_at/__init__.py)"
             [ -n "${version}" ] || version="0.0.0"
             tag="v${version}-build.${RUN_NUMBER}"
             title="PowerWriter AT Python v${version} build ${RUN_NUMBER}"

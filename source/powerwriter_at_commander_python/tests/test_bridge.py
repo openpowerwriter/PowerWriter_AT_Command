@@ -1,4 +1,12 @@
 # -*- coding: utf-8 -*-
+##
+# @file    test_bridge.py
+# @brief   test_bridge for the PowerWriter AT project.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
 """
 Self-tests for the C shared library and ctypes binding.
 
@@ -22,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
-from pw_at import (
+from powerwriter_at import (
     ATError,
     BarcodeProgramType,
     BarcodeValueType,
@@ -33,7 +41,7 @@ from pw_at import (
     WriterConfig,
     load_library,
 )
-from pw_at.demo import SampleWorkflowSettings, run_sample_workflow
+from powerwriter_at.demo import SampleWorkflowSettings, run_sample_workflow
 import powerwriter_at_cli as cli
 
 DEMO_PKG = os.path.join(ROOT, "assets", "powerwriter_at_demo_project.pkg")
@@ -285,7 +293,7 @@ class FFITests(unittest.TestCase):
         cls.lib, cls.path = load_library()
 
     def test_library_version(self):
-        self.assertEqual(self.lib.pwat_version(), 0x00010000)
+        self.assertEqual(self.lib.powerwriter_at_bridge_version(), 0x00010000)
 
     def test_bridge_writer_info(self):
         device = FakeDevice()

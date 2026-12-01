@@ -1,0 +1,176 @@
+name: PowerWriter AT Commander
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "source/powerwriter_at_commander_common/**"
+      - "source/powerwriter_at_commander_windows/**"
+      - "source/powerwriter_at_commander_linux/**"
+      - "source/powerwriter_at_commander_macos/**"
+      - "source/powerwriter_at_commander_csharp/**"
+      - "source/powerwriter_at_commander_python/**"
+      - "source/powerwriter_at_core/**"
+      - ".github/workflows/powerwriter_at_commander.yml"
+  pull_request:
+    paths:
+      - "source/powerwriter_at_commander_common/**"
+      - "source/powerwriter_at_commander_windows/**"
+      - "source/powerwriter_at_commander_linux/**"
+      - "source/powerwriter_at_commander_macos/**"
+      - "source/powerwriter_at_commander_csharp/**"
+      - "source/powerwriter_at_commander_python/**"
+      - "source/powerwriter_at_core/**"
+      - ".github/workflows/powerwriter_at_commander.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Native CLI (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            exe: powerwriter_at_commander.exe
+          - os: ubuntu-latest
+            platform: linux
+            exe: powerwriter_at_commander
+          - os: macos-latest
+            platform: macos
+            exe: powerwriter_at_commander
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test dependencies
+        run: python -m pip install cryptography
+
+      - name: Build Python bridge library (Windows)
+        if: runner.os == 'Windows'
+        working-directory: source/powerwriter_at_commander_python
+        run: cmd /c build_windows.bat
+
+      - name: Build Python bridge library (Linux)
+        if: runner.os == 'Linux'
+        working-directory: source/powerwriter_at_commander_python
+        run: bash build_linux.sh
+
+      - name: Build Python bridge library (macOS)
+        if: runner.os == 'macOS'
+        working-directory: source/powerwriter_at_commander_python
+        run: bash build_macos.sh
+
+      - name: Configure native CLI (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -S source/powerwriter_at_commander_windows -B build_native -A x64
+
+      - name: Configure native CLI (Linux)
+        if: runner.os == 'Linux'
+        run: cmake -S source/powerwriter_at_commander_linux -B build_native
+
+      - name: Configure native CLI (macOS)
+        if: runner.os == 'macOS'
+        run: cmake -S source/powerwriter_at_commander_macos -B build_native
+
+      - name: Build native CLI (Windows)
+        if: runner.os == 'Windows'
+        run: cmake --build build_native --config Release
+
+      - name: Build native CLI (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: cmake --build build_native -j 4
+
+      - name: Run Python unit tests
+        working-directory: source/powerwriter_at_commander_python
+        run: python -m unittest discover -s tests
+
+      - name: Run simulator checks
+        working-directory: source/powerwriter_at_commander_python
+        run: |
+          python tools/test_sim.py
+          python tools/run_sim_cli_smoke.py
+
+      - name: Compare native CLI with the reference CLI (Windows)
+        if: runner.os == 'Windows'
+        working-directory: source/powerwriter_at_commander_python
+        run: python tools/compare_cli.py --candidate "${{ github.workspace }}/build_native/Release/${{ matrix.exe }}"
+
+      - name: Compare native CLI with the reference CLI (Linux/macOS)
+        if: runner.os != 'Windows'
+        working-directory: source/powerwriter_at_commander_python
+        run: python tools/compare_cli.py --candidate "${{ github.workspace }}/build_native/${{ matrix.exe }}"
+
+  csharp:
+    name: C# CLI (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            exe: powerwriter_at_commander.exe
+          - os: ubuntu-latest
+            platform: linux
+            exe: powerwriter_at_commander
+          - os: macos-latest
+            platform: macos
+            exe: powerwriter_at_commander
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "7.0.x"
+
+      - name: Install test dependencies
+        run: python -m pip install cryptography
+
+      - name: Build Python bridge library (Windows)
+        if: runner.os == 'Windows'
+        working-directory: source/powerwriter_at_commander_python
+        run: cmd /c build_windows.bat
+
+      - name: Build Python bridge library (Linux)
+        if: runner.os == 'Linux'
+        working-directory: source/powerwriter_at_commander_python
+        run: bash build_linux.sh
+
+      - name: Build Python bridge library (macOS)
+        if: runner.os == 'macOS'
+        working-directory: source/powerwriter_at_commander_python
+        run: bash build_macos.sh
+
+      - name: Build C# CLI
+        run: dotnet build source/powerwriter_at_commander_csharp/powerwriter_at_cli -c Release
+
+      - name: Compare C# CLI with the reference CLI (Windows)
+        if: runner.os == 'Windows'
+        working-directory: source/powerwriter_at_commander_python
+        run: python tools/compare_cli.py --candidate "${{ github.workspace }}/source/powerwriter_at_commander_csharp/powerwriter_at_cli/bin/Release/net7.0/${{ matrix.exe }}"
+
+      - name: Compare C# CLI with the reference CLI (Linux/macOS)
+        if: runner.os != 'Windows'
+        working-directory: source/powerwriter_at_commander_python
+        run: python tools/compare_cli.py --candidate "${{ github.workspace }}/source/powerwriter_at_commander_csharp/powerwriter_at_cli/bin/Release/net7.0/${{ matrix.exe }}"

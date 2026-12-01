@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+##
+# @file    powerwriter_at_gui.py
+# @brief   Tkinter GUI for PowerWriter AT.
+# @author  cshsoft (csh@icworkshop.com)
+# @copyright MIT License (commercial use permitted)
+#
+# SPDX-License-Identifier: MIT
+#
 """
 PowerWriter AT Commander - graphical version.
 
@@ -27,7 +35,7 @@ import tkinter as tk
 from tkinter import filedialog, font as tkfont, messagebox, simpledialog, ttk
 from tkinter import scrolledtext
 
-from pw_at import (
+from powerwriter_at import (
     ATError,
     BarcodeProgramType,
     BarcodeValueType,
@@ -42,8 +50,8 @@ from pw_at import (
     ResetType,
     __version__,
 )
-from pw_at.barcode_image import BarcodeImageError, decode_barcode_image
-from pw_at.constants import (
+from powerwriter_at.barcode_image import BarcodeImageError, decode_barcode_image
+from powerwriter_at.constants import (
     BARCODE_PROGRAM_LABELS,
     BARCODE_VALUE_TYPE_LABELS,
     BROADCAST_DIR_LABELS,
@@ -53,7 +61,7 @@ from pw_at.constants import (
     RESET_TYPE_LABELS,
     VEXT_LABELS,
 )
-from pw_at.demo import (
+from powerwriter_at.demo import (
     DEFAULT_PROJECT,
     DEFAULT_PROJECT_NAME,
     DEFAULT_READ_RANGES,
@@ -64,12 +72,12 @@ from pw_at.demo import (
     run_sample_workflow,
     wait_target_connected,
 )
-from pw_at.hexfile import HexError, parse_intel_hex
-from pw_at.i18n import LANGUAGES, LANGUAGE_NAMES, Translator, save_language
-from pw_at.models import WriterConfig
-from pw_at.transport import list_serial_ports
-from pw_at.utils import hexdump, parse_aes_material
-from pw_at.workflow_settings import (
+from powerwriter_at.hexfile import HexError, parse_intel_hex
+from powerwriter_at.i18n import LANGUAGES, LANGUAGE_NAMES, Translator, save_language
+from powerwriter_at.models import WriterConfig
+from powerwriter_at.transport import list_serial_ports
+from powerwriter_at.utils import hexdump, parse_aes_material
+from powerwriter_at.workflow_settings import (
     load_workflow_settings,
     save_workflow_settings,
 )
