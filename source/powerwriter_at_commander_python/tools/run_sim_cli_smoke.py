@@ -64,11 +64,15 @@ def run_cli(port, arguments, expected_codes, must_contain=(), must_not_contain=(
 
 def main():
     sessions = load_records(GOLDEN_DIR)
-    if not sessions:
-        print("golden frames not found; run tools/capture_golden.py first")
-        return 2
-    state = extract_state(sessions[0][1])
-    scenario = build_scenario(state)
+    if sessions:
+        state = extract_state(sessions[0][1])
+        scenario = build_scenario(state)
+    else:
+        # CI and release builds do not ship the internal golden captures.
+        # The simulator's defaults provide the same PW200 identity, blank
+        # configuration and erased flash needed by this smoke test.
+        print("golden frames not found; using default simulator scenario")
+        scenario = build_scenario({})
     server = SimulatorServer("127.0.0.1:0", scenario)
     port_number = server.socket.getsockname()[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
