@@ -376,6 +376,11 @@ def main() -> int:
         help="replace existing Gitee assets with the same name",
     )
     parser.add_argument(
+        "--no-release-update",
+        action="store_true",
+        help="upload assets to an existing Gitee release without patching its metadata",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="print the planned operations without calling Gitee",
@@ -434,17 +439,22 @@ def main() -> int:
         fields = _release_fields(tag, name, body, prerelease)
         if existing:
             release_id = int(existing["id"])
-            update_fields = dict(fields)
-            update_fields.pop("target_commitish", None)
-            _form_json(
-                "PATCH",
-                "%s/releases/%d" % (_repository_url(api, owner, repo), release_id),
-                token,
-                update_fields,
-                "update release",
-            )
-            log("Updated Gitee release %s (id=%d)." % (tag, release_id))
+            if args.no_release_update:
+                log("Using existing Gitee release %s (id=%d); metadata unchanged." % (tag, release_id))
+            else:
+                update_fields = dict(fields)
+                update_fields.pop("target_commitish", None)
+                _form_json(
+                    "PATCH",
+                    "%s/releases/%d" % (_repository_url(api, owner, repo), release_id),
+                    token,
+                    update_fields,
+                    "update release",
+                )
+                log("Updated Gitee release %s (id=%d)." % (tag, release_id))
         else:
+            if args.no_release_update:
+                raise GiteeError("release %s does not exist; cannot skip metadata update" % tag)
             create_fields = dict(fields)
             create_fields["target_commitish"] = args.target
             created = _form_json(
