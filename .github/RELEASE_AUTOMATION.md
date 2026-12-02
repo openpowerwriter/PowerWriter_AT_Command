@@ -11,12 +11,29 @@
 
 `powerwriter_at_python.yml` 在推送到 `main` 时：
 
-1. 三平台分别构建 bridge 库与独立可执行文件；
-2. 生成三个平台 ZIP（包含可执行文件与对应运行时库）；发布包只包含构建产物，
-   不包含 `source/_device_test_internal/`（本地真机记录与审计资料）；
-3. 创建标签 `v<version>-build.<run_number>` 的 Release，上传 ZIP，并标记为 Latest。
+1. 三平台分别构建 Python bridge、Python CLI/GUI、C++ CLI 与 C# 自包含 CLI；
+2. 每个平台的 ZIP 同时包含：
+   - `powerwriter_at_cli`（C++）
+   - `powerwriter_at_cli_csharp`（C#，自包含单文件）
+   - `powerwriter_at_cli_python`（Python CLI）
+   - `powerwriter_at_gui_python`（Python GUI）
+3. 生成三个平台 ZIP（包含可执行文件与对应运行时库）；发布包只包含构建产物，
+   不包含 `source/_device_test_internal/` 与 STM32 示例；
+4. 创建标签 `v<version>-build.<run_number>` 的 Release，上传 ZIP，并标记为 Latest。
 
 手动发布 GitHub Release 时，工作流会把同样的 ZIP 上传到该 Release，而不是新建。
+
+## Gitee 100 MB 限制
+
+Gitee 单个 Release 附件上限为 100 MB。`sync_gitee_release.py` 会自动把超限 ZIP
+切成 45 MB 分卷，并额外上传 `GITEE_PARTS_README.txt` 说明重组方式与 SHA-256。
+分卷名称形如 `powerwriter-at-linux.zip.part-00`，在 Linux/macOS 用：
+
+```bash
+cat powerwriter-at-linux.zip.part-* > powerwriter-at-linux.zip
+```
+
+Windows 使用 `copy /b` 或 Git Bash 的 `cat` 重组。GitHub Release 仍保留完整 ZIP。
 
 ## Gitee 镜像
 

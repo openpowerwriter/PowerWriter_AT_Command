@@ -25,22 +25,22 @@ cmake -S . -B build -A x64
 cmake --build build --config Release
 ```
 
-产物：`build\Release\powerwriter_at_commander.exe`
+产物：`build\Release\powerwriter_at_cli.exe`
 
 ## 运行
 
 ```bat
-build\Release\powerwriter_at_commander.exe list
-build\Release\powerwriter_at_commander.exe --port COM23 info --config
-build\Release\powerwriter_at_commander.exe --port COM23 read 0x08000000 64
-build\Release\powerwriter_at_commander.exe --port COM23 -read -addr 0x08000000 -s 16
+build\Release\powerwriter_at_cli.exe list
+build\Release\powerwriter_at_cli.exe --port COM23 info --config
+build\Release\powerwriter_at_cli.exe --port COM23 read 0x08000000 64
+build\Release\powerwriter_at_cli.exe --port COM23 -read -addr 0x08000000 -s 16
 ```
 
 ## 测试
 
 ```bash
 cd source/powerwriter_at_commander_python
-python tools/compare_cli.py --candidate ../powerwriter_at_commander_windows/build/Release/powerwriter_at_commander.exe
+python tools/compare_cli.py --candidate ../powerwriter_at_commander_windows/build/Release/powerwriter_at_cli.exe
 ```
 
 对拍比较退出码、规范化输出、模拟器命令序列与 `-o` 输出文件。

@@ -219,9 +219,9 @@ internal static extern int powerwriter_at_bridge_feed(IntPtr handle, byte[] data
 任何语言都可以直接调用可执行文件：
 
 ```bash
-powerwriter_at_commander --port COM23 info --config
-powerwriter_at_commander --port COM23 read 0x08000000 64 -o readback.bin
-powerwriter_at_commander --port COM23 write 0x08001000 app.bin --verify -y
+powerwriter_at_cli_python --port COM23 info --config
+powerwriter_at_cli_python --port COM23 read 0x08000000 64 -o readback.bin
+powerwriter_at_cli_python --port COM23 write 0x08001000 app.bin --verify -y
 ```
 
 退出码：

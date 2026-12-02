@@ -56,7 +56,7 @@ cmake -S . -B build -A x64
 cmake --build build --config Release
 ```
 
-产物：`build\Release\powerwriter_at_commander.exe`
+产物：`build\Release\powerwriter_at_cli.exe`
 
 ## Linux / macOS C++ CLI
 
@@ -66,7 +66,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j4
 ```
 
-产物：`build/powerwriter_at_commander`
+产物：`build/powerwriter_at_cli`
 
 ## C# CLI
 
@@ -77,8 +77,13 @@ cd source/powerwriter_at_commander_csharp/powerwriter_at_cli
 dotnet build -c Release
 ```
 
-产物：`bin/Release/net7.0/powerwriter_at_commander`（Windows 为 `.exe`）。
-项目目标框架为 `net7.0`。
+产物：`bin/Release/net7.0/powerwriter_at_cli_csharp`（Windows 为 `.exe`）。
+项目目标框架为 `net7.0`。发布包使用自包含单文件发布：
+
+```bash
+dotnet publish -c Release -r <RID> --self-contained true \n  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+```
+
 
 ## 构建选项说明
 

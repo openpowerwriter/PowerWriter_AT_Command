@@ -38,13 +38,13 @@ jobs:
         include:
           - os: windows-latest
             platform: windows
-            exe: powerwriter_at_commander.exe
+            exe: powerwriter_at_cli.exe
           - os: ubuntu-latest
             platform: linux
-            exe: powerwriter_at_commander
+            exe: powerwriter_at_cli
           - os: macos-latest
             platform: macos
-            exe: powerwriter_at_commander
+            exe: powerwriter_at_cli
 
     steps:
       - name: Checkout
@@ -122,13 +122,13 @@ jobs:
         include:
           - os: windows-latest
             platform: windows
-            exe: powerwriter_at_commander.exe
+            exe: powerwriter_at_cli_csharp.exe
           - os: ubuntu-latest
             platform: linux
-            exe: powerwriter_at_commander
+            exe: powerwriter_at_cli_csharp
           - os: macos-latest
             platform: macos
-            exe: powerwriter_at_commander
+            exe: powerwriter_at_cli_csharp
 
     steps:
       - name: Checkout

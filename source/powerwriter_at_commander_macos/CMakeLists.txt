@@ -10,6 +10,7 @@ add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../powerwriter_at_commander_common
                  "${CMAKE_CURRENT_BINARY_DIR}/common")
 
 add_executable(powerwriter_at_commander main.cpp)
+set_target_properties(powerwriter_at_commander PROPERTIES OUTPUT_NAME powerwriter_at_cli)
 target_link_libraries(powerwriter_at_commander PRIVATE powerwriter_at_cli_common)
 
 # Demo assets used by the benchmark workflow, resolved relative to the executable.

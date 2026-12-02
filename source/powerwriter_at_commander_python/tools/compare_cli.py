@@ -15,8 +15,8 @@ comparison covers exit codes, normalized output, and the command sequence the
 simulator received.
 
 Usage:
-    python tools/compare_cli.py --candidate path/to/powerwriter_at_commander.exe
-    python tools/compare_cli.py --candidate build/powerwriter_at_commander \
+    python tools/compare_cli.py --candidate path/to/powerwriter_at_cli_python.exe
+    python tools/compare_cli.py --candidate build/powerwriter_at_cli_python \
         --reference "python powerwriter_at_cli.py"
 """
 

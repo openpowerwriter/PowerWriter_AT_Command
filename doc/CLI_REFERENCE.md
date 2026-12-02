@@ -2,12 +2,12 @@
 
 四种实现（Python、Windows/Linux/macOS C++、C#）的命令、参数、输出与退出码保持一致。
 本文列出四端共用的命令契约；四端均基于 `powerwriter_at_core` 协议核心实现，
-平台可执行文件名为 `powerwriter_at_commander`。
+发布包按语言提供 `powerwriter_at_cli`（C++）、`powerwriter_at_cli_csharp`（C#）、`powerwriter_at_cli_python`（Python）与 `powerwriter_at_gui_python`（GUI）；以下示例统一用 `powerwriter_at_cli_python` 表示任选一个 CLI，命令参数一致。
 
 ## 通用约定
 
 ```text
-powerwriter_at_commander [全局选项] <command> [参数...]
+powerwriter_at_cli_python [全局选项] <command> [参数...]
 ```
 
 - `-V` / `--version` 只能出现在子命令之前；连接类全局选项可放在子命令之前或之后。
@@ -154,29 +154,29 @@ powerwriter_at_commander [全局选项] <command> [参数...]
 示例：
 
 ```bash
-powerwriter_at_commander --port COM23 -read -addr 0x08000000 -s 16
-powerwriter_at_commander --port COM23 -barcode-start -code 1234567890 -addr 0x08001000
+powerwriter_at_cli_python --port COM23 -read -addr 0x08000000 -s 16
+powerwriter_at_cli_python --port COM23 -barcode-start -code 1234567890 -addr 0x08001000
 ```
 
 ## 典型流程
 
 ```bash
 # 1. 确认设备与工程
-powerwriter_at_commander --port COM23 info --config
-powerwriter_at_commander --port COM23 project-info
+powerwriter_at_cli_python --port COM23 info --config
+powerwriter_at_cli_python --port COM23 project-info
 
 # 2. 在线读写
-powerwriter_at_commander --port COM23 connect
-powerwriter_at_commander --port COM23 status
-powerwriter_at_commander --port COM23 id
-powerwriter_at_commander --port COM23 read 0x08000000 256
-powerwriter_at_commander --port COM23 erase-sector 0x08001000 4096 -y
-powerwriter_at_commander --port COM23 write 0x08001000 app.bin --verify -y
+powerwriter_at_cli_python --port COM23 connect
+powerwriter_at_cli_python --port COM23 status
+powerwriter_at_cli_python --port COM23 id
+powerwriter_at_cli_python --port COM23 read 0x08000000 256
+powerwriter_at_cli_python --port COM23 erase-sector 0x08001000 4096 -y
+powerwriter_at_cli_python --port COM23 write 0x08001000 app.bin --verify -y
 
 # 3. 离线烧录
-powerwriter_at_commander --port COM23 project-load project.pkg -y
-powerwriter_at_commander --port COM23 offline-start -y
-powerwriter_at_commander --port COM23 offline-status
+powerwriter_at_cli_python --port COM23 project-load project.pkg -y
+powerwriter_at_cli_python --port COM23 offline-start -y
+powerwriter_at_cli_python --port COM23 offline-status
 ```
 
 ## 平台差异

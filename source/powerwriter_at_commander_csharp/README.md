@@ -27,15 +27,24 @@ cd ../powerwriter_at_commander_csharp/powerwriter_at_cli
 dotnet build -c Release
 ```
 
-产物：`bin/Release/net7.0/powerwriter_at_commander`（Windows 为 `.exe`）。
+产物：`bin/Release/net7.0/powerwriter_at_cli_csharp`（Windows 为 `.exe`）。
 构建过程会把对应平台的 bridge 库复制到输出目录。
+
+发布包使用自包含单文件发布，目标机不需要安装 .NET：
+
+```bash
+dotnet publish -c Release -r <RID> --self-contained true \
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+```
+
+RID 示例：`win-x64`、`linux-x64`、`osx-x64`、`osx-arm64`。
 
 ## 运行
 
 ```bash
-bin/Release/net7.0/powerwriter_at_commander --port COM23 info --config
-bin/Release/net7.0/powerwriter_at_commander --port /dev/ttyACM0 read 0x08000000 64
-bin/Release/net7.0/powerwriter_at_commander --port COM23 -read -addr 0x08000000 -s 16
+bin/Release/net7.0/powerwriter_at_cli_csharp --port COM23 info --config
+bin/Release/net7.0/powerwriter_at_cli_csharp --port /dev/ttyACM0 read 0x08000000 64
+bin/Release/net7.0/powerwriter_at_cli_csharp --port COM23 -read -addr 0x08000000 -s 16
 ```
 
 ## 测试
@@ -43,7 +52,7 @@ bin/Release/net7.0/powerwriter_at_commander --port COM23 -read -addr 0x08000000 
 ```bash
 cd source/powerwriter_at_commander_python
 python tools/compare_cli.py \
-  --candidate ../powerwriter_at_commander_csharp/powerwriter_at_cli/bin/Release/net7.0/powerwriter_at_commander
+  --candidate ../powerwriter_at_commander_csharp/powerwriter_at_cli/bin/Release/net7.0/powerwriter_at_cli_csharp
 ```
 
 ## 目录结构

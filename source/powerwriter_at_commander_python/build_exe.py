@@ -134,7 +134,7 @@ def main() -> int:
     library = find_library()
     print("Using C library: %s" % library)
 
-    build_one(library, "powerwriter_at_cli.py", "powerwriter_at_commander", windowed=False)
+    build_one(library, "powerwriter_at_cli.py", "powerwriter_at_cli_python", windowed=False)
 
     build_gui = importlib.util.find_spec("tkinter") is not None
     if not build_gui and args.require_gui:
@@ -150,7 +150,7 @@ def main() -> int:
     gui_name = "powerwriter_at_gui_python.app" if sys.platform == "darwin" else "powerwriter_at_gui_python"
     print("=" * 72)
     print("Output:")
-    print("  %s" % (ROOT / "dist" / ("powerwriter_at_commander" + suffix)))
+    print("  %s" % (ROOT / "dist" / ("powerwriter_at_cli_python" + suffix)))
     if build_gui:
         print("  %s" % (ROOT / "dist" / (gui_name + ("" if sys.platform == "darwin" else suffix))))
     return 0

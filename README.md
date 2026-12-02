@@ -22,20 +22,20 @@ PowerWriter® AT 命令接口的跨平台开源实现。协议层由一份 C 核
 
 | 平台 | 解压后可直接运行 |
 | --- | --- |
-| Windows | `powerwriter_at_commander.exe`、`powerwriter_at_gui_python.exe` |
-| Linux | `powerwriter_at_commander`、`powerwriter_at_gui_python` |
-| macOS | `powerwriter_at_commander`、`powerwriter_at_gui_python.app` |
+| Windows | `powerwriter_at_cli.exe`、`powerwriter_at_cli_csharp.exe`、`powerwriter_at_cli_python.exe`、`powerwriter_at_gui_python.exe` |
+| Linux | `powerwriter_at_cli`、`powerwriter_at_cli_csharp`、`powerwriter_at_cli_python`、`powerwriter_at_gui_python` |
+| macOS | `powerwriter_at_cli`、`powerwriter_at_cli_csharp`、`powerwriter_at_cli_python`、`powerwriter_at_gui_python.app` |
 
-发布包已包含 Python 运行时与 bridge 动态库，无需安装 Python。
+每个平台包都包含 C++、C#、Python CLI 与 Python GUI；C# 为自包含单文件，Python 包已包含运行时与 bridge 动态库，无需安装 Python 或 .NET。
 
 ```bat
-powerwriter_at_commander.exe list
-powerwriter_at_commander.exe --port COM23 info --config
+powerwriter_at_cli_python.exe list
+powerwriter_at_cli_python.exe --port COM23 info --config
 ```
 
 ```bash
-./powerwriter_at_commander list
-./powerwriter_at_commander --port /dev/ttyACM0 info --config
+./powerwriter_at_cli_python list
+./powerwriter_at_cli_python --port /dev/ttyACM0 info --config
 ```
 
 GUI 直接双击运行（macOS 为 `powerwriter_at_gui_python.app`）。
@@ -44,14 +44,14 @@ GUI 直接双击运行（macOS 为 `powerwriter_at_gui_python.app`）。
 
 仅在你需要自行编译、定制或把协议集成到自有软件时使用。
 
-| 版本 | 目录 | 构建 |
-| --- | --- | --- |
-| Python（含 GUI） | `source/powerwriter_at_commander_python` | `build_windows.bat` / `build_linux.sh` / `build_macos.sh` |
-| Windows C++ | `source/powerwriter_at_commander_windows` | CMake + MSVC |
-| Linux C++ | `source/powerwriter_at_commander_linux` | CMake + GCC/Clang |
-| macOS C++ | `source/powerwriter_at_commander_macos` | CMake + Clang |
-| C# | `source/powerwriter_at_commander_csharp/powerwriter_at_cli` | `dotnet build -c Release` |
-| STM32F407 示例（参考演示） | `source/powerwriter_at_commander_embedded system/powerwriter_at_sample` | CMake + `arm-none-eabi-gcc` |
+| 版本 | 目录 | 构建 | 发布文件名 |
+| --- | --- | --- | --- |
+| Python（含 GUI） | `source/powerwriter_at_commander_python` | `build_windows.bat` / `build_linux.sh` / `build_macos.sh` | `powerwriter_at_cli_python` / `powerwriter_at_gui_python` |
+| Windows C++ | `source/powerwriter_at_commander_windows` | CMake + MSVC | `powerwriter_at_cli.exe` |
+| Linux C++ | `source/powerwriter_at_commander_linux` | CMake + GCC/Clang | `powerwriter_at_cli` |
+| macOS C++ | `source/powerwriter_at_commander_macos` | CMake + Clang | `powerwriter_at_cli` |
+| C# | `source/powerwriter_at_commander_csharp/powerwriter_at_cli` | `dotnet publish -c Release -r <RID> --self-contained true` | `powerwriter_at_cli_csharp` |
+| STM32F407 示例（参考演示） | `source/powerwriter_at_commander_embedded system/powerwriter_at_sample` | CMake + `arm-none-eabi-gcc` | 不进入发布包 |
 
 完整依赖与命令见 [doc/BUILDING.md](doc/BUILDING.md)。
 
@@ -61,20 +61,20 @@ GUI 直接双击运行（macOS 为 `powerwriter_at_gui_python.app`）。
 
 ```bash
 # 列出串口
-powerwriter_at_commander list
+powerwriter_at_cli_python list
 
 # 读取设备信息与配置
-powerwriter_at_commander --port COM23 info --config
+powerwriter_at_cli_python --port COM23 info --config
 
 # 在线读取目标内存
-powerwriter_at_commander --port COM23 connect
-powerwriter_at_commander --port COM23 status
-powerwriter_at_commander --port COM23 read 0x08000000 256
+powerwriter_at_cli_python --port COM23 connect
+powerwriter_at_cli_python --port COM23 status
+powerwriter_at_cli_python --port COM23 read 0x08000000 256
 
 # 离线工程
-powerwriter_at_commander --port COM23 project-load project.pkg -y
-powerwriter_at_commander --port COM23 offline-start -y
-powerwriter_at_commander --port COM23 offline-status
+powerwriter_at_cli_python --port COM23 project-load project.pkg -y
+powerwriter_at_cli_python --port COM23 offline-start -y
+powerwriter_at_cli_python --port COM23 offline-status
 ```
 
 完整命令与参数见 [doc/CLI_REFERENCE.md](doc/CLI_REFERENCE.md)。
@@ -89,7 +89,7 @@ cd source/powerwriter_at_commander_python
 python tools/device_sim.py --listen 127.0.0.1:19000
 
 # 在另一个终端用 CLI 连接模拟器（发布包中的可执行文件名见上表）
-powerwriter_at_commander --port tcp://127.0.0.1:19000 info
+powerwriter_at_cli_python --port tcp://127.0.0.1:19000 info
 ```
 
 ## 集成到你的项目
@@ -186,7 +186,7 @@ static extern IntPtr powerwriter_at_bridge_create(int encrypt, WriteCallback wri
 任何语言都可以把 CLI 当作子进程集成，按退出码判断结果：
 
 ```bash
-powerwriter_at_commander --port COM23 read 0x08000000 64 -o readback.bin
+powerwriter_at_cli_python --port COM23 read 0x08000000 64 -o readback.bin
 if [ $? -eq 0 ]; then
   echo "read ok"
 fi

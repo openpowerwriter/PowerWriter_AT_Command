@@ -24,22 +24,22 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j4
 ```
 
-产物：`build/powerwriter_at_commander`
+产物：`build/powerwriter_at_cli`
 
 ## 运行
 
 ```bash
-build/powerwriter_at_commander list
-build/powerwriter_at_commander --port /dev/ttyACM0 info --config
-build/powerwriter_at_commander --port /dev/ttyACM0 read 0x08000000 64
-build/powerwriter_at_commander --port /dev/ttyACM0 -read -addr 0x08000000 -s 16
+build/powerwriter_at_cli list
+build/powerwriter_at_cli --port /dev/ttyACM0 info --config
+build/powerwriter_at_cli --port /dev/ttyACM0 read 0x08000000 64
+build/powerwriter_at_cli --port /dev/ttyACM0 -read -addr 0x08000000 -s 16
 ```
 
 ## 测试
 
 ```bash
 cd source/powerwriter_at_commander_python
-python3 tools/compare_cli.py --candidate ../powerwriter_at_commander_linux/build/powerwriter_at_commander
+python3 tools/compare_cli.py --candidate ../powerwriter_at_commander_linux/build/powerwriter_at_cli
 ```
 
 ## 目录结构

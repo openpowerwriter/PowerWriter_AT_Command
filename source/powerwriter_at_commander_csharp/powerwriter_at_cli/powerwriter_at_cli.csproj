@@ -5,7 +5,7 @@
     <TargetFramework>net7.0</TargetFramework>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <AssemblyName>powerwriter_at_commander</AssemblyName>
+    <AssemblyName>powerwriter_at_cli_csharp</AssemblyName>
     <RootNamespace>PowerWriterAT.Cli</RootNamespace>
     <LangVersion>latest</LangVersion>
     <InvariantGlobalization>true</InvariantGlobalization>

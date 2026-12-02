@@ -77,6 +77,11 @@ jobs:
       - name: Verify Tk
         run: python -c "import tkinter; print('Tk', tkinter.TkVersion)"
 
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "7.0.x"
+
       - name: Install build dependencies
         run: |
           python -m pip install --upgrade pip
@@ -97,12 +102,77 @@ jobs:
         if: runner.os == 'macOS'
         run: bash build_macos.sh
 
+      - name: Build native C++ CLI (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          cmake -S source/powerwriter_at_commander_windows -B build_native -A x64
+          cmake --build build_native --config Release
+
+      - name: Build native C++ CLI (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          cmake -S source/powerwriter_at_commander_${{ matrix.platform }} -B build_native
+          cmake --build build_native -j 4
+
+      - name: Publish C# CLI (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          dotnet publish source/powerwriter_at_commander_csharp/powerwriter_at_cli \
+            -c Release -r win-x64 --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true \
+            -o build_csharp
+
+      - name: Publish C# CLI (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          dotnet publish source/powerwriter_at_commander_csharp/powerwriter_at_cli \
+            -c Release -r linux-x64 --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true \
+            -o build_csharp
+
+      - name: Publish C# CLI (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if [ "$(uname -m)" = "arm64" ]; then rid=osx-arm64; else rid=osx-x64; fi
+          dotnet publish source/powerwriter_at_commander_csharp/powerwriter_at_cli \
+            -c Release -r "$rid" --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true \
+            -o build_csharp
+
       - name: Run tests
         timeout-minutes: 15
         run: python -m unittest discover -s tests -v
 
       - name: Build standalone executables
         run: python build_exe.py --require-gui
+
+      - name: Collect release binaries (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p source/powerwriter_at_commander_python/dist
+          cp build_native/Release/powerwriter_at_cli.exe \
+             source/powerwriter_at_commander_python/dist/powerwriter_at_cli.exe
+          cp build_csharp/powerwriter_at_cli_csharp.exe \
+             source/powerwriter_at_commander_python/dist/powerwriter_at_cli_csharp.exe
+          cp -r build_native/Release/assets \
+             source/powerwriter_at_commander_python/dist/assets
+
+      - name: Collect release binaries (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p source/powerwriter_at_commander_python/dist
+          cp build_native/powerwriter_at_cli \
+             source/powerwriter_at_commander_python/dist/powerwriter_at_cli
+          cp build_csharp/powerwriter_at_cli_csharp \
+             source/powerwriter_at_commander_python/dist/powerwriter_at_cli_csharp
+          cp -r build_native/assets \
+             source/powerwriter_at_commander_python/dist/assets
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
