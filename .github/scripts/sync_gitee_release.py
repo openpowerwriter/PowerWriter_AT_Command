@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
 import json
 import os
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -28,6 +30,10 @@ DEFAULT_API = "https://gitee.com/api/v5"
 DEFAULT_OWNER = "openpowerwriter"
 DEFAULT_REPO = "PowerWriter_AT_Command"
 REQUEST_TIMEOUT = 300
+# Gitee free repositories cap a single release asset at 100 MB. Split large
+# platform ZIPs into smaller parts so the upload stays below the cap and does
+# not stall. 45 MB leaves margin for multipart overhead.
+GITEE_ASSET_PART_SIZE = 45 * 1024 * 1024
 # Gitee uploads from GitHub's overseas runners can be slow. The default is
 # intentionally generous; override it with GITEE_UPLOAD_TIMEOUT when needed.
 UPLOAD_TIMEOUT = int(os.environ.get("GITEE_UPLOAD_TIMEOUT", "3600"))
@@ -264,6 +270,58 @@ def _asset_files(patterns: list[str]) -> list[Path]:
     return files
 
 
+def _prepare_gitee_assets(assets: list[Path]) -> tuple[list[tuple[Path, str]], bool]:
+    """Split oversized assets into Gitee-sized parts.
+
+    Returns (upload path, upload name) pairs plus a flag indicating whether at
+    least one asset was split. The original ZIPs are never modified.
+    """
+    prepared: list[tuple[Path, str]] = []
+    split_any = False
+    split_records: list[tuple[str, int, int, str]] = []
+    for path in assets:
+        size = path.stat().st_size
+        if size <= GITEE_ASSET_PART_SIZE:
+            prepared.append((path, path.name))
+            continue
+        split_any = True
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        part_dir = Path(tempfile.mkdtemp(prefix=path.name + ".gitee-parts-"))
+        with open(path, "rb") as source:
+            index = 0
+            while True:
+                chunk = source.read(GITEE_ASSET_PART_SIZE)
+                if not chunk:
+                    break
+                part = part_dir / ("%s.part-%02d" % (path.name, index))
+                part.write_bytes(chunk)
+                prepared.append((part, part.name))
+                index += 1
+        split_records.append((path.name, size, index, digest))
+    if split_any:
+        note_dir = Path(tempfile.mkdtemp(prefix="gitee-parts-readme-"))
+        note = note_dir / "GITEE_PARTS_README.txt"
+        lines = [
+            "Gitee caps a single release asset at 100 MB.",
+            "The platform ZIPs are split into parts; reassemble before use.",
+            "",
+        ]
+        for full_name, size, count, digest in split_records:
+            lines.append("%s: %d bytes, %d parts" % (full_name, size, count))
+            lines.append("  Linux/macOS: cat %s.part-* > %s" % (full_name, full_name))
+            windows_parts = "+".join(
+                "%s.part-%02d" % (full_name, index) for index in range(count)
+            )
+            lines.append("  Windows cmd: copy /b %s %s" % (windows_parts, full_name))
+            lines.append("  SHA-256: %s" % digest)
+            lines.append("")
+        lines.append("Verify the reassembled ZIP hash against the GitHub release.")
+        note.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        prepared.append((note, note.name))
+    prepared.sort(key=lambda item: item[1])
+    return prepared, split_any
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Mirror a GitHub release and its assets to Gitee."
@@ -350,14 +408,21 @@ def main() -> int:
     assets.sort(key=lambda path: path.stat().st_size)
     if not assets:
         log("No release assets matched; the Gitee release will have no binaries.")
+    prepared, split_any = _prepare_gitee_assets(assets)
+    if split_any:
+        log(
+            "Gitee asset limit is 100 MB; oversized ZIPs were split into "
+            "%d part(s) plus GITEE_PARTS_README.txt."
+            % sum(1 for _, name in prepared if ".part-" in name)
+        )
 
     if args.dry_run:
         log(
             "Would sync release %s to Gitee %s/%s with %d asset(s)."
-            % (tag, args.owner, args.repo, len(assets))
+            % (tag, args.owner, args.repo, len(prepared))
         )
-        for path in assets:
-            log("  asset: %s (%d bytes)" % (path.name, path.stat().st_size))
+        for path, name in prepared:
+            log("  asset: %s (%d bytes)" % (name, path.stat().st_size))
         return 0
 
     api = args.api
@@ -397,29 +462,29 @@ def main() -> int:
         current = {item.get("name"): item for item in _list_assets(
             api, owner, repo, release_id, token
         )}
-        for path in assets:
-            old = current.get(path.name)
+        for path, upload_name in prepared:
+            old = current.get(upload_name)
             if old and not args.replace:
                 log(
                     "Gitee asset %s already exists; skipping."
-                    % path.name
+                    % upload_name
                 )
                 continue
             if old and old.get("id") is not None:
                 _delete_asset(
                     api, owner, repo, release_id, int(old["id"]), token
                 )
-                log("Replaced existing Gitee asset %s." % path.name)
+                log("Replaced existing Gitee asset %s." % upload_name)
             log(
                 "Uploading %s (%d bytes) to Gitee release %s..."
-                % (path.name, path.stat().st_size, tag)
+                % (upload_name, path.stat().st_size, tag)
             )
             uploaded = _upload_asset(
                 api, owner, repo, release_id, path, token
             )
             log(
                 "Uploaded %s (%d bytes) to Gitee release %s."
-                % (path.name, path.stat().st_size, tag)
+                % (upload_name, path.stat().st_size, tag)
             )
             if uploaded.get("browser_download_url"):
                 log("  %s" % uploaded["browser_download_url"])
