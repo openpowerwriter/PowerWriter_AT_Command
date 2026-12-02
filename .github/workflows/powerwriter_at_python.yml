@@ -104,12 +104,14 @@ jobs:
 
       - name: Build native C++ CLI (Windows)
         if: runner.os == 'Windows'
+        working-directory: ${{ github.workspace }}
         run: |
           cmake -S source/powerwriter_at_commander_windows -B build_native -A x64
           cmake --build build_native --config Release
 
       - name: Build native C++ CLI (Linux/macOS)
         if: runner.os != 'Windows'
+        working-directory: ${{ github.workspace }}
         run: |
           cmake -S source/powerwriter_at_commander_${{ matrix.platform }} -B build_native
           cmake --build build_native -j 4
@@ -117,6 +119,7 @@ jobs:
       - name: Publish C# CLI (Windows)
         if: runner.os == 'Windows'
         shell: bash
+        working-directory: ${{ github.workspace }}
         run: |
           dotnet publish source/powerwriter_at_commander_csharp/powerwriter_at_cli \
             -c Release -r win-x64 --self-contained true \
@@ -126,6 +129,7 @@ jobs:
 
       - name: Publish C# CLI (Linux)
         if: runner.os == 'Linux'
+        working-directory: ${{ github.workspace }}
         run: |
           dotnet publish source/powerwriter_at_commander_csharp/powerwriter_at_cli \
             -c Release -r linux-x64 --self-contained true \
@@ -136,6 +140,7 @@ jobs:
       - name: Publish C# CLI (macOS)
         if: runner.os == 'macOS'
         shell: bash
+        working-directory: ${{ github.workspace }}
         run: |
           if [ "$(uname -m)" = "arm64" ]; then rid=osx-arm64; else rid=osx-x64; fi
           dotnet publish source/powerwriter_at_commander_csharp/powerwriter_at_cli \
@@ -154,6 +159,7 @@ jobs:
       - name: Collect release binaries (Windows)
         if: runner.os == 'Windows'
         shell: bash
+        working-directory: ${{ github.workspace }}
         run: |
           mkdir -p source/powerwriter_at_commander_python/dist
           cp build_native/Release/powerwriter_at_cli.exe \
@@ -165,6 +171,7 @@ jobs:
 
       - name: Collect release binaries (Linux/macOS)
         if: runner.os != 'Windows'
+        working-directory: ${{ github.workspace }}
         run: |
           mkdir -p source/powerwriter_at_commander_python/dist
           cp build_native/powerwriter_at_cli \
