@@ -38,6 +38,10 @@
   --brand-gradient: linear-gradient(145deg, #0a84ff, #5e5ce6 55%, #bf5af2);
   --control-bg: rgba(44, 44, 46, 0.72);
   --control-hover: rgba(58, 58, 60, 0.9);
+  --button-bg: rgba(10, 132, 255, 0.14);
+  --button-bg-hover: rgba(10, 132, 255, 0.22);
+  --button-border: rgba(10, 132, 255, 0.24);
+  --button-border-hover: rgba(10, 132, 255, 0.42);
   --topbar-bg: rgba(8, 8, 10, 0.88);
   --sidebar-bg: rgba(12, 12, 14, 0.82);
   --connection-bg:
@@ -900,19 +904,19 @@ button:disabled {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--button-border);
   border-radius: 10px;
   padding: 9px 14px;
   color: var(--text);
-  background: var(--control-bg);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  background: var(--button-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   transition: background 160ms ease, border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
   white-space: nowrap;
 }
 
 .button:hover:not(:disabled) {
-  background: var(--control-hover);
-  border-color: var(--line-strong);
+  background: var(--button-bg-hover);
+  border-color: var(--button-border-hover);
   transform: translateY(-1px);
 }
 
@@ -938,7 +942,8 @@ button:disabled {
 }
 
 .button.ghost {
-  background: transparent;
+  background: var(--button-bg);
+  border-color: var(--button-border);
   box-shadow: none;
 }
 
@@ -1604,6 +1609,10 @@ button:disabled {
   --shadow: 0 26px 70px rgba(0, 0, 0, 0.12);
   --control-bg: rgba(255, 255, 255, 0.68);
   --control-hover: rgba(255, 255, 255, 0.95);
+  --button-bg: rgba(0, 113, 227, 0.07);
+  --button-bg-hover: rgba(0, 113, 227, 0.13);
+  --button-border: rgba(0, 113, 227, 0.18);
+  --button-border-hover: rgba(0, 113, 227, 0.34);
   --topbar-bg: rgba(236, 236, 241, 0.86);
   --sidebar-bg: rgba(230, 230, 236, 0.92);
   --connection-bg:
