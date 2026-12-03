@@ -178,7 +178,7 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
   return (
     <>
       <div className="connection-bar">
-        <Field label={t("Authorized ports")}>
+        <Field label={t("Authorized ports")} className="port-field">
           <Select
             ariaLabel={t("Authorized ports")}
             value={String(selectedVisiblePort?.index ?? 0)}
@@ -209,7 +209,7 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
           />
         </Field>
 
-        <Field label={t("Baud rate")}>
+        <Field label={t("Baud rate")} className="baud-field">
           <input
             className="input"
             aria-label={t("Baud rate")}
