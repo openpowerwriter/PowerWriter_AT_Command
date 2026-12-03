@@ -220,9 +220,11 @@ fi
 | Linux C++ | `source/powerwriter_at_commander_linux` | 原生 CLI |
 | macOS C++ | `source/powerwriter_at_commander_macos` | 原生 CLI |
 | C# | `source/powerwriter_at_commander_csharp/powerwriter_at_cli` | .NET CLI（三平台） |
+| Web | `source/powerwriter_at_commander_web` | 浏览器 Web Serial GUI（Chrome / Edge / Opera） |
 
-四种实现的命令、参数、输出与退出码保持一致；三平台 C++ 共用
-`source/powerwriter_at_commander_common`。
+各 CLI 实现的命令、参数、输出与退出码保持一致；三平台 C++ 共用
+`source/powerwriter_at_commander_common`。Web 版复用同一协议行为，功能对齐桌面 GUI
+的常用操作，通过 Web Serial 直接访问 USB-CDC AT 口。
 
 ## 架构
 
@@ -246,6 +248,7 @@ source/
   powerwriter_at_commander_linux/     Linux 原生 CLI
   powerwriter_at_commander_macos/     macOS 原生 CLI
   powerwriter_at_commander_csharp/    C# CLI
+  powerwriter_at_commander_web/       Web GUI（Web Serial / TypeScript）
 doc/                                  协议、CLI、构建、测试、集成文档
 samples/                              示例工程（.pkg）
 ```
