@@ -198,13 +198,13 @@ export function DeviceConfigPanel({ writer }: { writer: WriterState }) {
       </div>
 
       <Card title={t("AT Interface")}>
-        <div className="button-row">
-          <Field label={t("AT baud rate")}>
+        <Field label={t("AT baud rate")}>
+          <div className="at-baud-control">
             <input className="input" value={baudRate} onChange={(event) => setBaudRate(event.target.value)} inputMode="numeric" />
-          </Field>
-          <Button onClick={() => void setBaud()} disabled={!writer.connected || writer.busy}>{t("Set baud rate")}</Button>
-          <span className="field-hint">{t("The device replies at the old baud rate first; the host serial port then switches automatically.")}</span>
-        </div>
+            <Button onClick={() => void setBaud()} disabled={!writer.connected || writer.busy}>{t("Set baud rate")}</Button>
+            <span className="field-hint">{t("The device replies at the old baud rate first; the host serial port then switches automatically.")}</span>
+          </div>
+        </Field>
         <div className="separator" />
         <div className="button-row">
           <Button onClick={() => void read()} disabled={!writer.connected || writer.busy}>{t("Read config")}</Button>

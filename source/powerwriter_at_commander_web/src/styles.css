@@ -960,6 +960,23 @@ button:disabled {
   align-items: center;
 }
 
+.at-baud-control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.at-baud-control > .input {
+  flex: 0 0 200px;
+  width: 200px;
+}
+
+.at-baud-control > .field-hint {
+  flex: 1 1 240px;
+  min-width: 180px;
+}
+
 .button-row > .select-shell {
   flex: 0 1 220px;
   width: auto;
