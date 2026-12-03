@@ -190,7 +190,7 @@ function Brand({ t }: { t: ReturnType<typeof useI18n>["t"] }) {
         </svg>
       </div>
       <div>
-        <div className="brand-title">{t("PowerWriter AT Web")}</div>
+        <div className="brand-title">PowerWriter AT</div>
         <div className="brand-subtitle">{t("Open AT Web Console")}</div>
       </div>
     </div>
