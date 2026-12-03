@@ -853,6 +853,20 @@ button:disabled {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.input.invalid,
+.input.invalid:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+.hex-input-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .textarea {
   min-height: 92px;
   resize: vertical;

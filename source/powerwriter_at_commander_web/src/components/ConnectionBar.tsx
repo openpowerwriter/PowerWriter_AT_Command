@@ -6,6 +6,16 @@ import { isPowerWriterPort } from "../transport/webSerial";
 import { Button, Field, Modal } from "./Common";
 import { Select } from "./Select";
 
+const AES_HEX_PATTERN = /^[0-9A-F]{32}$/;
+
+function normalizeHexInput(value: string): string {
+  return value
+    .replace(/^0x/i, "")
+    .replace(/[\s:_-]/g, "")
+    .toUpperCase()
+    .slice(0, 32);
+}
+
 export function ConnectionBar({ writer }: { writer: WriterState }) {
   const { t } = useI18n();
   const [baudRate, setBaudRate] = useState("9600");
@@ -20,6 +30,7 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
   const [ivHex, setIvHex] = useState("");
   const [showEncryption, setShowEncryption] = useState(false);
   const [showKey, setShowKey] = useState(false);
+  const [encryptionSnapshot, setEncryptionSnapshot] = useState<{ keyHex: string; ivHex: string } | null>(null);
   const [powerWriterOnly, setPowerWriterOnly] = useState(() => {
     try {
       return localStorage.getItem("powerwriter-at-web-powerwriter-only") !== "false";
@@ -58,8 +69,32 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
   });
   const attemptedAuto = useRef(false);
   const autoRunId = useRef(0);
-  const encryptionValid = !encrypt || (keyHex.trim().length === 32 && ivHex.trim().length === 32);
+  const keyComplete = AES_HEX_PATTERN.test(keyHex);
+  const ivComplete = AES_HEX_PATTERN.test(ivHex);
+  const keyInvalid = keyHex.length > 0 && !keyComplete;
+  const ivInvalid = ivHex.length > 0 && !ivComplete;
+  const credentialsValid = keyComplete && ivComplete;
+  const encryptionValid = !encrypt || credentialsValid;
   const encryptedSessionNeedsKey = encrypt && !encryptionValid;
+
+  const openEncryptionSettings = () => {
+    setEncryptionSnapshot({ keyHex, ivHex });
+    setShowEncryption(true);
+  };
+
+  const closeEncryptionSettings = () => {
+    if (encrypt && !credentialsValid) {
+      if (encryptionSnapshot
+        && AES_HEX_PATTERN.test(encryptionSnapshot.keyHex)
+        && AES_HEX_PATTERN.test(encryptionSnapshot.ivHex)) {
+        setKeyHex(encryptionSnapshot.keyHex);
+        setIvHex(encryptionSnapshot.ivHex);
+      } else {
+        setEncrypt(false);
+      }
+    }
+    setShowEncryption(false);
+  };
 
   useEffect(() => {
     try {
@@ -270,14 +305,14 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
               type="checkbox"
               checked={encrypt}
               onChange={(event) => {
+                if (event.target.checked) openEncryptionSettings();
                 setEncrypt(event.target.checked);
-                if (event.target.checked) setShowEncryption(true);
               }}
               disabled={writer.connected}
             />
             {t("AES128-CBC encryption")}
           </label>
-          <Button className="small" onClick={() => setShowEncryption(true)} disabled={writer.connected}>
+          <Button className="small" onClick={openEncryptionSettings} disabled={writer.connected}>
             {t("Encryption settings")}
           </Button>
           <label className="checkbox">
@@ -307,17 +342,17 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
       {showEncryption && (
         <Modal
           title={t("Encryption settings")}
-          onClose={() => setShowEncryption(false)}
+          onClose={closeEncryptionSettings}
           footer={
             <>
-              <Button onClick={() => setShowEncryption(false)}>{t("Cancel")}</Button>
+              <Button onClick={closeEncryptionSettings}>{t("Cancel")}</Button>
               <Button
                 variant="primary"
                 onClick={() => {
-                  if (keyHex.trim().length !== 32 || ivHex.trim().length !== 32) return;
+                  if (!credentialsValid) return;
                   setShowEncryption(false);
                 }}
-                disabled={keyHex.trim().length !== 32 || ivHex.trim().length !== 32}
+                disabled={!credentialsValid}
               >
                 {t("OK")}
               </Button>
@@ -327,10 +362,13 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
           <Field label={t("AES128-CBC key (32 hex digits)")}>
             <div className="button-row">
               <input
-                className="input mono"
+                className={`input mono ${keyInvalid ? "invalid" : ""}`}
                 type={showKey ? "text" : "password"}
                 value={keyHex}
-                onChange={(event) => setKeyHex(event.target.value)}
+                onChange={(event) => setKeyHex(normalizeHexInput(event.target.value))}
+                aria-invalid={keyInvalid}
+                spellCheck={false}
+                autoComplete="off"
                 placeholder="00112233445566778899AABBCCDDEEFF"
               />
               <Button className="small" onClick={() => setShowKey((value) => !value)}>{t("Show")}</Button>
@@ -339,15 +377,30 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
                 setIvHex(randomHex());
               }}>{t("Generate")}</Button>
             </div>
+            <div className="hex-input-meta">
+              <span className={keyInvalid ? "danger-text" : keyComplete ? "notice" : "muted"}>
+                {keyHex.length}/32
+              </span>
+              {keyInvalid && <span className="danger-text">{t("Invalid AES key or IV")}</span>}
+            </div>
           </Field>
           <Field label={t("AES128-CBC IV (32 hex digits)")}>
             <input
-              className="input mono"
+              className={`input mono ${ivInvalid ? "invalid" : ""}`}
               type={showKey ? "text" : "password"}
               value={ivHex}
-              onChange={(event) => setIvHex(event.target.value)}
+              onChange={(event) => setIvHex(normalizeHexInput(event.target.value))}
+              aria-invalid={ivInvalid}
+              spellCheck={false}
+              autoComplete="off"
               placeholder="0102030405060708090A0B0C0D0E0F10"
             />
+            <div className="hex-input-meta">
+              <span className={ivInvalid ? "danger-text" : ivComplete ? "notice" : "muted"}>
+                {ivHex.length}/32
+              </span>
+              {ivInvalid && <span className="danger-text">{t("Invalid AES key or IV")}</span>}
+            </div>
           </Field>
           <div className="field-hint">{t("The key and IV must match the PowerWriter device settings.")}</div>
         </Modal>

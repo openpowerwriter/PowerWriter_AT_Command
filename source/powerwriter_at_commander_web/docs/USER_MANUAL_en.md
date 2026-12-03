@@ -26,7 +26,7 @@ The theme button next to the language selector switches between dark and light t
 
 ## Encryption
 
-Enable **AES128-CBC encryption** before connecting and enter the device Key/IV (32 hex digits each). The key and IV are kept in memory only. After a page reload the encryption mode stays selected and the page prompts for the Key/IV again; the plaintext auto-reconnect attempt is skipped.
+Enable **AES128-CBC encryption** before connecting and enter the device Key/IV (32 hex digits each). The inputs accept exactly 32 hexadecimal characters; invalid characters or incomplete values are highlighted live and disable **OK**. Closing the dialog without a valid pair automatically turns off encrypted communication and restores the connection buttons. The key and IV are kept in memory only. After a page reload the encryption mode stays selected and the page prompts for the Key/IV again; the plaintext auto-reconnect attempt is skipped.
 
 ## First connection
 
