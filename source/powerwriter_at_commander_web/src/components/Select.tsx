@@ -48,7 +48,9 @@ export function Select({
     const spaceAbove = rect.top - 12;
     const openAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
     const maxHeight = Math.max(120, Math.min(320, openAbove ? spaceAbove : spaceBelow));
-    const menuWidth = Math.max(rect.width, Math.min(200, window.innerWidth - 16));
+    // Keep the menu exactly as wide as its trigger. Only a trigger wider than
+    // the viewport is constrained so the menu can stay on screen.
+    const menuWidth = Math.min(rect.width, window.innerWidth - 16);
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8));
     setPosition(openAbove
       ? { left, bottom: window.innerHeight - rect.top + 6, width: menuWidth, maxHeight }
