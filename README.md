@@ -15,7 +15,7 @@ PowerWriter® AT 命令接口的跨平台开源实现。协议层由一份 C 核
 普通用户可直接下载桌面发布包使用，无需安装开发环境；Web GUI 可在线使用，也可构建并部署静态站点；只有需要自行编译、定制或把协议集成到自有软件时，才需要阅读构建与集成章节。
 
 - 文档中心：<https://docs.powerwriter.com>
-- 在线版：<https://docs.powerwriter.com/at-web/>
+- 在线版：<https://docs.powerwriter.com/at-web/>（在线版可能不是最新版本，最新版本请从仓库源码构建）
 - 协议参考：[doc/AT_PROTOCOL.md](doc/AT_PROTOCOL.md)
 - 许可证：MIT（允许商业使用）
 
