@@ -32,13 +32,13 @@ export default function App() {
   const { theme, toggle: toggleTheme } = useTheme();
   const writer = usePowerWriter();
   const support = useMemo(() => detectBrowserSupport(), []);
+  const compactLayout = useMediaQuery("(max-width: 980px)");
   const requestedTab = new URLSearchParams(location.search).get("tab");
   const [tab, setTab] = useState<TabId>(
     tabs.some((item) => item.id === requestedTab) ? requestedTab as TabId : "info",
   );
   const [copied, setCopied] = useState(false);
   const demoStarted = useRef(false);
-  const activeTab = tabs.find((item) => item.id === tab) ?? tabs[0];
 
   useEffect(() => {
     if (demoStarted.current) return;
@@ -108,15 +108,16 @@ export default function App() {
           </aside>
           <div className="workspace-shell">
             <header className="topbar workspace-topbar">
-              <div className="workspace-heading">
-                <div className="workspace-eyebrow">{t("Workspace")}</div>
-                <div className="workspace-title">{t(activeTab.label)}</div>
-              </div>
+              {!compactLayout && (
+                <div className="workspace-connection">
+                  <ConnectionBar writer={writer} />
+                </div>
+              )}
             </header>
             <main className="workspace">
               <div className="workspace-content">
                 <div className="content-stack">
-                  <ConnectionBar writer={writer} />
+                  {compactLayout && <ConnectionBar writer={writer} />}
                   {tab === "info" && <DeviceInfoPanel writer={writer} />}
                   {tab === "config" && <DeviceConfigPanel writer={writer} />}
                   {tab === "online" && <OnlinePanel writer={writer} />}
@@ -149,6 +150,23 @@ export default function App() {
       </div>
     </div>
   );
+}
+
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia(query).matches,
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const media = window.matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [query]);
+
+  return matches;
 }
 
 function Brand({ t }: { t: ReturnType<typeof useI18n>["t"] }) {
