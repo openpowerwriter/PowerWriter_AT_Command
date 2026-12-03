@@ -1,0 +1,283 @@
+/**
+ * In-memory PowerWriter device simulator used by tests and the optional demo
+ * mode. It speaks the same binary protocol as the real device for the command
+ * set used by the GUI, but it is not a substitute for hardware validation.
+ */
+
+import type { AtTransport } from "../core/client";
+import {
+  Cmd,
+  PW_PACKAGE_SIZE,
+  PW_PROJECT_PWD_SIZE,
+  ResetType,
+  Status,
+} from "../core/constants";
+import { ATError } from "../core/errors";
+import {
+  DecodedFrame,
+  FrameParser,
+  decodeProjectInfo,
+  decodeWriterConfig,
+  encodeFrame,
+  encodePropertyU32,
+} from "../core/protocol";
+
+interface MockOptions {
+  encryptKey?: Uint8Array;
+  encryptIv?: Uint8Array;
+  writerInfo?: {
+    oem: string;
+    sn: string;
+    hardwareVersion: string;
+    bootloaderVersion: string;
+    interfaceVersion: string;
+  };
+}
+
+function writeString(target: Uint8Array, offset: number, length: number, value: string): void {
+  target.fill(0, offset, offset + length);
+  target.set(new TextEncoder().encode(value).subarray(0, length - 1), offset);
+}
+
+export class MockDeviceTransport implements AtTransport {
+  onData?: (chunk: Uint8Array) => void;
+  private parser: FrameParser;
+  private opened = false;
+  private memory = new Uint8Array(0x20000);
+  private project = new Uint8Array(0);
+  private projectName = "";
+  private projectActive = false;
+  private baudRate = 9600;
+  private targetConnected = false;
+  private offlineProgress = 0;
+  private offlineTotal = 0;
+  private offlineStarted = false;
+  private offlineComplete = false;
+  private readonly writerInfo: NonNullable<MockOptions["writerInfo"]>;
+
+  constructor(private readonly options: MockOptions = {}) {
+    this.writerInfo = options.writerInfo ?? {
+      oem: "PWX1",
+      sn: "DEMO000000000001",
+      hardwareVersion: "1.0",
+      bootloaderVersion: "1.0.0",
+      interfaceVersion: "1.0.0",
+    };
+    this.parser = new FrameParser(this.decodeOptions());
+    for (let i = 0; i < this.memory.length; i += 1) this.memory[i] = 0xff;
+  }
+
+  private decodeOptions() {
+    return this.options.encryptKey && this.options.encryptIv
+      ? { encryptKey: this.options.encryptKey, encryptIv: this.options.encryptIv }
+      : {};
+  }
+
+  async open(): Promise<void> {
+    this.opened = true;
+  }
+
+  async close(): Promise<void> {
+    this.opened = false;
+  }
+
+  async setBaudRate(baudRate: number): Promise<void> {
+    this.baudRate = baudRate;
+  }
+
+  getBaudRate(): number {
+    return this.baudRate;
+  }
+
+  async write(data: Uint8Array): Promise<void> {
+    if (!this.opened) throw new Error("Mock transport is not open");
+    const frames = this.parser.feed(data);
+    for (const frame of frames) {
+      const response = this.respond(frame);
+      if (response) {
+        queueMicrotask(() => this.onData?.(response));
+      }
+    }
+  }
+
+  private property(frame: DecodedFrame): DataView {
+    return new DataView(frame.property.buffer, frame.property.byteOffset, frame.property.byteLength);
+  }
+
+  private statusOk(): Uint8Array {
+    return encodeFrame(Cmd.StatusOK, encodePropertyU32(0), this.decodeOptions());
+  }
+
+  private statusError(code: number): Uint8Array {
+    return encodeFrame(Cmd.StatusError, encodePropertyU32(code), this.decodeOptions());
+  }
+
+  private response(command: number, property: Uint8Array): Uint8Array {
+    return encodeFrame(command, property, this.decodeOptions());
+  }
+
+  private respond(frame: DecodedFrame): Uint8Array {
+    switch (frame.command) {
+      case Cmd.GetWriterInfo: {
+        const property = new Uint8Array(64);
+        writeString(property, 0, 8, this.writerInfo.oem);
+        writeString(property, 8, 32, this.writerInfo.sn);
+        writeString(property, 40, 8, this.writerInfo.hardwareVersion);
+        writeString(property, 48, 8, this.writerInfo.bootloaderVersion);
+        writeString(property, 56, 8, this.writerInfo.interfaceVersion);
+        return this.response(Cmd.RspWriterInfo, property);
+      }
+      case Cmd.GetWriterCfg:
+        return this.response(Cmd.RspWriterCfg, this.configResponse());
+      case Cmd.SetWriterCfg:
+        return this.statusOk();
+      case Cmd.SetBaudRate:
+        this.baudRate = this.property(frame).getUint32(0, true);
+        return this.statusOk();
+      case Cmd.ConnectTarget:
+        this.targetConnected = true;
+        return this.statusOk();
+      case Cmd.GetTargetStatus:
+        return this.targetConnected ? this.statusOk() : this.statusError(ATError.TargetConnect);
+      case Cmd.GetTargetChipID: {
+        const property = new Uint8Array(17);
+        property[0] = 12;
+        for (let i = 0; i < 12; i += 1) property[1 + i] = 0xa0 + i;
+        return this.response(Cmd.RspTargetChipID, property);
+      }
+      case Cmd.ReadTargetMemory: {
+        const view = this.property(frame);
+        const address = view.getUint32(0, true);
+        const size = Math.min(view.getUint32(4, true), PW_PACKAGE_SIZE);
+        const property = new Uint8Array(8 + size);
+        const out = new DataView(property.buffer);
+        out.setUint32(0, address, true);
+        out.setUint32(4, size, true);
+        for (let i = 0; i < size; i += 1) {
+          property[8 + i] = this.memory[(address + i) % this.memory.length];
+        }
+        return this.response(Cmd.RspTargetMemory, property);
+      }
+      case Cmd.EraseTarget:
+        this.memory.fill(0xff);
+        return this.statusOk();
+      case Cmd.EraseTargetSectors: {
+        const view = this.property(frame);
+        const address = view.getUint32(0, true);
+        const size = view.getUint32(4, true);
+        this.memory.fill(0xff, address % this.memory.length, Math.min(this.memory.length, (address + size) % this.memory.length));
+        return this.statusOk();
+      }
+      case Cmd.WriteTargetMemoryPrepare:
+        return this.statusOk();
+      case Cmd.WriteTargetMemory: {
+        const view = this.property(frame);
+        const address = view.getUint32(0, true);
+        const size = Math.min(view.getUint32(4, true), PW_PACKAGE_SIZE, frame.property.length - 8);
+        this.memory.set(frame.property.subarray(8, 8 + size), address % this.memory.length);
+        return this.statusOk();
+      }
+      case Cmd.ReadTargetOptionByte: {
+        const property = new Uint8Array(4 + 16);
+        new DataView(property.buffer).setUint32(0, 16, true);
+        for (let i = 0; i < 16; i += 1) property[4 + i] = i;
+        return this.response(Cmd.RspTargetOptionByte, property);
+      }
+      case Cmd.WriteTargetVendorOptionByte:
+      case Cmd.WriteTargetUserOptionByte:
+      case Cmd.TargetReset:
+        if (frame.command === Cmd.TargetReset) this.targetConnected = false;
+        return this.statusOk();
+      case Cmd.GetProjectInfo: {
+        const property = new Uint8Array(9);
+        const view = new DataView(property.buffer);
+        property[0] = this.projectActive ? 1 : 0;
+        view.setUint32(1, this.project.length, true);
+        return this.response(Cmd.RspProjectInfo, property);
+      }
+      case Cmd.LoadProject: {
+        const view = this.property(frame);
+        const size = view.getUint32(16, true);
+        this.project = new Uint8Array(size);
+        this.projectName = "";
+        this.projectActive = false;
+        return this.statusOk();
+      }
+      case Cmd.LoadProjectSend: {
+        const view = this.property(frame);
+        const offset = view.getUint32(0, true);
+        const size = Math.min(view.getUint32(4, true), PW_PACKAGE_SIZE);
+        if (offset + size <= this.project.length) {
+          this.project.set(frame.property.subarray(8, 8 + size), offset);
+        }
+        if (offset + size >= this.project.length) this.projectActive = true;
+        return this.statusOk();
+      }
+      case Cmd.DisableProject:
+        this.projectActive = false;
+        return this.statusOk();
+      case Cmd.StartOffline:
+        this.offlineStarted = true;
+        this.offlineComplete = false;
+        this.offlineProgress = 0;
+        this.offlineTotal = 100;
+        return this.statusOk();
+      case Cmd.GetOfflineStatus:
+        if (!this.offlineStarted) {
+          return this.response(Cmd.StatusError, encodePropertyU32(ATError.OfflineDisable).subarray(0, 4));
+        }
+        if (this.offlineComplete) {
+          return this.response(Cmd.StatusOK, new Uint8Array(0));
+        }
+        if (this.offlineProgress < this.offlineTotal) {
+          const property = new Uint8Array(8);
+          const view = new DataView(property.buffer);
+          view.setUint32(0, this.offlineTotal, true);
+          view.setUint32(4, this.offlineProgress, true);
+          this.offlineProgress += 25;
+          return this.response(Cmd.StatusProgress, property);
+        }
+        this.offlineComplete = true;
+        this.offlineTotal = 0;
+        return this.response(Cmd.StatusOK, new Uint8Array(0));
+      case Cmd.SwitchOfflineProject:
+        return this.statusOk();
+      case Cmd.StartOfflineWithBarcode:
+        this.offlineStarted = true;
+        this.offlineComplete = false;
+        this.offlineProgress = 0;
+        this.offlineTotal = 100;
+        return this.statusOk();
+      case Cmd.Broadcast:
+        return this.response(Cmd.Broadcast, frame.property.slice());
+      case Cmd.FactoryRunSRAMFW:
+      case Cmd.FactoryRunFlashFW:
+        return this.statusOk();
+      default:
+        return this.statusError(ATError.Cmd);
+    }
+  }
+
+  private configResponse(): Uint8Array {
+    const property = new Uint8Array(70);
+    writeString(property, 0, 16, "DemoVendor");
+    writeString(property, 16, 16, "DemoSeries");
+    writeString(property, 32, 16, "DemoModel");
+    property[48] = 0;
+    property[49] = 1;
+    property[50] = 1;
+    property[51] = 0;
+    property[52] = 0;
+    property[53] = 0;
+    new DataView(property.buffer).setUint32(54, 0, true);
+    property[58] = 0;
+    new DataView(property.buffer).setUint16(59, 0, true);
+    new DataView(property.buffer).setUint16(61, 0, true);
+    property[63] = 0;
+    property[64] = 0;
+    new DataView(property.buffer).setUint16(65, 0, true);
+    new DataView(property.buffer).setUint16(67, 0, true);
+    property[69] = ResetType.HwCoreReset;
+    return property;
+  }
+}

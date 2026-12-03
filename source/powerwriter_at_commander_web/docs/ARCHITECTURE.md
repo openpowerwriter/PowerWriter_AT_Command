@@ -1,0 +1,49 @@
+# Architecture
+
+```text
+React GUI / Web UI
+        │
+PowerWriterClient (command queue, timeout, chunking)
+        │
+Frame codec / CRC32 / AES-128-CBC / streaming parser
+        │
+AtTransport
+  ├── WebSerialTransport → USB-CDC / UART
+  └── MockDeviceTransport → tests and ?demo=1
+```
+
+## Layers
+
+- `src/core/constants.ts`: command IDs, limits, reset/config/broadcast enums.
+- `src/core/protocol.ts`: frame encode/decode, command property codecs, parser.
+- `src/core/client.ts`: high-level API and serialized command queue.
+- `src/transport/webSerial.ts`: Web Serial wrapper, permission list, reconnect events.
+- `src/transport/mock.ts`: in-memory device for regression tests and demo mode.
+- `src/components/`: GUI pages matching the Python GUI feature groups.
+- `src/theme.ts`: dark/light theme state, `data-theme` application, storage, and URL override.
+- `src/i18n.ts`: English source keys, curated Simplified Chinese, runtime loading of the Python GUI language JSON files (48 locales), and web-only overlays from `public/i18n/web/`. Any string without a translation falls back to English.
+
+## Appearance
+
+`src/theme.ts` applies `data-theme` to the root element. Theme selection uses the saved value first, then `prefers-color-scheme`; `?theme=light` or `?theme=dark` overrides both for demos and screenshots. `src/styles.css` defines the dark palette as the base custom properties and remaps them under `:root[data-theme='light']`.
+
+## Command serialization
+
+The C core blocks while waiting for one response. The browser client uses a promise queue so only one command is in flight. Each command has a timeout and exactly one pending response. Long operations such as project loading and memory writes send multiple commands, each of which completes before the next starts.
+
+## Lifecycle
+
+1. User clicks **Scan and authorize device**.
+2. `navigator.serial.requestPort()` opens the browser chooser.
+3. `WebSerialTransport` opens the port and starts a read loop.
+4. `FrameParser` reassembles `PWAT` frames and resolves the pending command.
+5. On disconnect, the UI closes the client and marks the connection as lost.
+6. On a later page load, `getPorts()` returns previously authorized ports; one authorized port can be auto-connected.
+
+## Security boundaries
+
+- The browser is the only trust boundary for serial permission.
+- No backend receives device data.
+- Destructive UI operations require confirmation.
+- Project files and firmware files are read through the browser file picker; the page has no arbitrary filesystem access.
+- AES key/IV are held in memory only and are not persisted by the app.

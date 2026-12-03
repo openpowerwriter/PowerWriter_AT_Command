@@ -1,0 +1,72 @@
+# Test and Release Checklist
+
+## Automated checks
+
+```bash
+cd source/powerwriter_at_commander_web
+npm ci
+npm run typecheck
+npm test
+npm run build
+```
+
+Current automated coverage (36 tests):
+
+- CRC32 standard check value.
+- AES-128 FIPS-197 block vector and CBC round-trip.
+- Frame encode/decode with and without AES.
+- Frame fragmentation and bad CRC rejection.
+- Golden frames captured from a real device.
+- High-level client against the mock device: information, configuration, online operations, project loading, encrypted session, broadcast.
+- Project-name UTF-8/GBK selection.
+- Browser support detection for Chromium, Firefox, missing Web Serial, and old Chromium versions.
+- Theme selection: URL override, saved preference precedence, toggle persistence, and listener notification.
+- PowerWriter USB VID/PID filtering for authorized ports (`0D28:0204`, `0483:574E`) with an all-ports fallback for unknown models.
+- Web-only translation overlay loading, including precedence for shared Python GUI strings.
+
+## UI smoke test
+
+1. Start `npm run dev` or `npm run preview`.
+2. Open `http://localhost:<port>/`.
+3. Verify the browser support page behavior in Firefox/Safari.
+4. In Chrome/Edge, open `?demo=1`.
+5. Check Device Info, configuration, read ID, online operations, offline project panel, broadcast, sample workflow, language switch, theme switch, custom dropdown keyboard/click behavior, custom scrollbars in both themes, log dock visibility, log auto-scroll, log coloring, and log save.
+6. Verify unsafe browser contexts (for example `file://`) are rejected with guidance.
+
+The demo transport only validates UI/protocol behavior; it is not hardware validation.
+
+## Hardware regression matrix
+
+Run on every release with at least:
+
+| Device | USB-CDC | UART | Encryption | Offline project |
+| --- | --- | --- | --- | --- |
+| PW200 | Required | Required | Required | Required |
+| PW300 | Required | Required | Required | Required |
+| PWX1 | Required | Firmware-dependent | Required | Required |
+| PWLINK2 / Lite | Verify unsupported | Verify unsupported | — | — |
+| PW400 | Verify unsupported | Verify unsupported | — | — |
+
+For each connection test:
+
+1. First authorization and chooser.
+2. Page reload auto-reconnect for one authorized plaintext device.
+3. Device unplug/replug handling.
+4. Info/config read.
+5. Target connect/status/ID.
+6. Read/write/verify on a safe test address.
+7. Full erase and sector erase on a disposable target.
+8. OptionByte read/write.
+9. Project load, project info, offline start, status polling.
+10. Barcode start with manual value and image decode.
+11. Broadcast with/without response.
+12. Encrypted session, wrong key rejection, and reload behavior.
+13. Serial port occupied by the native GUI/CLI (expected failure).
+
+## Before publishing
+
+- Confirm the static site is served over HTTPS or localhost.
+- Check the target browser minimum versions.
+- Verify no debug logs or test data contain customer secrets.
+- Verify no `.pkg` or firmware test files are committed accidentally.
+- Keep the C core golden-frame tests in sync when the protocol changes.

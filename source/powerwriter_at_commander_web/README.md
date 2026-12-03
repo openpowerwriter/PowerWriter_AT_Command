@@ -1,0 +1,97 @@
+# PowerWriter AT Web
+
+PowerWriter AT 的浏览器客户端。它使用 **Web Serial API** 直接连接 PowerWriter® 的 USB-CDC AT 口，不依赖本地服务，也不需要 Python/Node 运行时。
+
+## 界面预览
+
+| 浅色主题 | 深色主题 |
+| --- | --- |
+| ![浅色主题](docs/images/web-ui.png) | ![深色主题](docs/images/web-ui-dark.png) |
+
+## 支持范围
+
+| 浏览器 | 支持情况 |
+| --- | --- |
+| Chrome 桌面版 89+ | 支持 |
+| Edge 桌面版 89+ | 支持 |
+| Opera 桌面版 75+ | 支持 |
+| Firefox | 不支持 Web Serial |
+| Safari / iOS / iPadOS | 不支持 |
+
+页面必须通过 **HTTPS 或 localhost** 打开。第一次连接必须由用户点击“扫描并授权设备”并在浏览器弹窗中选择设备；授权后可以在后续页面加载时自动重连。页面关闭或刷新后，正在执行的任务会停止。
+
+## 功能
+
+- 设备信息、设备配置、AT 波特率
+- 在线连接、状态、芯片 ID、读写、擦除、OptionByte、复位
+- 离线工程加载、禁用、切换、启动、状态轮询
+- 条码启动与图片解码（BarcodeDetector 或 ZXing）
+- 广播、工厂 SRAM/Flash 固件测试
+- AES128-CBC 加密会话
+- Safe/Full Sample Workflow
+- 多语言 UI：语言列表与 Python GUI 对齐（48 种），复用其 JSON 资源，Web 专属文案由 `public/i18n/web/` 补齐，切换后自动刷新，缺失项回退英文
+- 深色/浅色双主题：顶部菜单切换，记住用户选择，首次访问跟随系统配色
+- 统一自绘下拉框与滚动条：支持键盘操作、长列表滚动、深浅色主题
+- PowerWriter 端口过滤：优先按 `0D28:0204` 与 `0483:574E` 筛选，未知型号回退显示全部已授权串口
+- 固定日志栏：位于右侧内容区底部，按级别着色并自动滚动，始终显示当前操作结果
+- 浏览器能力检测和不支持浏览器引导
+- 无硬件可用的演示模式（`?demo=1`）
+
+## 开发
+
+```bash
+cd source/powerwriter_at_commander_web
+npm install
+npm run dev
+```
+
+生产构建：
+
+```bash
+npm run build
+npm run preview
+```
+
+测试：
+
+```bash
+npm test
+npm run typecheck
+```
+
+## 协议实现
+
+`src/core/` 是独立的 TypeScript AT 协议实现，覆盖：
+
+- `PWAT` 帧编解码
+- CRC32（poly `0x04C11DB7`）
+- AES-128-CBC（与 C 核心相同的零填充/16 字节对齐）
+- 命令属性结构、状态响应、流式解析、超时与串行命令队列
+- 256 字节读写/工程分块
+
+测试中包含从真实设备抓取的 golden frames，用来校验帧字节与 C 核心一致。Web 端不调用 C 动态库，因此可以在任意支持 Web Serial 的桌面浏览器运行。
+
+## 目录
+
+```text
+src/
+  core/              TypeScript AT 协议与客户端
+  transport/         Web Serial、MockDevice 传输
+  components/        GUI 页面
+  App.tsx            页面框架、浏览器检测
+  i18n.ts            语言切换与 Python GUI 翻译资源加载
+tests/               协议、客户端、编码回归测试
+docs/                用户手册、浏览器支持、协议说明
+```
+
+## 安全说明
+
+- 设备访问需要用户授权；页面不会自动扫描未授权端口。
+- 本地静态页面不需要后端；如部署到 HTTPS 站点，设备数据不会离开浏览器。
+- 生产环境建议将页面部署在受控 HTTPS 域名，并在使用后通过浏览器站点设置撤销串口权限。
+- 擦除、写入、OptionByte、工程加载和离线启动都会改变设备/目标状态，操作前请确认。
+- 不要同时用原生 GUI/CLI 和 Web 页面占用同一个串口。
+
+## 许可
+
+与仓库其他部分一致，MIT License。

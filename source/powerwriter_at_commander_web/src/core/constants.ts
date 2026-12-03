@@ -1,0 +1,209 @@
+/**
+ * Protocol and user-facing constants for the PowerWriter AT Web client.
+ *
+ * These values mirror powerwriter_at_type.h, powerwriter_at_error.h and
+ * powerwriter_at_config.h. Keep them in sync with the C core.
+ */
+
+export const PW_PACKAGE_SIZE = 256;
+export const PW_OB_MAX = 1024;
+export const PW_MAX_FILE_NAME = 255;
+export const PW_PROJECT_PWD_SIZE = 16;
+export const PW_TARGET_ID_MAX = 16;
+export const PW_TARGET_NAME_MAX = 16;
+export const PW_AT_DEFAULT_BAUDRATE = 9600;
+export const PW_AT_TIMEOUT_BASE = 5000;
+export const PW_AT_TIMEOUT_WRITE = 20000;
+export const PW_AT_TIMEOUT_MIN = 100;
+export const PW_PROJECT_PWD_FILL = 0x00;
+export const BARCODE_MAX_STRING_SIZE = 2332;
+export const FRAME_HEADER = "PWAT";
+export const FRAME_HEADER_SIZE = 4;
+export const FRAME_PREFIX_SIZE = 8;
+export const FRAME_OVERHEAD = 12; // header + length + CRC32
+export const PAYLOAD_ALIGN = 16;
+export const ENUM_MAX = 0x7fffffff;
+
+export const Cmd = {
+  Null: 0,
+  GetWriterInfo: 1,
+  RspWriterInfo: 2,
+  GetWriterCfg: 3,
+  RspWriterCfg: 4,
+  SetWriterCfg: 5,
+  SetBaudRate: 6,
+
+  ConnectTarget: 100,
+  GetTargetStatus: 101,
+  GetTargetChipID: 102,
+  RspTargetChipID: 103,
+  ReadTargetMemory: 104,
+  RspTargetMemory: 105,
+  EraseTarget: 106,
+  EraseTargetSectors: 107,
+  WriteTargetMemoryPrepare: 108,
+  WriteTargetMemory: 109,
+  ReadTargetOptionByte: 110,
+  RspTargetOptionByte: 111,
+  WriteTargetVendorOptionByte: 112,
+  WriteTargetUserOptionByte: 113,
+  TargetReset: 114,
+
+  GetProjectInfo: 200,
+  RspProjectInfo: 201,
+  LoadProject: 202,
+  LoadProjectSend: 203,
+  DisableProject: 204,
+  StartOffline: 205,
+  GetOfflineStatus: 206,
+  SwitchOfflineProject: 207,
+  StartOfflineWithBarcode: 208,
+
+  FactoryRunSRAMFW: 300,
+  FactoryRunFlashFW: 301,
+  Broadcast: 400,
+  Sleep: 500,
+
+  StatusOK: ENUM_MAX - 100,
+  StatusError: ENUM_MAX - 99,
+  StatusProgress: ENUM_MAX - 98,
+} as const;
+
+export type CmdValue = (typeof Cmd)[keyof typeof Cmd];
+
+export const Status = {
+  Unknown: -1,
+  Ok: 0,
+  Progress: 1,
+  Error: 2,
+} as const;
+
+export const ResetType = {
+  HwKeepLow: 0,
+  HwNoneReset: 1,
+  HwReset: 2,
+  HwCoreReset: 3,
+  CoreReset: 4,
+  VectorReset: 5,
+  PorOnly: 6,
+  PorAndRelease: 7,
+} as const;
+
+export const ResetTypeLabels: Record<number, string> = {
+  0: "Hold hardware reset low",
+  1: "Hardware reset high-Z (no reset)",
+  2: "Hardware reset",
+  3: "Hardware reset + core reset",
+  4: "Software core reset",
+  5: "Software vector reset",
+  6: "Power-on reset only",
+  7: "Power-on reset and release ports",
+};
+
+export const ResetTypeNames: Record<string, number> = {
+  "hw-keep-low": 0,
+  "hw-none-reset": 1,
+  "hw-reset": 2,
+  "hw-core-reset": 3,
+  "core-reset": 4,
+  "vector-reset": 5,
+  "por-only": 6,
+  "por-and-release": 7,
+};
+
+export const EraseType = { None: 0, Chip: 1, Sector: 2 } as const;
+export const EraseTypeLabels: Record<number, string> = {
+  0: "No erase",
+  1: "Full-chip erase",
+  2: "Sector erase",
+};
+
+export const OutputVext = { V1_8: 0, V3_3: 1, V5_0: 2, External: 3 } as const;
+export const OutputVextLabels: Record<number, string> = {
+  0: "1.8 V",
+  1: "3.3 V",
+  2: "5.0 V",
+  3: "External supply",
+};
+
+export const ClockType = { MHz20: 0, MHz10: 1, MHz5: 2, MHz2: 3, MHz1: 4 } as const;
+export const ClockTypeLabels: Record<number, string> = {
+  0: "20 MHz (high speed)",
+  1: "10 MHz (default)",
+  2: "5 MHz",
+  3: "2 MHz",
+  4: "1 MHz",
+};
+
+export const OBUpdateType = {
+  None: 0,
+  UserAfter: 1,
+  VendorBefore: 2,
+  VendorBeforeUserAfter: 3,
+} as const;
+export const OBUpdateTypeLabels: Record<number, string> = {
+  0: "No action",
+  1: "Write user OptionByte after programming",
+  2: "Restore default OptionByte before programming",
+  3: "Restore default before programming, write user OptionByte after",
+};
+
+export const BroadcastDir = { Cdc2Uart: 0, Uart2Cdc: 1 } as const;
+export const BroadcastDirLabels: Record<number, string> = {
+  0: "USB-CDC → UART",
+  1: "UART → USB-CDC",
+};
+
+export const SwitchReloadType = { Resume: 0, Reload: 1 } as const;
+
+export const BarcodeValueType = {
+  StringLittle: 0,
+  StringBig: 1,
+  Bcd8421CompressedLittle: 2,
+  Bcd8421CompressedBig: 3,
+  Bcd8421UncompressedLittle: 4,
+  Bcd8421UncompressedBig: 5,
+  DecimalLittle: 6,
+  DecimalBig: 7,
+  HexadecimalLittle: 8,
+  HexadecimalBig: 9,
+  FourCharBig: 10,
+} as const;
+
+export const BarcodeValueTypeLabels: Record<number, string> = {
+  0: "String (little endian)",
+  1: "String (big endian)",
+  2: "BCD8421 compressed (little endian)",
+  3: "BCD8421 compressed (big endian)",
+  4: "BCD8421 uncompressed (little endian)",
+  5: "BCD8421 uncompressed (big endian)",
+  6: "Decimal (little endian)",
+  7: "Decimal (big endian)",
+  8: "Hexadecimal (little endian)",
+  9: "Hexadecimal (big endian)",
+  10: "Four-character string (big endian)",
+};
+
+export const BarcodeProgramType = { ProgramOnly: 0, WithOffline: 1 } as const;
+export const BarcodeProgramTypeLabels: Record<number, string> = {
+  0: "Program barcode only",
+  1: "Program barcode during offline programming",
+};
+
+export const ATSupportedBrowsers = [
+  { name: "Chrome", minimumMajor: 89 },
+  { name: "Edge", minimumMajor: 89 },
+  { name: "Opera", minimumMajor: 75 },
+] as const;
+
+export function roundUp(value: number, align: number): number {
+  return Math.ceil(value / align) * align;
+}
+
+export function u32(value: number): number {
+  return value >>> 0;
+}
+
+export function hex32(value: number): string {
+  return `0x${u32(value).toString(16).toUpperCase().padStart(8, "0")}`;
+}

@@ -1,0 +1,172 @@
+import type { ReactNode } from "react";
+
+export function Card({
+  title,
+  subtitle,
+  actions,
+  children,
+  className = "",
+}: {
+  title?: string;
+  subtitle?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={`card ${className}`}>
+      {(title || actions) && (
+        <header className="card-header">
+          <div>
+            {title && <div className="card-title">{title}</div>}
+            {subtitle && <div className="card-subtitle">{subtitle}</div>}
+          </div>
+          <div className="spacer" />
+          {actions}
+        </header>
+      )}
+      <div className="card-body">{children}</div>
+    </section>
+  );
+}
+
+export function Field({
+  label,
+  hint,
+  children,
+  className = "",
+}: {
+  label?: string;
+  hint?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`field ${className}`}>
+      {label && <label>{label}</label>}
+      {children}
+      {hint && <div className="field-hint">{hint}</div>}
+    </div>
+  );
+}
+
+export function Button({
+  children,
+  onClick,
+  disabled,
+  variant = "default",
+  className = "",
+  type = "button",
+  title,
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+  variant?: "default" | "primary" | "danger" | "ghost" | "small";
+  className?: string;
+  type?: "button" | "submit";
+  title?: string;
+}) {
+  const variantClass = variant === "small" ? "small" : variant;
+  return (
+    <button
+      type={type}
+      className={`button ${variantClass} ${className}`}
+      onClick={onClick}
+      disabled={disabled}
+      title={title}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function ProgressBar({
+  value,
+  label,
+  detail,
+}: {
+  value: number;
+  label?: string;
+  detail?: string;
+}) {
+  const clamped = Math.max(0, Math.min(100, value));
+  return (
+    <div>
+      {(label || detail) && (
+        <div className="progress-label">
+          <span>{label}</span>
+          <span>{detail ?? `${clamped.toFixed(0)}%`}</span>
+        </div>
+      )}
+      <div className="progress" role="progressbar" aria-valuenow={clamped} aria-valuemin={0} aria-valuemax={100}>
+        <span style={{ width: `${clamped}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export function Modal({
+  title,
+  children,
+  onClose,
+  footer,
+}: {
+  title: string;
+  children: ReactNode;
+  onClose: () => void;
+  footer?: ReactNode;
+}) {
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+        <header className="modal-header">
+          <h2>{title}</h2>
+          <div className="spacer" />
+          <button className="toast-close" type="button" aria-label="Close" onClick={onClose}>×</button>
+        </header>
+        <div className="modal-body">{children}</div>
+        {footer && <footer className="modal-footer">{footer}</footer>}
+      </div>
+    </div>
+  );
+}
+
+export function DataRow({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="data-row">
+      <span className="data-label">{label}</span>
+      <span className="data-value">{value ?? "-"}</span>
+    </div>
+  );
+}
+
+export function StatusPill({ tone, children }: { tone: "ok" | "warn" | "danger" | "idle"; children: ReactNode }) {
+  const cls = tone === "idle" ? "badge" : `badge ${tone}`;
+  return <span className={cls}>{children}</span>;
+}
+
+export function parseNumber(text: string, fallback = 0): number {
+  const value = text.trim();
+  if (!value) return fallback;
+  if (/^0x/i.test(value)) return Number.parseInt(value, 16);
+  return Number.parseInt(value, 10);
+}
+
+export function formatBytes(data: Uint8Array, limit = 64): string {
+  const shown = Array.from(data.subarray(0, limit), (value) => value.toString(16).toUpperCase().padStart(2, "0")).join(" ");
+  return data.length > limit ? `${shown} … (${data.length} bytes)` : shown;
+}
+
+export function downloadBytes(name: string, data: Uint8Array): void {
+  const copy = data.slice().buffer as ArrayBuffer;
+  const blob = new Blob([copy], { type: "application/octet-stream" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
