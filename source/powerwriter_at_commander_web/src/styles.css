@@ -631,12 +631,22 @@ button:disabled {
 
 .workspace-topbar .connection-bar {
   align-items: center;
+  justify-content: center;
+  row-gap: 8px;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;
+}
+
+.workspace-topbar .connection-actions {
+  margin-left: 0;
+}
+
+.workspace-topbar .connection-notices {
+  justify-content: center;
 }
 
 .workspace-topbar .connection-bar::before {
