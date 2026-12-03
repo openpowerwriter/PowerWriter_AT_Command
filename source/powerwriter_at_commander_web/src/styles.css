@@ -646,6 +646,10 @@ button:disabled {
   min-width: 110px;
 }
 
+.workspace-topbar .connection-bar .field > label {
+  display: none;
+}
+
 .workspace-topbar .connection-notices {
   font-size: 11px;
 }

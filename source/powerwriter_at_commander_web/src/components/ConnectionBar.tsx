@@ -212,6 +212,7 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
         <Field label={t("Baud rate")}>
           <input
             className="input"
+            aria-label={t("Baud rate")}
             value={baudRate}
             onChange={(event) => setBaudRate(event.target.value)}
             inputMode="numeric"
