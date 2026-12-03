@@ -135,37 +135,66 @@ export function usePowerWriter(): WriterState {
 
   const connectPort = useCallback(async (port: WebSerialPort, options: ConnectionOptions) => {
     if (clientRef.current) await clientRef.current.close();
+    const requestedBaudRate = options.baudRate || PW_AT_DEFAULT_BAUDRATE;
     const key = options.encrypt ? keyToBytes(options.keyHex) : undefined;
     const iv = options.encrypt ? keyToBytes(options.ivHex) : undefined;
     if (options.encrypt && (!key || !iv)) {
       throw new Error(t("Invalid AES key or IV"));
     }
-    const next = new PowerWriterClient({
-      encrypt: options.encrypt,
-      encryptKey: key,
-      encryptIv: iv,
-      log: appendLog,
-    });
+
+    const openAndActivate = async (openBaudRate: number, switchBaudRate?: number) => {
+      const next = new PowerWriterClient({
+        encrypt: options.encrypt,
+        encryptKey: key,
+        encryptIv: iv,
+        log: appendLog,
+      });
+      try {
+        await next.open(new WebSerialTransport(port, openBaudRate));
+        const info = await next.getWriterInfo();
+        if (switchBaudRate && switchBaudRate !== openBaudRate) {
+          appendLog(
+            "warn",
+            t("The device replies at the old baud rate first; the host serial port then switches automatically."),
+          );
+          await next.setBaudRate(switchBaudRate);
+          appendLog(
+            "info",
+            t("AT baud rate switched to %d; host serial port synchronized")
+              .replace("%d", String(switchBaudRate)),
+          );
+        }
+        clientRef.current = next;
+        setClient(next);
+        setConnected(true);
+        appendLog("info", t("Connected to device"));
+        appendLog("info", `${info.oem} · SN ${info.sn}`);
+        await refreshPorts();
+        setSelectedPort(Math.max(0, ports.findIndex((item) => item === port)));
+        try {
+          await next.getWriterConfig();
+        } catch {
+          /* a configuration read is informative only */
+        }
+        setNotice(t("Connected to device"));
+      } catch (reason) {
+        await next.close();
+        throw reason;
+      }
+    };
+
     setConnecting(true);
     setError("");
     try {
-      await next.open(new WebSerialTransport(port, options.baudRate || PW_AT_DEFAULT_BAUDRATE));
-      clientRef.current = next;
-      setClient(next);
-      setConnected(true);
-      appendLog("info", t("Connected to device"));
-      const info = await next.getWriterInfo();
-      appendLog("info", `${info.oem} · SN ${info.sn}`);
-      await refreshPorts();
-      setSelectedPort(Math.max(0, ports.findIndex((item) => item === port)));
       try {
-        await next.getWriterConfig();
-      } catch {
-        /* a configuration read is informative only */
+        await openAndActivate(requestedBaudRate);
+      } catch (firstError) {
+        if (requestedBaudRate === PW_AT_DEFAULT_BAUDRATE) throw firstError;
+        // The device may still be on its power-on/default baud rate. Connect
+        // there, then move both sides to the selected rate.
+        await openAndActivate(PW_AT_DEFAULT_BAUDRATE, requestedBaudRate);
       }
-      setNotice(t("Connected to device"));
     } catch (reason) {
-      await next.close();
       clientRef.current = null;
       setClient(null);
       setConnected(false);

@@ -6,6 +6,17 @@ import { isPowerWriterPort } from "../transport/webSerial";
 import { Button, Field, Modal } from "./Common";
 import { Select } from "./Select";
 
+const COMMON_BAUD_RATES = [
+  "9600",
+  "19200",
+  "38400",
+  "57600",
+  "115200",
+  "230400",
+  "460800",
+  "921600",
+] as const;
+
 const AES_HEX_PATTERN = /^[0-9A-F]{32}$/;
 
 function normalizeHexInput(value: string): string {
@@ -257,12 +268,11 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
         </Field>
 
         <Field label={t("Baud rate")} className="baud-field">
-          <input
-            className="input"
-            aria-label={t("Baud rate")}
+          <Select
+            ariaLabel={t("Baud rate")}
             value={baudRate}
-            onChange={(event) => setBaudRate(event.target.value)}
-            inputMode="numeric"
+            options={COMMON_BAUD_RATES.map((rate) => ({ value: rate, label: rate }))}
+            onChange={setBaudRate}
             disabled={writer.connected}
           />
         </Field>
