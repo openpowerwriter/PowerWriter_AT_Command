@@ -20,7 +20,6 @@ export function OnlinePanel({ writer }: { writer: WriterState }) {
   const [readAddress, setReadAddress] = useState("0x08000000");
   const [readSize, setReadSize] = useState("256");
   const [readData, setReadData] = useState<Uint8Array | null>(null);
-  const [readInfo, setReadInfo] = useState("");
   const [readProgress, setReadProgress] = useState(0);
   const [writeAddress, setWriteAddress] = useState("0x08000000");
   const [writeFile, setWriteFile] = useState<File | null>(null);
@@ -68,7 +67,7 @@ export function OnlinePanel({ writer }: { writer: WriterState }) {
     const address = parseNumber(readAddress);
     const size = parseNumber(readSize);
     if (!Number.isFinite(address) || address < 0 || !Number.isFinite(size) || size <= 0) {
-      setReadInfo(t("Invalid value"));
+      writer.appendLog("warn", t("Invalid value"));
       return;
     }
     setReadProgress(0);
@@ -77,7 +76,6 @@ export function OnlinePanel({ writer }: { writer: WriterState }) {
     }), (data) => `${t("Read")} 0x${address.toString(16).toUpperCase()} · ${data.length} ${t("Bytes")}`);
     if (result) {
       setReadData(result);
-      setReadInfo(`${formatBytes(result)} · ${result.length} ${t("Bytes")}`);
       setReadProgress(100);
     }
   };
@@ -231,7 +229,6 @@ export function OnlinePanel({ writer }: { writer: WriterState }) {
             <Button onClick={saveMemory} disabled={!readData}>{t("Save")}</Button>
           </div>
           <ProgressBar value={readProgress} label={t("Progress")} />
-          <div className="field-hint">{readInfo || t("Not read yet")}</div>
           <div className="code-box mono">{readData ? formatBytes(readData, 512) : t("Not read yet")}</div>
         </Card>
 
