@@ -1425,6 +1425,29 @@ button:disabled {
   color: var(--danger);
 }
 
+@media (min-width: 3000px) {
+  .content-stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .content-stack > .content-stack,
+  .content-stack > .grid-2,
+  .content-stack > .grid-3 {
+    display: contents;
+  }
+
+  .content-stack > .content-stack > .grid-2,
+  .content-stack > .content-stack > .grid-3 {
+    display: contents;
+  }
+
+  .content-stack > .card:only-child {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 980px) {
   .app-shell {
     height: 100vh;
