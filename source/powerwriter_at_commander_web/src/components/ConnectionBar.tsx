@@ -234,9 +234,6 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
             >
               {writer.connected ? t("Disconnect") : writer.connecting ? t("Connecting...") : t("Connect")}
             </Button>
-            <Button variant="ghost" onClick={() => void writer.refreshPorts()} disabled={writer.connecting}>
-              {t("Refresh")}
-            </Button>
             <Button onClick={() => void writer.scanAndConnect({
               baudRate: Number(baudRate) || 9600,
               encrypt,
