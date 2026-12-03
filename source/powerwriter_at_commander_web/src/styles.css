@@ -404,6 +404,26 @@ button:disabled {
   flex: 0 0 auto;
 }
 
+.sidebar-preferences {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.sidebar-preferences .select-shell.language-select {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sidebar-preferences .theme-toggle {
+  flex: 0 0 36px;
+}
+
 .theme-toggle {
   width: 36px;
   height: 36px;
@@ -461,9 +481,7 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+  margin-top: 8px;
 }
 
 .sidebar-link {
@@ -1332,7 +1350,7 @@ button:disabled {
     margin-left: auto;
   }
 
-  .select-shell.language-select {
+  .topbar-controls .select-shell.language-select {
     width: 112px;
   }
 

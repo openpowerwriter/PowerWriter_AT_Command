@@ -73,34 +73,17 @@ export default function App() {
           </div>
         </div>
         <div className="topbar-spacer" />
-        <div className="topbar-controls">
-          <Select
-            className="language-select"
-            value={language}
-            options={LANGUAGES.map((item) => ({ value: item.code, label: item.name }))}
-            onChange={(value) => setLanguage(value as import("./i18n").Language)}
-            ariaLabel={t("Language")}
-            title={t("Language")}
-          />
-          <button
-            type="button"
-            className="theme-toggle"
-            onClick={toggleTheme}
-            title={t("Switch theme")}
-            aria-label={t("Switch theme")}
-          >
-            {theme === "dark" ? (
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5 8.6 8.6 0 1 0 20.5 14.6Z" />
-              </svg>
-            )}
-          </button>
-        </div>
+        {!support.supported && (
+          <div className="topbar-controls">
+            <PreferenceControls
+              language={language}
+              setLanguage={setLanguage}
+              theme={theme}
+              toggleTheme={toggleTheme}
+              t={t}
+            />
+          </div>
+        )}
       </header>
 
       {!support.supported ? (
@@ -122,6 +105,15 @@ export default function App() {
                   {t(item.label)}
                 </button>
               ))}
+            </div>
+            <div className="sidebar-preferences">
+              <PreferenceControls
+                language={language}
+                setLanguage={setLanguage}
+                theme={theme}
+                toggleTheme={toggleTheme}
+                t={t}
+              />
             </div>
             <SidebarResources />
           </aside>
@@ -159,6 +151,51 @@ export default function App() {
         )}
       </div>
     </div>
+  );
+}
+
+function PreferenceControls({
+  language,
+  setLanguage,
+  theme,
+  toggleTheme,
+  t,
+}: {
+  language: ReturnType<typeof useI18n>["language"];
+  setLanguage: ReturnType<typeof useI18n>["setLanguage"];
+  theme: ReturnType<typeof useTheme>["theme"];
+  toggleTheme: ReturnType<typeof useTheme>["toggle"];
+  t: ReturnType<typeof useI18n>["t"];
+}) {
+  return (
+    <>
+      <Select
+        className="language-select"
+        value={language}
+        options={LANGUAGES.map((item) => ({ value: item.code, label: item.name }))}
+        onChange={(value) => setLanguage(value as import("./i18n").Language)}
+        ariaLabel={t("Language")}
+        title={t("Language")}
+      />
+      <button
+        type="button"
+        className="theme-toggle"
+        onClick={toggleTheme}
+        title={t("Switch theme")}
+        aria-label={t("Switch theme")}
+      >
+        {theme === "dark" ? (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5 8.6 8.6 0 1 0 20.5 14.6Z" />
+          </svg>
+        )}
+      </button>
+    </>
   );
 }
 

@@ -18,7 +18,7 @@ When the environment is unsupported, the page shows the detected browser, the sp
 
 ## Language and theme
 
-The top bar provides a 48-language selector matching the Python GUI. Translations reuse the Python GUI `i18n/*.json` files, and web-only strings are supplied by language overlays under `public/i18n/web/`. Switching a language refreshes the interface automatically; any key still without a translation falls back to English.
+The bottom of the left sidebar provides a 48-language selector matching the Python GUI. Translations reuse the Python GUI `i18n/*.json` files, and web-only strings are supplied by language overlays under `public/i18n/web/`. Switching a language refreshes the interface automatically; any key still without a translation falls back to English.
 
 The theme button next to the language selector switches between dark and light themes. The first visit follows the operating system preference; the choice is stored in the browser and reused on later visits. Add `?theme=light` or `?theme=dark` to the URL to override the theme temporarily.
 
