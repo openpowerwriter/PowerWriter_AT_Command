@@ -1046,6 +1046,29 @@ button:disabled {
   align-items: center;
 }
 
+.broadcast-options {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.broadcast-direction {
+  flex: 0 1 240px;
+}
+
+.broadcast-direction .select-control {
+  min-height: 41px;
+}
+
+.broadcast-flags {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  min-height: 41px;
+}
+
 .button-row.align-buttons-with-inputs {
   align-items: flex-end;
 }

@@ -60,8 +60,8 @@ export function BroadcastPanel({ writer }: { writer: WriterState }) {
   return (
     <div className="content-stack">
       <Card title={t("Broadcast")}>
-        <div className="button-row">
-          <Field label={t("Direction")}>
+        <div className="broadcast-options">
+          <Field label={t("Direction")} className="broadcast-direction">
             <Select
               ariaLabel={t("Direction")}
               value={String(direction)}
@@ -69,9 +69,11 @@ export function BroadcastPanel({ writer }: { writer: WriterState }) {
               onChange={(value) => setDirection(Number(value))}
             />
           </Field>
-          <label className="checkbox"><input type="checkbox" checked={hex} onChange={(event) => setHex(event.target.checked)} />{t("Hex input")}</label>
-          <label className="checkbox"><input type="checkbox" checked={keepFrame} onChange={(event) => setKeepFrame(event.target.checked)} />{t("Keep full AT frame")}</label>
-          <label className="checkbox"><input type="checkbox" checked={waitResponse} onChange={(event) => setWaitResponse(event.target.checked)} />{t("Wait for response")}</label>
+          <div className="broadcast-flags">
+            <label className="checkbox"><input type="checkbox" checked={hex} onChange={(event) => setHex(event.target.checked)} />{t("Hex input")}</label>
+            <label className="checkbox"><input type="checkbox" checked={keepFrame} onChange={(event) => setKeepFrame(event.target.checked)} />{t("Keep full AT frame")}</label>
+            <label className="checkbox"><input type="checkbox" checked={waitResponse} onChange={(event) => setWaitResponse(event.target.checked)} />{t("Wait for response")}</label>
+          </div>
           <Button variant="primary" onClick={() => void send()} disabled={!writer.connected || writer.busy}>{t("Send")}</Button>
         </div>
         <Field label={t("Send data")}>
