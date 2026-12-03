@@ -221,8 +221,18 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
 
         <Field label={t("Actions")}>
           <div className="button-row">
-            <Button onClick={() => void connect()} disabled={writer.connecting || !encryptionValid}>
-              {writer.connecting ? t("Connecting...") : t("Connect")}
+            <Button
+              variant={writer.connected ? "danger" : "primary"}
+              onClick={() => {
+                if (writer.connected) {
+                  void writer.disconnect();
+                  return;
+                }
+                void connect();
+              }}
+              disabled={writer.connected ? writer.busy : writer.connecting || !encryptionValid}
+            >
+              {writer.connected ? t("Disconnect") : writer.connecting ? t("Connecting...") : t("Connect")}
             </Button>
             <Button variant="ghost" onClick={() => void writer.refreshPorts()} disabled={writer.connecting}>
               {t("Refresh")}
@@ -246,12 +256,6 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
               {t("Demo mode")}
             </Button>
           </div>
-        </Field>
-
-        <Field label={t("Status")}>
-          <Button variant="danger" onClick={() => void writer.disconnect()} disabled={!writer.connected || writer.busy}>
-            {t("Disconnect")}
-          </Button>
         </Field>
 
         <div className="connection-actions">
