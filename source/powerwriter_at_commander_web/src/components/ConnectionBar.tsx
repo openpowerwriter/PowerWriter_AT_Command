@@ -69,6 +69,8 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
   });
   const attemptedAuto = useRef(false);
   const autoRunId = useRef(0);
+  const startedEncrypted = useRef(encrypt);
+  const encryptionWarningLogged = useRef(false);
   const keyComplete = AES_HEX_PATTERN.test(keyHex);
   const ivComplete = AES_HEX_PATTERN.test(ivHex);
   const keyInvalid = keyHex.length > 0 && !keyComplete;
@@ -95,6 +97,16 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
     }
     setShowEncryption(false);
   };
+
+  useEffect(() => {
+    if (startedEncrypted.current && encryptedSessionNeedsKey && !encryptionWarningLogged.current) {
+      encryptionWarningLogged.current = true;
+      writer.appendLog(
+        "warn",
+        t("Previous connection was encrypted. Re-enter the Key/IV before connecting."),
+      );
+    }
+  }, [encryptedSessionNeedsKey, t, writer]);
 
   useEffect(() => {
     try {
@@ -325,16 +337,9 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
           </label>
         </div>
 
-        {(encryptedSessionNeedsKey || noPowerWriterDetected) && (
+        {noPowerWriterDetected && (
           <div className="connection-notices">
-            {encryptedSessionNeedsKey && (
-              <span className="warning-text">
-                {t("Previous connection was encrypted. Re-enter the Key/IV before connecting.")}
-              </span>
-            )}
-            {noPowerWriterDetected && (
-              <span className="warning-text">{t("No PowerWriter port detected; showing all authorized serial ports.")}</span>
-            )}
+            <span className="warning-text">{t("No PowerWriter port detected; showing all authorized serial ports.")}</span>
           </div>
         )}
       </div>

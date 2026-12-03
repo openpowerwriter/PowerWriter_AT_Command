@@ -47,6 +47,7 @@ export interface WriterState {
   connectDemo: (options: ConnectionOptions) => Promise<void>;
   disconnect: () => Promise<void>;
   run: <T>(label: string, action: (client: PowerWriterClient) => Promise<T>, success?: string | ((result: T) => string)) => Promise<T | undefined>;
+  appendLog: (level: LogEntry["level"], message: string) => void;
   clearLog: () => void;
   dismissError: () => void;
   dismissNotice: () => void;
@@ -299,13 +300,14 @@ export function usePowerWriter(): WriterState {
     connectDemo,
     disconnect,
     run,
+    appendLog,
     clearLog,
     dismissError,
     dismissNotice,
   }), [
     client, connected, connecting, busy, busyLabel, error, notice, ports,
     selectedPort, log, portConnectRevision, refreshPorts, scanAndConnect, connectPort, connectDemo, disconnect,
-    run, clearLog, dismissError, dismissNotice,
+    run, appendLog, clearLog, dismissError, dismissNotice,
   ]);
 }
 
