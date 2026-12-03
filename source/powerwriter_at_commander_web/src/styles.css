@@ -845,6 +845,65 @@ button:disabled {
   line-height: 1.5;
 }
 
+.write-source-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.write-source-row > .field:first-child {
+  flex: 0 0 170px;
+}
+
+.write-source-row > .field:last-child {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.file-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 41px;
+  padding: 0 10px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--input-bg);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.file-control:focus-within {
+  border-color: var(--accent);
+  background: var(--control-hover);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.file-control > .button {
+  flex: 0 0 auto;
+}
+
+.file-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .input,
 .select,
 .textarea {

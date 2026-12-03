@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { MemoryBlock, OptionByte, TargetChipId } from "../core/protocol";
 import { ResetTypeLabels } from "../core/constants";
 import type { WriterState } from "../usePowerWriter";
@@ -34,6 +34,7 @@ export function OnlinePanel({ writer }: { writer: WriterState }) {
   const [readProgress, setReadProgress] = useState(0);
   const [writeAddress, setWriteAddress] = useState("0x08000000");
   const [writeFile, setWriteFile] = useState<File | null>(null);
+  const writeFileInputRef = useRef<HTMLInputElement | null>(null);
   const [writeData, setWriteData] = useState<Uint8Array | null>(null);
   const [writeVerify, setWriteVerify] = useState(true);
   const [writePrepare, setWritePrepare] = useState(true);
@@ -283,9 +284,26 @@ export function OnlinePanel({ writer }: { writer: WriterState }) {
         </Card>
 
         <Card title={t("Write Target Memory")}>
-          <div className="grid-2">
-            <Field label={t("Address")}><input className="input" value={writeAddress} onChange={(event) => setWriteAddress(event.target.value)} /></Field>
-            <Field label={t("File")}><input className="input" type="file" onChange={(event) => void chooseWriteFile(event.target.files?.[0] ?? null)} /></Field>
+          <div className="write-source-row">
+            <Field label={t("Address")}>
+              <input className="input" value={writeAddress} onChange={(event) => setWriteAddress(event.target.value)} />
+            </Field>
+            <Field label={t("File")}>
+              <div className="file-control">
+                <Button variant="small" onClick={() => writeFileInputRef.current?.click()}>{t("Browse")}</Button>
+                <span className={`file-name ${writeFile ? "" : "muted"}`} title={writeFile?.name}>
+                  {writeFile?.name ?? t("No file selected")}
+                </span>
+                <input
+                  ref={writeFileInputRef}
+                  className="file-input"
+                  type="file"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  onChange={(event) => void chooseWriteFile(event.target.files?.[0] ?? null)}
+                />
+              </div>
+            </Field>
           </div>
           <div className="button-row" style={{ marginTop: 8 }}>
             <label className="checkbox"><input type="checkbox" checked={writeVerify} onChange={(event) => setWriteVerify(event.target.checked)} />{t("Verify after write")}</label>
