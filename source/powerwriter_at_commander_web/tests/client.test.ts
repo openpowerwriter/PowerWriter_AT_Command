@@ -8,6 +8,18 @@ function bytes(hex: string): Uint8Array {
 }
 
 describe("PowerWriterClient", () => {
+  it("logs raw TX and RX frame bytes", async () => {
+    const messages: string[] = [];
+    const client = new PowerWriterClient({
+      log: (_level, message) => messages.push(message),
+    });
+    await client.open(new MockDeviceTransport());
+    await client.getWriterInfo();
+    await client.close();
+    expect(messages.some((message) => message.startsWith("TX cmd=") && message.includes("data=50 57 41 54"))).toBe(true);
+    expect(messages.some((message) => message.startsWith("RX cmd=") && message.includes("data=50 57 41 54"))).toBe(true);
+  });
+
   it("reads information and configuration", async () => {
     const client = new PowerWriterClient();
     await client.open(new MockDeviceTransport());

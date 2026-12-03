@@ -51,7 +51,7 @@ Auto reconnect also retries after a physical replug. With multiple authorized de
 - **Sample Workflow**: safe and destructive full workflows with batch settings.
 
 ## Log
-The log dock is fixed at the bottom of the right content area and stays visible while switching pages. It follows the Python GUI format `[time] [level] message` and colors each line by level: debug gray, info text color, warning orange, and error red. New entries scroll into view automatically. The toolbar can show communication frames, save the visible log, or clear it.
+The log dock is fixed at the bottom of the right content area and stays visible while switching pages. It follows the Python GUI format `[time] [level] message` and colors each line by level: debug gray, info text color, warning orange, and error red. New entries scroll into view automatically. The toolbar can show communication frames, save the visible log, or clear it. When communication frames are shown, TX/RX entries include the complete raw frame bytes in hexadecimal for PLC or other binary-sequence integrations.
 
 ## Important limitations
 

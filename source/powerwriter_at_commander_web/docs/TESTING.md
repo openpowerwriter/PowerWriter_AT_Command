@@ -10,13 +10,14 @@ npm test
 npm run build
 ```
 
-Current automated coverage (36 tests):
+Current automated coverage (37 tests):
 
 - CRC32 standard check value.
 - AES-128 FIPS-197 block vector and CBC round-trip.
 - Frame encode/decode with and without AES.
 - Frame fragmentation and bad CRC rejection.
 - Golden frames captured from a real device.
+- Raw TX/RX frame bytes included in the communication-frame debug log.
 - High-level client against the mock device: information, configuration, online operations, project loading, encrypted session, broadcast.
 - Project-name UTF-8/GBK selection.
 - Browser support detection for Chromium, Firefox, missing Web Serial, and old Chromium versions.

@@ -84,6 +84,10 @@ interface PendingCommand {
   command: number;
 }
 
+function formatFrameHex(data: Uint8Array): string {
+  return Array.from(data, (value) => value.toString(16).toUpperCase().padStart(2, "0")).join(" ");
+}
+
 export class PowerWriterClient {
   readonly encrypt: boolean;
   readonly encryptKey?: Uint8Array;
@@ -165,7 +169,7 @@ export class PowerWriterClient {
     }
     for (const frame of frames) {
       this.debug(
-        `RX cmd=0x${(frame.command >>> 0).toString(16).toUpperCase()} size=${frame.commandSize}`,
+        `RX cmd=0x${(frame.command >>> 0).toString(16).toUpperCase()} size=${frame.commandSize} data=${formatFrameHex(frame.raw)}`,
       );
       if (this.pending) {
         const pending = this.pending;
@@ -203,7 +207,7 @@ export class PowerWriterClient {
     if (this.pending) throw new Error("A command is already in flight");
     const frame = encodeFrame(command, property, this.parserOptions());
     this.debug(
-      `TX cmd=0x${(command >>> 0).toString(16).toUpperCase()} len=${frame.length}`,
+      `TX cmd=0x${(command >>> 0).toString(16).toUpperCase()} len=${frame.length} data=${formatFrameHex(frame)}`,
     );
     return new Promise<DecodedFrame>((resolve, reject) => {
       const timer = setTimeout(() => {
