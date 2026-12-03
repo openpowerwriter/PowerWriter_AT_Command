@@ -3,6 +3,9 @@
 跨平台 Python 实现，同时提供 CLI、GUI 与 ctypes 桥接库（bridge），
 与其他实现共享同一命令契约。
 
+> [!IMPORTANT]
+> PowerWriter AT 功能默认关闭。使用本工具前，请先打开 PowerWriter 客户端软件，进入 **设置 → 设备首选项** 开启 AT 功能。未开启时，电脑可能无法发现设备，或无法建立 AT 串口连接。
+
 ## 形态
 
 | 组件 | 文件 | 说明 |

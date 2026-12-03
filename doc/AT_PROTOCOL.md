@@ -8,6 +8,9 @@ keywords: [powerwriter®,PowerWriter AT,AT command,icworkshop,docs]
 本文描述 PowerWriter® AT 命令接口的帧结构、命令分类与字段定义。文档中心版本见
 [PowerWriter AT 命令接口](https://docs.powerwriter.com/docs/powerwriter_for_arm/reference/ATCommand)。
 
+> [!IMPORTANT]
+> PowerWriter AT 功能默认关闭。使用本工具前，请先打开 PowerWriter 客户端软件，进入 **设置 → 设备首选项** 开启 AT 功能。未开启时，电脑可能无法发现设备，或无法建立 AT 串口连接。
+
 > [!NOTE]
 >
 > **PWLINK2(含Lite)、PW400** 不支持当前页面所描述的功能，请留意。
@@ -31,7 +34,7 @@ git clone https://gitee.com/openpowerwriter/PowerWriter_AT_Command.git
 ```
 ## 1.2 AT 命令使能{#enable}
 
-使用 AT 功能前，请先在 PowerWriter 的设备首选项中开启 AT 模式，详见
+PowerWriter AT 默认关闭。请打开 PowerWriter 客户端软件，进入 **设置 → 设备首选项** 开启 AT 功能，详见
 [PowerWriter 文档中心](https://docs.powerwriter.com)。
 
 ## 1.3 AT 命令结构{#struct}

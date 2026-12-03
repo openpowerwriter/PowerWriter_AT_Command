@@ -1,14 +1,18 @@
 # PowerWriter AT Command
 
-PowerWriter® AT 命令接口的跨平台开源实现。协议层由一份 C 核心实现，提供四种可直接使用的形态：
+PowerWriter® AT 命令接口的跨平台开源实现。协议层由一份 C 核心实现，提供多种可直接使用的形态：
+
+> [!IMPORTANT]
+> PowerWriter AT 功能默认关闭。使用本工具前，请先打开 PowerWriter 客户端软件，进入 **设置 → 设备首选项** 开启 AT 功能。未开启时，电脑可能无法发现设备，或无法建立 AT 串口连接。
 
 - **Python CLI / GUI**：发布包解压即用，无 Python 环境依赖；
 - **Windows / Linux / macOS 原生 C++ CLI**：单个可执行文件；
 - **C# CLI**：Windows / Linux / macOS 通用 `.NET` 命令行；
 - **协议核心（C）**：可编译进你自己的软件，或通过 bridge 动态库集成；
+- **Web GUI**：Chrome/Edge/Opera 桌面版通过 Web Serial 直接访问 USB-CDC AT 口，无本地服务，支持深色/浅色主题与 48 种界面语言；
 - **嵌入式示例（STM32F407）**：参考演示工程，USB Device CDC 控制台与 USB Host CDC / UART4 AT 链路可切换；已完成静态审查与编译检查，未做硬件或芯片级仿真测试。
 
-普通用户只需下载发布包即可使用，无需安装开发环境；只有需要自行编译、定制或把协议集成到自有软件时，才需要阅读构建与集成章节。
+普通用户可直接下载桌面发布包使用，无需安装开发环境；Web GUI 需构建并部署静态站点；只有需要自行编译、定制或把协议集成到自有软件时，才需要阅读构建与集成章节。
 
 - 文档中心：<https://docs.powerwriter.com>
 - 协议参考：[doc/AT_PROTOCOL.md](doc/AT_PROTOCOL.md)
@@ -51,9 +55,12 @@ GUI 直接双击运行（macOS 为 `powerwriter_at_gui_python.app`）。
 | Linux C++ | `source/powerwriter_at_commander_linux` | CMake + GCC/Clang | `powerwriter_at_cli` |
 | macOS C++ | `source/powerwriter_at_commander_macos` | CMake + Clang | `powerwriter_at_cli` |
 | C# | `source/powerwriter_at_commander_csharp/powerwriter_at_cli` | `dotnet publish -c Release -r <RID> --self-contained true` | `powerwriter_at_cli_csharp` |
+| Web GUI | `source/powerwriter_at_commander_web` | `npm install` + `npm run build` | 静态 `dist/` |
 | STM32F407 示例（参考演示） | `source/powerwriter_at_commander_embedded system/powerwriter_at_sample` | CMake + `arm-none-eabi-gcc` | 不进入发布包 |
 
 完整依赖与命令见 [doc/BUILDING.md](doc/BUILDING.md)。
+
+Web 版说明见 [source/powerwriter_at_commander_web/README.md](source/powerwriter_at_commander_web/README.md)，用户手册见 [Web 用户手册](source/powerwriter_at_commander_web/docs/USER_MANUAL_zh-CN.md)。Web 端只支持 Chrome/Edge/Opera 桌面版，首次连接需要用户授权串口；详见 [浏览器支持说明](source/powerwriter_at_commander_web/docs/BROWSER_SUPPORT.md)。
 
 ## 快速开始
 
@@ -78,6 +85,16 @@ powerwriter_at_cli_python --port COM23 offline-status
 ```
 
 完整命令与参数见 [doc/CLI_REFERENCE.md](doc/CLI_REFERENCE.md)。
+
+### Web GUI
+
+```bash
+cd source/powerwriter_at_commander_web
+npm ci
+npm run dev
+```
+
+浏览器打开 Vite 输出的 localhost 地址，点击“扫描并授权设备”。首次使用必须选择串口；之后页面可自动重连单个已授权设备。无硬件时可打开 `?demo=1` 使用内置模拟设备。
 
 ### 无硬件试用
 

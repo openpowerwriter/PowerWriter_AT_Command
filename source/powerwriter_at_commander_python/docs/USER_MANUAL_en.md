@@ -1,5 +1,8 @@
 # PowerWriter AT Commander (Python) User Manual
 
+> [!IMPORTANT]
+> PowerWriter AT is disabled by default. Before using this tool, open the PowerWriter client software and enable AT under **Settings → Device Preferences**. Otherwise, the device may not be discovered or the AT serial connection cannot be established.
+
 > Version 1.0.0. The Windows / Linux / macOS native C++ CLIs and the C# CLI follow the
 > same command behavior. Platform-specific notes are in each directory's README and in
 > [CLI Reference](../../../doc/CLI_REFERENCE.md).

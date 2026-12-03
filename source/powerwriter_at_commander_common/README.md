@@ -3,6 +3,9 @@
 Windows / Linux / macOS 原生 CLI 的共享实现。三个平台目录只保留 CMake 入口与
 `main.cpp`，命令解析、输出格式、串口与 TCP 传输均在此目录。
 
+> [!IMPORTANT]
+> PowerWriter AT 功能默认关闭。使用本工具前，请先打开 PowerWriter 客户端软件，进入 **设置 → 设备首选项** 开启 AT 功能。未开启时，电脑可能无法发现设备，或无法建立 AT 串口连接。
+
 ## 源码结构
 
 ```text

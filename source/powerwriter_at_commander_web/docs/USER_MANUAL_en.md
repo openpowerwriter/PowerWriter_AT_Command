@@ -1,5 +1,8 @@
 # PowerWriter AT Web User Manual
 
+> [!IMPORTANT]
+> PowerWriter AT is disabled by default. Before using this tool, open the PowerWriter client software and enable AT under **Settings → Device Preferences**. Otherwise, the device may not be discovered or the AT serial connection cannot be established.
+
 PowerWriter AT Web is a browser client for the PowerWriter® AT interface. It uses the Web Serial API and does not require Python, .NET, or a local service.
 
 ## Browser support

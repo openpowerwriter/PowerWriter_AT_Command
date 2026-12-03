@@ -6,6 +6,9 @@
 >
 > 请把它作为移植参考和评估起点，不要直接当作量产固件。
 
+> [!IMPORTANT]
+> PowerWriter AT 功能默认关闭。使用本工具前，请先打开 PowerWriter 客户端软件，进入 **设置 → 设备首选项** 开启 AT 功能。未开启时，电脑可能无法发现设备，或无法建立 AT 串口连接。
+
 本示例把 STM32F407VGT6 做成一台可切换方向的 **AT 命令转发器**：PC 从一侧输入命令，MCU 用 `powerwriter_at_core` 组帧后从另一侧发给 PowerWriter。两条 AT 物理通道分别是 USB OTG FS（CDC 虚拟串口）和 UART4（控制台 115200，AT 链路 9600），同一时刻只有一条承担 AT 链路，另一条作为命令控制台。USART2 始终保留为恢复控制台。
 
 工程由 STM32CubeMX 生成（`powerwriter_at_sample.ioc`），时钟 168 MHz，HSE 25 MHz。USB Device 协议栈因为原始 `.ioc` 只配置了 USB Host，已按 STM32F4 CDC 模板手工集成，源文件在 `USB_DEVICE/` 与 `Middlewares/ST/STM32_USB_Device_Library/`。

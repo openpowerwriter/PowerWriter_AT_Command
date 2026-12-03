@@ -1,5 +1,8 @@
 # Browser Support and Permission Guide
 
+> [!IMPORTANT]
+> PowerWriter AT is disabled by default. Before using this tool, open the PowerWriter client software and enable AT under **Settings → Device Preferences**. Otherwise, the device may not be discovered or the AT serial connection cannot be established.
+
 ## Supported desktop browsers
 
 | Browser | Minimum version | Web Serial |

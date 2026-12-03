@@ -2,6 +2,9 @@
 
 `powerwriter_at_core` 是与平台无关的 PowerWriter AT 协议核心，桌面端的 Windows / Linux / macOS 原生实现、C# 实现、Python 实现以及本目录的 MCU 示例都基于同一条协议约定。核心负责组帧、CRC32、AES128-CBC、超时与响应解析，移植层只负责字节收发和两个时间函数。
 
+> [!IMPORTANT]
+> PowerWriter AT 功能默认关闭。使用本工具前，请先打开 PowerWriter 客户端软件，进入 **设置 → 设备首选项** 开启 AT 功能。未开启时，电脑可能无法发现设备，或无法建立 AT 串口连接。
+
 嵌入式集成提供两条 AT 物理通道：
 
 - USB ACM-CDC：MCU 作为 USB Host 时控制 PowerWriter 的 USB 虚拟串口；MCU 作为 USB Device 时让 PC 通过虚拟串口输入命令。
