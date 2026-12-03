@@ -222,6 +222,15 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
 
         <Field label={t("Actions")}>
           <div className="button-row">
+            <Button onClick={() => void writer.scanAndConnect({
+              baudRate: Number(baudRate) || 9600,
+              encrypt,
+              keyHex,
+              ivHex,
+              powerWriterOnly,
+            })} disabled={writer.connecting || !encryptionValid}>
+              {t("Scan and authorize device")}
+            </Button>
             <Button
               variant={writer.connected ? "danger" : "primary"}
               onClick={() => {
@@ -234,15 +243,6 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
               disabled={writer.connected ? writer.busy : writer.connecting || !encryptionValid}
             >
               {writer.connected ? t("Disconnect") : writer.connecting ? t("Connecting...") : t("Connect")}
-            </Button>
-            <Button onClick={() => void writer.scanAndConnect({
-              baudRate: Number(baudRate) || 9600,
-              encrypt,
-              keyHex,
-              ivHex,
-              powerWriterOnly,
-            })} disabled={writer.connecting || !encryptionValid}>
-              {t("Scan and authorize device")}
             </Button>
             <Button variant="ghost" onClick={() => void writer.connectDemo({
               baudRate: Number(baudRate) || 9600,
