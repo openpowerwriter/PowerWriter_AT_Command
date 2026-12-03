@@ -9,7 +9,7 @@ import {
 } from "../core/constants";
 import type { WriterState } from "../usePowerWriter";
 import { useI18n } from "../i18n-react";
-import { Button, Card, DataRow, Field, Modal, parseNumber } from "./Common";
+import { Button, Card, DataRow, Field, parseNumber } from "./Common";
 import { Select } from "./Select";
 
 const emptyConfig: WriterConfig = {
@@ -36,7 +36,6 @@ const emptyConfig: WriterConfig = {
 export function DeviceInfoPanel({ writer }: { writer: WriterState }) {
   const { t } = useI18n();
   const [info, setInfo] = useState<WriterInfo | null>(null);
-  const [showAbout, setShowAbout] = useState(false);
 
   const refresh = async () => {
     const result = await writer.run(t("Reading..."), (client) => client.getWriterInfo(), t("Operation completed"));
@@ -70,23 +69,7 @@ export function DeviceInfoPanel({ writer }: { writer: WriterState }) {
             </div>
           )}
         </Card>
-        <Card>
-          <div className="button-row">
-            <Button onClick={() => setShowAbout(true)}>{t("About")}</Button>
-          </div>
-        </Card>
       </div>
-      {showAbout && (
-        <Modal title={t("About")} onClose={() => setShowAbout(false)}>
-          <p className="muted" style={{ lineHeight: 1.7 }}>
-            {t("About text")}
-          </p>
-          <p className="muted">
-            {t("Protocol reference")}:{" "}
-            <a href="https://docs.powerwriter.com" target="_blank" rel="noreferrer">docs.powerwriter.com</a>
-          </p>
-        </Modal>
-      )}
     </>
   );
 }

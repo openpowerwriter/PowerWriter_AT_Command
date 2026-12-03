@@ -6,7 +6,8 @@ export type NavIconName =
   | "online-operations"
   | "offline-programming"
   | "broadcast"
-  | "sample-workflow";
+  | "sample-workflow"
+  | "about";
 
 export function NavIcon({ name }: { name: NavIconName }) {
   return <IconFrame>{iconContent(name)}</IconFrame>;
@@ -89,6 +90,14 @@ function iconContent(name: NavIconName): ReactNode {
           <rect x="8.75" y="15" width="6.5" height="5" rx="1.5" />
           <path d="M6.25 9v3.5h11.5V9M12 12.5V15" />
           <path d="m10.9 16.7 2.4 1.4-2.4 1.4z" fill="currentColor" stroke="none" />
+        </>
+      );
+    case "about":
+      return (
+        <>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 10.8v5.2" />
+          <circle cx="12" cy="7.8" r="0.8" fill="currentColor" stroke="none" />
         </>
       );
   }

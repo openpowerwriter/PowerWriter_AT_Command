@@ -13,7 +13,7 @@ import { WorkflowPanel } from "./components/WorkflowPanel";
 import { LogPanel } from "./components/LogPanel";
 import { SidebarResources } from "./components/Resources";
 import { NavIcon } from "./components/NavIcons";
-import { Button } from "./components/Common";
+import { Button, Modal } from "./components/Common";
 import { Select } from "./components/Select";
 
 const tabs = [
@@ -38,6 +38,7 @@ export default function App() {
     tabs.some((item) => item.id === requestedTab) ? requestedTab as TabId : "info",
   );
   const [copied, setCopied] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
   const demoStarted = useRef(false);
 
   useEffect(() => {
@@ -94,6 +95,14 @@ export default function App() {
                   {t(item.label)}
                 </button>
               ))}
+              <button
+                type="button"
+                className="nav-button"
+                onClick={() => setShowAbout(true)}
+              >
+                <span className="nav-icon"><NavIcon name="about" /></span>
+                {t("About")}
+              </button>
             </div>
             <div className={`sidebar-connection-status ${writer.connected ? "connected" : writer.connecting ? "connecting" : "disconnected"}`}>
               <span className={`dot ${writer.connected ? "ok" : writer.connecting ? "" : "error"}`} />
@@ -140,6 +149,18 @@ export default function App() {
             </main>
           </div>
         </div>
+      )}
+
+      {showAbout && (
+        <Modal title={t("About")} onClose={() => setShowAbout(false)}>
+          <p className="muted" style={{ lineHeight: 1.7 }}>
+            {t("About text")}
+          </p>
+          <p className="muted">
+            {t("Protocol reference")}:{" "}
+            <a href="https://docs.powerwriter.com" target="_blank" rel="noreferrer">docs.powerwriter.com</a>
+          </p>
+        </Modal>
       )}
 
       <div className="toast-stack">
