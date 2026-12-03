@@ -389,11 +389,19 @@ export function OfflinePanel({ writer }: { writer: WriterState }) {
               />
             </Field>
             <Field label={t("Address (required)")}><input className="input" value={barcodeAddress} onChange={(event) => setBarcodeAddress(event.target.value)} /></Field>
-            <Field label={t("Align to bytes")}><input className="input" value={barcodeAlignTo} onChange={(event) => setBarcodeAlignTo(event.target.value)} disabled={!barcodeAlign} /></Field>
-            <Field label={t("Padding byte")}><input className="input" value={barcodePadding} onChange={(event) => setBarcodePadding(event.target.value)} disabled={!barcodeAlign} /></Field>
-            <label className="checkbox" style={{ alignSelf: "end" }}><input type="checkbox" checked={barcodeAlign} onChange={(event) => setBarcodeAlign(event.target.checked)} />{t("Enable alignment")}</label>
           </div>
-          <div className="field-hint warning-text" style={{ marginTop: 8 }}>{t("Never use 0x08000000 (interrupt vector table).")}</div>
+          <div className={`barcode-align-group ${barcodeAlign ? "is-enabled" : ""}`} role="group" aria-label={t("Enable alignment")}>
+            <label className="checkbox barcode-align-toggle">
+              <input type="checkbox" checked={barcodeAlign} onChange={(event) => setBarcodeAlign(event.target.checked)} />
+              {t("Enable alignment")}
+            </label>
+            <Field label={t("Align to bytes")} className="barcode-align-field">
+              <input className="input" value={barcodeAlignTo} onChange={(event) => setBarcodeAlignTo(event.target.value)} disabled={!barcodeAlign} inputMode="numeric" />
+            </Field>
+            <Field label={t("Padding byte")} className="barcode-align-field">
+              <input className="input" value={barcodePadding} onChange={(event) => setBarcodePadding(event.target.value)} disabled={!barcodeAlign} />
+            </Field>
+          </div>
           <Button variant="primary" onClick={() => void startBarcode()} disabled={!writer.connected || writer.busy || !barcodeValue.trim()}>{t("Start with barcode")}</Button>
         </Card>
       </div>

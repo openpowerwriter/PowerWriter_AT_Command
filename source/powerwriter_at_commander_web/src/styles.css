@@ -845,6 +845,33 @@ button:disabled {
   line-height: 1.5;
 }
 
+.barcode-align-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--control-bg);
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.barcode-align-group.is-enabled {
+  border-color: var(--button-border-hover);
+  background: var(--accent-soft);
+}
+
+.barcode-align-toggle {
+  align-self: flex-end;
+  margin-bottom: 10px;
+}
+
+.barcode-align-field {
+  flex: 0 1 130px;
+}
+
 .write-source-row {
   display: flex;
   align-items: flex-end;
