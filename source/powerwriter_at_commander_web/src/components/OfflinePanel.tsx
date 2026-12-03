@@ -4,7 +4,7 @@ import type { ProjectNameEncoding } from "../core/textEncoding";
 import { BarcodeProgramTypeLabels, BarcodeValueTypeLabels } from "../core/constants";
 import type { WriterState } from "../usePowerWriter";
 import { useI18n } from "../i18n-react";
-import { Button, Card, DataRow, Field, ProgressBar, parseNumber } from "./Common";
+import { Button, Card, DataRow, Field, FilePicker, ProgressBar, parseNumber } from "./Common";
 import { Select } from "./Select";
 
 export function OfflinePanel({ writer }: { writer: WriterState }) {
@@ -302,7 +302,13 @@ export function OfflinePanel({ writer }: { writer: WriterState }) {
         <Card title={t("Load project")}>
           <div className="grid-2">
             <Field label={t("File")}>
-              <input className="input" type="file" accept=".pkg,application/octet-stream" onChange={(event) => void chooseProject(event.target.files?.[0] ?? null)} />
+              <FilePicker
+                fileName={projectFile?.name}
+                placeholder={t("No file selected")}
+                buttonLabel={t("Browse")}
+                accept=".pkg,application/octet-stream"
+                onSelect={(file) => void chooseProject(file)}
+              />
             </Field>
             <Field label={t("Project name")}>
               <input className="input" value={projectName} onChange={(event) => setProjectName(event.target.value)} />

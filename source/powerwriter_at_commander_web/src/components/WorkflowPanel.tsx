@@ -3,7 +3,7 @@ import type { PowerWriterClient } from "../core/client";
 import { ResetType, ResetTypeLabels, Status } from "../core/constants";
 import type { WriterState } from "../usePowerWriter";
 import { useI18n } from "../i18n-react";
-import { Button, Card, Field, Modal, ProgressBar, parseNumber } from "./Common";
+import { Button, Card, Field, FilePicker, Modal, ProgressBar, parseNumber } from "./Common";
 import { Select } from "./Select";
 
 interface WorkflowSettings {
@@ -220,7 +220,13 @@ export function WorkflowPanel({ writer }: { writer: WriterState }) {
         <ProgressBar value={progress} label={t("Progress")} />
         <div className="separator" />
         <Field label={t("Project")} hint={t("The full workflow erases/writes Flash, writes OptionByte and loads an offline project.")}>
-          <input className="input" type="file" accept=".pkg,application/octet-stream" onChange={(event) => setProjectFile(event.target.files?.[0] ?? null)} />
+          <FilePicker
+            fileName={projectFile?.name}
+            placeholder={t("No file selected")}
+            buttonLabel={t("Browse")}
+            accept=".pkg,application/octet-stream"
+            onSelect={setProjectFile}
+          />
         </Field>
         <div className="field-hint">
           {t("Target")}: {settings.writeAddress ? `0x${settings.writeAddress.toString(16).toUpperCase()}` : "-"} ·{" "}

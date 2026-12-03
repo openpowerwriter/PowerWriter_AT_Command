@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 export function Card({
@@ -79,6 +79,46 @@ export function Button({
     >
       {children}
     </button>
+  );
+}
+
+export function FilePicker({
+  fileName,
+  placeholder,
+  buttonLabel,
+  accept,
+  disabled = false,
+  onSelect,
+}: {
+  fileName?: string;
+  placeholder: string;
+  buttonLabel: string;
+  accept?: string;
+  disabled?: boolean;
+  onSelect: (file: File) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  return (
+    <div className="file-control">
+      <Button variant="small" onClick={() => inputRef.current?.click()} disabled={disabled}>{buttonLabel}</Button>
+      <span className={`file-name ${fileName ? "" : "muted"}`} title={fileName}>
+        {fileName || placeholder}
+      </span>
+      <input
+        ref={inputRef}
+        className="file-input"
+        type="file"
+        accept={accept}
+        disabled={disabled}
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) onSelect(file);
+        }}
+      />
+    </div>
   );
 }
 
