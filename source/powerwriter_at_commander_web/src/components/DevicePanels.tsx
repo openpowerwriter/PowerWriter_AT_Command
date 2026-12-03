@@ -73,7 +73,6 @@ export function DeviceInfoPanel({ writer }: { writer: WriterState }) {
         <Card>
           <div className="button-row">
             <Button onClick={() => setShowAbout(true)}>{t("About")}</Button>
-            <Button onClick={() => void refresh()} disabled={!writer.connected || writer.busy}>{t("Refresh info")}</Button>
           </div>
         </Card>
       </div>
