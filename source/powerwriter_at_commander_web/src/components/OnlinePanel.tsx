@@ -224,7 +224,7 @@ export function OnlinePanel({ writer }: { writer: WriterState }) {
 
       <div className="grid-2">
         <Card title={t("Read Target Memory")}>
-          <div className="button-row">
+          <div className="button-row align-buttons-with-inputs">
             <Field label={t("Address")}><input className="input" value={readAddress} onChange={(event) => setReadAddress(event.target.value)} /></Field>
             <Field label={t("Length")}><input className="input" value={readSize} onChange={(event) => setReadSize(event.target.value)} /></Field>
             <Button onClick={() => void readMemory()} disabled={!writer.connected || writer.busy}>{t("Read")}</Button>

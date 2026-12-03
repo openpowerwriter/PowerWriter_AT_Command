@@ -960,6 +960,15 @@ button:disabled {
   align-items: center;
 }
 
+.button-row.align-buttons-with-inputs {
+  align-items: flex-end;
+}
+
+.button-row.align-buttons-with-inputs > .field {
+  flex: 1 1 140px;
+  max-width: 200px;
+}
+
 .at-baud-control {
   display: flex;
   align-items: center;
