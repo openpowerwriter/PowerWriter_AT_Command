@@ -95,6 +95,16 @@ export default function App() {
                 </button>
               ))}
             </div>
+            <div className={`sidebar-connection-status ${writer.connected ? "connected" : writer.connecting ? "connecting" : "disconnected"}`}>
+              <span className={`dot ${writer.connected ? "ok" : writer.connecting ? "" : "error"}`} />
+              <span>
+                {writer.connected
+                  ? t(writer.client?.encrypt ? "Connected (encrypted)" : "Connected (plaintext)")
+                  : writer.connecting
+                    ? t("Connecting...")
+                    : t("Not connected")}
+              </span>
+            </div>
             <div className="sidebar-preferences">
               <PreferenceControls
                 language={language}

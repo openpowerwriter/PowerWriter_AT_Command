@@ -3,7 +3,7 @@ import { randomHex } from "../core/aes";
 import type { WriterState } from "../usePowerWriter";
 import { useI18n } from "../i18n-react";
 import { isPowerWriterPort } from "../transport/webSerial";
-import { Button, Field, Modal, StatusPill } from "./Common";
+import { Button, Field, Modal } from "./Common";
 import { Select } from "./Select";
 
 export function ConnectionBar({ writer }: { writer: WriterState }) {
@@ -289,28 +289,18 @@ export function ConnectionBar({ writer }: { writer: WriterState }) {
           </label>
         </div>
 
-        <div className="status-line">
-          <span className={`dot ${writer.connected ? "ok" : writer.connecting ? "" : "error"}`} />
-          {writer.connected
-            ? t(encrypt ? "Connected (encrypted)" : "Connected (plaintext)")
-            : writer.connecting
-              ? t("Connecting...")
-              : t("Not connected")}
-          {writer.connected && <StatusPill tone="ok">{t("Connected")}</StatusPill>}
-          {encryptedSessionNeedsKey && (
-            <span className="warning-text">
-              {t("Previous connection was encrypted. Re-enter the Key/IV before connecting.")}
-            </span>
-          )}
-          {!writer.connected && writer.ports.length > 0 && (
-            <span className="muted">
-              {t("Only authorized ports are listed. Authorize each new device once with Scan and authorize device.")}
-            </span>
-          )}
-          {noPowerWriterDetected && (
-            <span className="warning-text">{t("No PowerWriter port detected; showing all authorized serial ports.")}</span>
-          )}
-        </div>
+        {(encryptedSessionNeedsKey || noPowerWriterDetected) && (
+          <div className="connection-notices">
+            {encryptedSessionNeedsKey && (
+              <span className="warning-text">
+                {t("Previous connection was encrypted. Re-enter the Key/IV before connecting.")}
+              </span>
+            )}
+            {noPowerWriterDetected && (
+              <span className="warning-text">{t("No PowerWriter port detected; showing all authorized serial ports.")}</span>
+            )}
+          </div>
+        )}
       </div>
 
       {showEncryption && (

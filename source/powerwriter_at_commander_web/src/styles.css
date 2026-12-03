@@ -411,12 +411,30 @@ button:disabled {
   flex: 0 0 auto;
 }
 
+.sidebar-connection-status {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.sidebar-connection-status.connected {
+  color: var(--success);
+}
+
+.sidebar-connection-status.connecting {
+  color: var(--warning);
+}
+
 .sidebar-preferences {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
@@ -627,7 +645,7 @@ button:disabled {
   min-width: 110px;
 }
 
-.workspace-topbar .status-line {
+.workspace-topbar .connection-notices {
   font-size: 11px;
 }
 
@@ -697,13 +715,14 @@ button:disabled {
   margin-left: auto;
 }
 
-.status-line {
+.connection-notices {
   width: 100%;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--warning);
+  font-size: 11px;
   padding-top: 2px;
 }
 
