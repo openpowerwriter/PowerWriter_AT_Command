@@ -89,8 +89,16 @@ export default function App() {
             title={t("Switch theme")}
             aria-label={t("Switch theme")}
           >
-            <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>
-            <span className="theme-label">{theme === "dark" ? t("Light theme") : t("Dark theme")}</span>
+            {theme === "dark" ? (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5 8.6 8.6 0 1 0 20.5 14.6Z" />
+              </svg>
+            )}
           </button>
         </div>
       </header>
@@ -106,6 +114,7 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
+                  data-tab={item.id}
                   className={`nav-button ${tab === item.id ? "active" : ""}`}
                   onClick={() => setTab(item.id)}
                 >
@@ -117,13 +126,13 @@ export default function App() {
             <div className="sidebar-status" aria-label={t("Status")}>
               <div className="sidebar-status-row">
                 <span className="sidebar-status-label">{t("Browser")}</span>
-                <span className={`badge ${support.supported ? "ok" : "warn"}`}>
+                <span className={`badge ${support.supported ? "info" : "warn"}`}>
                   {support.name}{support.version ? ` ${support.version}` : ""}
                 </span>
               </div>
               <div className="sidebar-status-row">
                 <span className="sidebar-status-label">{t("Protocol")}</span>
-                <span className={`badge ${support.hasWebSerial ? "ok" : "danger"}`}>
+                <span className={`badge ${support.hasWebSerial ? "protocol" : "danger"}`}>
                   {support.hasWebSerial ? t("Web Serial") : t("Web Serial unavailable")}
                 </span>
               </div>
