@@ -38,8 +38,8 @@
   --brand-gradient: linear-gradient(145deg, #0a84ff, #5e5ce6 55%, #bf5af2);
   --control-bg: rgba(44, 44, 46, 0.72);
   --control-hover: rgba(58, 58, 60, 0.9);
-  --topbar-bg: rgba(0, 0, 0, 0.62);
-  --sidebar-bg: rgba(28, 28, 30, 0.42);
+  --topbar-bg: rgba(8, 8, 10, 0.88);
+  --sidebar-bg: rgba(12, 12, 14, 0.82);
   --connection-bg:
     linear-gradient(130deg, rgba(10, 132, 255, 0.16), rgba(94, 92, 230, 0.1) 45%, rgba(191, 90, 242, 0.08)),
     rgba(28, 28, 30, 0.62);
@@ -1582,8 +1582,8 @@ button:disabled {
   --shadow: 0 26px 70px rgba(0, 0, 0, 0.12);
   --control-bg: rgba(255, 255, 255, 0.68);
   --control-hover: rgba(255, 255, 255, 0.95);
-  --topbar-bg: rgba(255, 255, 255, 0.68);
-  --sidebar-bg: rgba(255, 255, 255, 0.45);
+  --topbar-bg: rgba(236, 236, 241, 0.86);
+  --sidebar-bg: rgba(230, 230, 236, 0.92);
   --connection-bg:
     linear-gradient(130deg, rgba(0, 113, 227, 0.08), rgba(88, 86, 214, 0.06) 45%, rgba(175, 82, 222, 0.05)),
     rgba(255, 255, 255, 0.72);
