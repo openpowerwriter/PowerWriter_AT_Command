@@ -31,7 +31,7 @@
   --icon-orange: #ff9f0a;
   --icon-pink: #ff375f;
   --icon-indigo: #7d7aff;
-  --radius: 20px;
+  --radius: 10px;
   --shadow: 0 26px 80px rgba(0, 0, 0, 0.55);
   --on-accent: #ffffff;
   --primary-gradient: linear-gradient(135deg, #0a84ff, #5e5ce6);
@@ -43,9 +43,10 @@
   --connection-bg:
     linear-gradient(130deg, rgba(10, 132, 255, 0.16), rgba(94, 92, 230, 0.1) 45%, rgba(191, 90, 242, 0.08)),
     rgba(28, 28, 30, 0.62);
-  --card-bg: rgba(28, 28, 30, 0.68);
-  --card-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
-  --surface-highlight: rgba(255, 255, 255, 0.06);
+  --card-bg: rgba(28, 28, 30, 0.92);
+  --card-header-bg: rgba(255, 255, 255, 0.035);
+  --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 20px rgba(0, 0, 0, 0.18);
+  --surface-highlight: rgba(255, 255, 255, 0.05);
   --input-bg: rgba(118, 118, 128, 0.16);
   --code-bg: rgba(0, 0, 0, 0.42);
   --log-bg: rgba(0, 0, 0, 0.55);
@@ -684,7 +685,7 @@ button:disabled {
 .content-stack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
   width: 100%;
   max-width: 1500px;
   margin: 0 auto;
@@ -768,8 +769,7 @@ button:disabled {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--card-bg);
-  backdrop-filter: blur(22px) saturate(150%);
-  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--card-shadow);
+  box-shadow: none;
   overflow: hidden;
 }
 
@@ -777,12 +777,13 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 16px 18px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, var(--surface-highlight), transparent);
+  background: var(--card-header-bg);
 }
 
 .card-title {
+  font-size: 14px;
   font-weight: 650;
   letter-spacing: -0.01em;
 }
@@ -809,19 +810,19 @@ button:disabled {
 }
 
 .card-body {
-  padding: 18px;
+  padding: 14px;
 }
 
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 10px;
 }
 
 .grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 10px;
 }
 
 .field {
@@ -1587,9 +1588,10 @@ button:disabled {
   --connection-bg:
     linear-gradient(130deg, rgba(0, 113, 227, 0.08), rgba(88, 86, 214, 0.06) 45%, rgba(175, 82, 222, 0.05)),
     rgba(255, 255, 255, 0.72);
-  --card-bg: rgba(255, 255, 255, 0.76);
-  --card-shadow: 0 16px 44px rgba(29, 29, 31, 0.08);
-  --surface-highlight: rgba(255, 255, 255, 0.8);
+  --card-bg: rgba(255, 255, 255, 0.94);
+  --card-header-bg: rgba(118, 118, 128, 0.045);
+  --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 20px rgba(29, 29, 31, 0.05);
+  --surface-highlight: rgba(255, 255, 255, 0.9);
   --input-bg: rgba(118, 118, 128, 0.08);
   --code-bg: rgba(118, 118, 128, 0.06);
   --log-bg: rgba(255, 255, 255, 0.72);
