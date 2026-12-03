@@ -128,7 +128,7 @@ export function Modal({
         <header className="modal-header">
           <h2>{title}</h2>
           <div className="spacer" />
-          <button className="toast-close" type="button" aria-label="Close" onClick={onClose}>×</button>
+          <button className="toast-close modal-close" type="button" aria-label="Close" onClick={onClose}>×</button>
         </header>
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-footer">{footer}</footer>}
