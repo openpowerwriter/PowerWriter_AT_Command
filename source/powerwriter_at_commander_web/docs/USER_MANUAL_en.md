@@ -45,7 +45,7 @@ Auto reconnect also retries after a physical replug. With multiple authorized de
 
 - **Device Info**: model, SN, hardware, bootloader, interface firmware.
 - **Device Config**: erase mode, VEXT, clock, buzzer, OptionByte update, debounce, output control, reset pin, AT baud rate.
-- **Online Operations**: target connect/status/ID, reset, erase, read/write memory, OptionByte, factory firmware.
+- **Online Operations**: target connect/status/ID, reset, erase, read/write memory, OptionByte, factory firmware. Memory reads use an address / 16-byte-per-line / ASCII dump, display the first 64 KiB, and can be saved as `.bin` for the full content.
 - **Offline Programming**: project information/load/disable, offline start/status, project switch, barcode start.
 - **Broadcast**: text or hex data, direction, full-frame option, wait for response.
 - **Sample Workflow**: safe and destructive full workflows with batch settings.

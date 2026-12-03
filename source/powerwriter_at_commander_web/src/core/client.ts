@@ -88,6 +88,23 @@ function formatFrameHex(data: Uint8Array): string {
   return Array.from(data, (value) => value.toString(16).toUpperCase().padStart(2, "0")).join(" ");
 }
 
+// Yield every 64 blocks (16 KiB) so progress can paint during large transfers.
+const TARGET_TRANSFER_YIELD_BLOCKS = 64;
+
+function yieldToEventLoop(): Promise<void> {
+  if (typeof MessageChannel === "function") {
+    return new Promise((resolve) => {
+      const messageChannel = new MessageChannel();
+      messageChannel.port1.onmessage = () => {
+        messageChannel.port1.close();
+        resolve();
+      };
+      messageChannel.port2.postMessage(null);
+    });
+  }
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 export class PowerWriterClient {
   readonly encrypt: boolean;
   readonly encryptKey?: Uint8Array;
@@ -328,12 +345,15 @@ export class PowerWriterClient {
   ): Promise<Uint8Array> {
     const out = new Uint8Array(Math.max(0, size));
     let offset = 0;
+    let blockCount = 0;
     while (offset < out.length) {
       const block = await this.targetReadBlock(address + offset, Math.min(PW_PACKAGE_SIZE, out.length - offset));
       if (!block.data.length) throw new PowerWriterError(ATError.TargetRead, "Device returned 0 bytes of data");
       out.set(block.data, offset);
       offset += block.data.length;
       progress?.(offset, out.length);
+      blockCount += 1;
+      if (blockCount % TARGET_TRANSFER_YIELD_BLOCKS === 0) await yieldToEventLoop();
     }
     return out;
   }
@@ -363,11 +383,14 @@ export class PowerWriterClient {
     if (!data.length) throw new PowerWriterError(ATError.Size, "Write data is empty");
     if (prepare) await this.targetWritePrepare(data.length);
     let sent = 0;
+    let blockCount = 0;
     while (sent < data.length) {
       const chunk = data.slice(sent, sent + PW_PACKAGE_SIZE);
       await this.targetWriteBlock(address + sent, chunk);
       sent += chunk.length;
       progress?.(sent, data.length);
+      blockCount += 1;
+      if (blockCount % TARGET_TRANSFER_YIELD_BLOCKS === 0) await yieldToEventLoop();
     }
     this.info(`Write complete: ${hex32(address)}, ${data.length} bytes`);
   }

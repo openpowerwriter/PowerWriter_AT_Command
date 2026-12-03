@@ -1,9 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { MemoryBlock, OptionByte, TargetChipId } from "../core/protocol";
 import { ResetTypeLabels } from "../core/constants";
 import type { WriterState } from "../usePowerWriter";
 import { useI18n } from "../i18n-react";
-import { Button, Card, Field, ProgressBar, downloadBytes, formatBytes, parseNumber } from "./Common";
+import {
+  Button,
+  Card,
+  Field,
+  MEMORY_DUMP_LIMIT,
+  ProgressBar,
+  downloadBytes,
+  formatBytes,
+  formatMemoryDump,
+  parseNumber,
+} from "./Common";
 import { Select } from "./Select";
 
 function hexBytes(data: Uint8Array): string {
@@ -20,6 +30,7 @@ export function OnlinePanel({ writer }: { writer: WriterState }) {
   const [readAddress, setReadAddress] = useState("0x08000000");
   const [readSize, setReadSize] = useState("256");
   const [readData, setReadData] = useState<Uint8Array | null>(null);
+  const [readBaseAddress, setReadBaseAddress] = useState(0);
   const [readProgress, setReadProgress] = useState(0);
   const [writeAddress, setWriteAddress] = useState("0x08000000");
   const [writeFile, setWriteFile] = useState<File | null>(null);
@@ -29,6 +40,17 @@ export function OnlinePanel({ writer }: { writer: WriterState }) {
   const [writeProgress, setWriteProgress] = useState(0);
   const [writeStatus, setWriteStatus] = useState("");
   const [optionByte, setOptionByte] = useState<OptionByte | null>(null);
+
+  const readDumpChunks = useMemo(() => {
+    if (!readData) return [];
+    const lines = formatMemoryDump(readData, readBaseAddress).split("\n");
+    const chunks: string[] = [];
+    for (let index = 0; index < lines.length; index += 128) {
+      const isLastChunk = index + 128 >= lines.length;
+      chunks.push(lines.slice(index, index + 128).join("\n") + (isLastChunk ? "" : "\n"));
+    }
+    return chunks;
+  }, [readData, readBaseAddress]);
 
   useEffect(() => {
     setTargetConnected(null);
@@ -71,11 +93,17 @@ export function OnlinePanel({ writer }: { writer: WriterState }) {
       return;
     }
     setReadProgress(0);
+    let lastProgress = -1;
     const result = await writer.run(t("Reading..."), (client) => client.targetRead(address, size, (processed, total) => {
-      setReadProgress(total ? (processed / total) * 100 : 0);
+      const percent = total ? Math.min(100, Math.floor((processed / total) * 100)) : 0;
+      if (percent !== lastProgress) {
+        lastProgress = percent;
+        setReadProgress(percent);
+      }
     }), (data) => `${t("Read")} 0x${address.toString(16).toUpperCase()} · ${data.length} ${t("Bytes")}`);
     if (result) {
       setReadData(result);
+      setReadBaseAddress(address);
       setReadProgress(100);
     }
   };
@@ -107,9 +135,14 @@ export function OnlinePanel({ writer }: { writer: WriterState }) {
     }
     setWriteProgress(0);
     setWriteStatus(t("Writing..."));
+    let lastProgress = -1;
     const result = await writer.run(t("Writing..."), async (client) => {
       await client.targetWrite(address, writeData, writePrepare, (processed, total) => {
-        setWriteProgress(total ? (processed / total) * 100 : 0);
+        const percent = total ? Math.min(100, Math.floor((processed / total) * 100)) : 0;
+        if (percent !== lastProgress) {
+          lastProgress = percent;
+          setWriteProgress(percent);
+        }
       });
       if (writeVerify) {
         const verify = await client.targetRead(address, writeData.length);
@@ -229,7 +262,24 @@ export function OnlinePanel({ writer }: { writer: WriterState }) {
             <Button onClick={saveMemory} disabled={!readData}>{t("Save")}</Button>
           </div>
           <ProgressBar value={readProgress} label={t("Progress")} />
-          <div className="code-box mono">{readData ? formatBytes(readData, 512) : t("Not read yet")}</div>
+          <div className="code-box mono memory-dump">
+            {readData ? (
+              <>
+                {readDumpChunks.map((chunk, index) => (
+                  <pre key={index} className="memory-dump-chunk">{chunk}</pre>
+                ))}
+                {readData.length > MEMORY_DUMP_LIMIT && (
+                  <div className="memory-dump-notice">
+                    {t("... showing first %d bytes only (of %d bytes); save to a file for the full content")
+                      .replace("%d", String(MEMORY_DUMP_LIMIT))
+                      .replace("%d", String(readData.length))}
+                  </div>
+                )}
+              </>
+            ) : (
+              t("Not read yet")
+            )}
+          </div>
         </Card>
 
         <Card title={t("Write Target Memory")}>

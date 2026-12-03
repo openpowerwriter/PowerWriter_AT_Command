@@ -168,6 +168,23 @@ export function formatBytes(data: Uint8Array, limit = 64): string {
   return data.length > limit ? `${shown} … (${data.length} bytes)` : shown;
 }
 
+export const MEMORY_DUMP_LIMIT = 64 * 1024;
+
+export function formatMemoryDump(data: Uint8Array, baseAddress = 0, limit = MEMORY_DUMP_LIMIT): string {
+  const shown = data.subarray(0, limit);
+  const lines: string[] = [];
+  for (let offset = 0; offset < shown.length; offset += 16) {
+    const chunk = shown.subarray(offset, offset + 16);
+    const hexPart = Array.from(chunk, (value) => value.toString(16).toUpperCase().padStart(2, "0"))
+      .join(" ")
+      .padEnd(47, " ");
+    const asciiPart = Array.from(chunk, (value) => (value >= 0x20 && value < 0x7f ? String.fromCharCode(value) : ".")).join("");
+    const lineAddress = ((baseAddress + offset) >>> 0).toString(16).toUpperCase().padStart(8, "0");
+    lines.push(`${lineAddress}  ${hexPart}  |${asciiPart}|`);
+  }
+  return lines.join("\n");
+}
+
 export function downloadBytes(name: string, data: Uint8Array): void {
   const copy = data.slice().buffer as ArrayBuffer;
   const blob = new Blob([copy], { type: "application/octet-stream" });

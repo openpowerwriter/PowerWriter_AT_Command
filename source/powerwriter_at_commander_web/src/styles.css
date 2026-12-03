@@ -1063,6 +1063,27 @@ button:disabled {
   max-height: 320px;
 }
 
+.code-box.memory-dump {
+  white-space: pre;
+  word-break: normal;
+  font-size: 11px;
+}
+
+.memory-dump-chunk {
+  margin: 0;
+  font: inherit;
+  line-height: inherit;
+  white-space: pre;
+  content-visibility: auto;
+  contain-intrinsic-size: 2183px;
+  contain-intrinsic-size: auto 2183px;
+}
+
+.memory-dump-notice {
+  margin-top: 8px;
+  white-space: pre-wrap;
+}
+
 .progress {
   height: 7px;
   border-radius: 99px;
