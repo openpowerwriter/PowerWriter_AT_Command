@@ -27,7 +27,7 @@ PowerWriter AT 的浏览器客户端。它使用 **Web Serial API** 直接连接
 - 离线工程加载、禁用、切换、启动、状态轮询
 - 条码启动与图片解码（BarcodeDetector 或 ZXing）
 - 广播、工厂 SRAM/Flash 固件测试
-- AES128-CBC 加密会话
+- 加密通信会话（AES128-CBC）
 - Safe/Full Sample Workflow
 - 多语言 UI：语言列表与 Python GUI 对齐（48 种），复用其 JSON 资源，Web 专属文案由 `public/i18n/web/` 补齐，切换后自动刷新，缺失项回退英文
 - 深色/浅色双主题：左侧菜单栏底部切换，记住用户选择，首次访问跟随系统配色

@@ -23,7 +23,7 @@ const zhCN: Record<string, string> = {
   "Authorized ports": "已授权端口",
   "Refresh": "刷新",
   "Baud rate": "波特率",
-  "AES128-CBC encryption": "AES128-CBC 加密",
+  "AES128-CBC encryption": "加密通信",
   "Encryption settings": "加密设置",
   "AES128-CBC key (32 hex digits)": "AES128-CBC 密钥（32 位十六进制）",
   "AES128-CBC IV (32 hex digits)": "AES128-CBC 初始向量（32 位十六进制）",

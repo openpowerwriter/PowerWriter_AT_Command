@@ -42,7 +42,7 @@
     "AES encryption disabled": "AES 加密已禁用",
     "AES encryption enabled; key and IV configured": "AES 加密已启用，密钥和 IV 已配置",
     "AES128-CBC IV (32 hex digits):": "AES128-CBC 初始化向量 IV（32 个十六进制字符）：",
-    "AES128-CBC encryption": "AES128-CBC 加密",
+    "AES128-CBC encryption": "加密通信",
     "AES128-CBC key (32 hex digits):": "AES128-CBC 密钥（32 个十六进制字符）：",
     "API call order and dependencies": "API 调用顺序与依赖",
     "AT Interface": "AT 接口",
