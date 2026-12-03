@@ -12,6 +12,10 @@ PowerWriter AT Web is a browser client for the PowerWriter® AT interface. It us
 
 Firefox, Safari, iOS, and iPadOS do not support Web Serial. The page must be served over HTTPS or localhost. Opening a local `.html` file directly is not supported.
 
+When the environment is unsupported, the page shows the detected browser, the specific reason, and download links for Chrome and Edge:
+
+![Unsupported browser guidance](images/unsupported-browser.png)
+
 ## Language and theme
 
 The top bar provides a 48-language selector matching the Python GUI. Translations reuse the Python GUI `i18n/*.json` files, and web-only strings are supplied by language overlays under `public/i18n/web/`. Switching a language refreshes the interface automatically; any key still without a translation falls back to English.

@@ -1100,34 +1100,120 @@ button:disabled {
   min-height: calc(100vh - 68px);
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: 32px 24px;
 }
 
 .unsupported-card {
-  width: min(720px, 100%);
+  width: min(760px, 100%);
   border: 1px solid var(--line-strong);
-  border-radius: 22px;
+  border-radius: 24px;
   background: var(--connection-bg);
   box-shadow: var(--shadow), inset 0 1px 0 var(--surface-highlight);
   backdrop-filter: blur(26px) saturate(160%);
-  padding: 30px;
+  padding: 32px;
+}
+
+.unsupported-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.unsupported-icon {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  background: var(--brand-gradient);
+  color: var(--on-accent);
+  box-shadow: 0 10px 26px rgba(10, 132, 255, 0.28);
+}
+
+.unsupported-icon svg {
+  width: 25px;
+  height: 25px;
 }
 
 .unsupported-card h1 {
-  margin: 0 0 10px;
-  font-size: 24px;
+  margin: 2px 0 8px;
+  font-size: 26px;
+  letter-spacing: -0.02em;
 }
 
 .unsupported-card p {
-  color: var(--muted);
   line-height: 1.7;
+}
+
+.unsupported-lead {
+  margin: 0;
+  color: var(--muted);
+}
+
+.unsupported-diagnostics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 24px 0 16px;
+}
+
+.unsupported-diagnostic {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--control-bg);
+}
+
+.unsupported-diagnostic span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.unsupported-diagnostic strong {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.unsupported-reason {
+  margin: 0 0 18px;
+  color: var(--text);
+}
+
+.unsupported-reason.warning-text {
+  color: var(--warning);
+}
+
+.unsupported-section-label {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 8px;
+}
+
+.unsupported-browsers {
+  margin-bottom: 18px;
+}
+
+.unsupported-card .button-row {
+  margin-top: 18px;
+}
+
+.unsupported-card .tiny {
+  margin-top: 14px;
+  margin-bottom: 0;
 }
 
 .browser-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  margin: 18px 0;
+  margin: 0;
 }
 
 .browser-link {
@@ -1260,8 +1346,17 @@ button:disabled {
 
   .grid-2,
   .grid-3,
-  .browser-list {
+  .browser-list,
+  .unsupported-diagnostics {
     grid-template-columns: 1fr;
+  }
+
+  .unsupported-card {
+    padding: 24px;
+  }
+
+  .unsupported-card h1 {
+    font-size: 22px;
   }
 
   .connection-bar {

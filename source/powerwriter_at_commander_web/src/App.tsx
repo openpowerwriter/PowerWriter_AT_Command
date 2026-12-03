@@ -175,31 +175,52 @@ function UnsupportedBrowser({
   return (
     <main className="unsupported">
       <div className="unsupported-card">
-        <h1>{t("Current browser is not supported")}</h1>
-        <p>{t("This page requires the Web Serial API. Use a Chromium-based desktop browser.")}</p>
-        <div className="grid-2">
-          <div className="data-row">
-            <span className="data-label">{t("Detected browser")}</span>
-            <span className="data-value">{support.name} {support.version || ""}</span>
+        <div className="unsupported-header">
+          <div className="unsupported-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="8.5" />
+              <path d="M12 7.5v5.5M12 16.5v.01" />
+            </svg>
           </div>
-          <div className="data-row">
-            <span className="data-label">Web Serial</span>
-            <span className={`data-value ${support.hasWebSerial ? "notice" : "danger-text"}`}>
-              {support.hasWebSerial ? t("Enabled") : t("Disabled")}
-            </span>
+          <div>
+            <h1>{t("Current browser is not supported")}</h1>
+            <p className="unsupported-lead">
+              {t("This page requires the Web Serial API. Use a Chromium-based desktop browser.")}
+            </p>
           </div>
         </div>
-        <p className="warning-text">{support.reason ? t(support.reason) : t("If your browser is unsupported, use Chrome or Edge desktop 89+.")}</p>
-        <div className="browser-list">
-          <a className="browser-link" href="https://www.google.com/chrome/" target="_blank" rel="noreferrer">
-            <span>Google Chrome</span><span>→</span>
-          </a>
-          <a className="browser-link" href="https://www.microsoft.com/edge" target="_blank" rel="noreferrer">
-            <span>Microsoft Edge</span><span>→</span>
-          </a>
+
+        <div className="unsupported-diagnostics">
+          <div className="unsupported-diagnostic">
+            <span>{t("Detected browser")}</span>
+            <strong>{support.name} {support.version || ""}</strong>
+          </div>
+          <div className="unsupported-diagnostic">
+            <span>Web Serial</span>
+            <strong className={support.hasWebSerial ? "notice" : "danger-text"}>
+              {support.hasWebSerial ? t("Enabled") : t("Web Serial unavailable")}
+            </strong>
+          </div>
         </div>
-        <p>{t("If your browser is unsupported, use Chrome or Edge desktop 89+.")}</p>
-        <p>{t("The page must be served over HTTPS or localhost.")}</p>
+
+        <p className="unsupported-reason">
+          {support.reason ? t(support.reason) : t("If your browser is unsupported, use Chrome or Edge desktop 89+.")}
+        </p>
+
+        {support.secureContext && (
+          <div className="unsupported-browsers">
+            <div className="unsupported-section-label">{t("Recommended")}</div>
+            <div className="browser-list">
+              <a className="browser-link" href="https://www.google.com/chrome/" target="_blank" rel="noreferrer">
+                <span>Google Chrome</span><span>→</span>
+              </a>
+              <a className="browser-link" href="https://www.microsoft.com/edge" target="_blank" rel="noreferrer">
+                <span>Microsoft Edge</span><span>→</span>
+              </a>
+            </div>
+          </div>
+        )}
+
         <div className="button-row">
           <Button onClick={() => void copyUrl()}>{copied ? t("Copied") : t("Copy URL")}</Button>
           <Button onClick={() => location.reload()}>{t("Retry")}</Button>

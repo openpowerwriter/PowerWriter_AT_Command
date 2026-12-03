@@ -20,6 +20,10 @@ Firefox、Safari、iOS/iPadOS 不支持 Web Serial，无法直接连接设备。
 
 页面必须通过 `https://` 或 `localhost` 打开。直接双击本地 HTML 文件通常无法获得 Web Serial 权限。
 
+如果当前环境不满足要求，页面会显示检测结果、具体原因，以及 Chrome / Edge 的下载入口：
+
+![不支持浏览器时的引导页面](images/unsupported-browser.png)
+
 ## 3. 语言与主题
 
 顶部菜单提供语言选择。语言列表与 Python GUI 对齐（48 种），翻译资源复用 Python GUI 的 `i18n/*.json`，Web 专属文案由 `public/i18n/web/` 下的语言覆盖文件补齐；切换语言后页面会自动刷新，无需手动重新加载。尚未提供译文的键仍会回退为英文。
