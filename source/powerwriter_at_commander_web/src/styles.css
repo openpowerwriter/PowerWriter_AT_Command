@@ -687,8 +687,6 @@ button:disabled {
   flex-direction: column;
   gap: 10px;
   width: 100%;
-  max-width: 1500px;
-  margin: 0 auto;
   align-items: stretch;
 }
 
