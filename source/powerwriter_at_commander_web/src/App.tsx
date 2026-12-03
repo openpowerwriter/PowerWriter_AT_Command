@@ -38,6 +38,7 @@ export default function App() {
   );
   const [copied, setCopied] = useState(false);
   const demoStarted = useRef(false);
+  const activeTab = tabs.find((item) => item.id === tab) ?? tabs[0];
 
   useEffect(() => {
     if (demoStarted.current) return;
@@ -58,39 +59,27 @@ export default function App() {
 
   return (
     <div className={`app-shell ${support.supported ? "has-log-dock" : ""}`}>
-      <header className="topbar">
-        <div className="brand">
-          <div className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="6.5" y="6.5" width="11" height="11" rx="3" fill="rgba(255, 255, 255, 0.22)" />
-              <path d="M9 3v3.5M12 3v3.5M15 3v3.5M9 17.5V21M12 17.5V21M15 17.5V21M3 9h3.5M3 12h3.5M3 15h3.5M17.5 9H21M17.5 12H21M17.5 15H21" />
-              <path d="M13.2 7.8 9.6 12.8h2.2l-.9 3.4 3.6-4.9h-2.2l.9-3.5Z" fill="currentColor" stroke="none" />
-            </svg>
-          </div>
-          <div>
-            <div className="brand-title">{t("PowerWriter AT Web")}</div>
-            <div className="brand-subtitle">{t("Open AT Web Console")}</div>
-          </div>
-        </div>
-        <div className="topbar-spacer" />
-        {!support.supported && (
-          <div className="topbar-controls">
-            <PreferenceControls
-              language={language}
-              setLanguage={setLanguage}
-              theme={theme}
-              toggleTheme={toggleTheme}
-              t={t}
-            />
-          </div>
-        )}
-      </header>
-
       {!support.supported ? (
-        <UnsupportedBrowser support={support} copyUrl={copyUrl} copied={copied} />
+        <>
+          <header className="topbar">
+            <Brand t={t} />
+            <div className="topbar-spacer" />
+            <div className="topbar-controls">
+              <PreferenceControls
+                language={language}
+                setLanguage={setLanguage}
+                theme={theme}
+                toggleTheme={toggleTheme}
+                t={t}
+              />
+            </div>
+          </header>
+          <UnsupportedBrowser support={support} copyUrl={copyUrl} copied={copied} />
+        </>
       ) : (
         <div className="layout">
           <aside className="sidebar" aria-label={t("Navigation")}>
+            <Brand t={t} />
             <div className="sidebar-nav">
               <div className="sidebar-group-label">{t("Workspace")}</div>
               {tabs.map((item) => (
@@ -117,20 +106,28 @@ export default function App() {
             </div>
             <SidebarResources />
           </aside>
-          <main className="workspace">
-            <div className="workspace-content">
-              <div className="content-stack">
-                <ConnectionBar writer={writer} />
-                {tab === "info" && <DeviceInfoPanel writer={writer} />}
-                {tab === "config" && <DeviceConfigPanel writer={writer} />}
-                {tab === "online" && <OnlinePanel writer={writer} />}
-                {tab === "offline" && <OfflinePanel writer={writer} />}
-                {tab === "broadcast" && <BroadcastPanel writer={writer} />}
-                {tab === "workflow" && <WorkflowPanel writer={writer} />}
+          <div className="workspace-shell">
+            <header className="topbar workspace-topbar">
+              <div className="workspace-heading">
+                <div className="workspace-eyebrow">{t("Workspace")}</div>
+                <div className="workspace-title">{t(activeTab.label)}</div>
               </div>
-            </div>
-            <LogPanel writer={writer} />
-          </main>
+            </header>
+            <main className="workspace">
+              <div className="workspace-content">
+                <div className="content-stack">
+                  <ConnectionBar writer={writer} />
+                  {tab === "info" && <DeviceInfoPanel writer={writer} />}
+                  {tab === "config" && <DeviceConfigPanel writer={writer} />}
+                  {tab === "online" && <OnlinePanel writer={writer} />}
+                  {tab === "offline" && <OfflinePanel writer={writer} />}
+                  {tab === "broadcast" && <BroadcastPanel writer={writer} />}
+                  {tab === "workflow" && <WorkflowPanel writer={writer} />}
+                </div>
+              </div>
+              <LogPanel writer={writer} />
+            </main>
+          </div>
         </div>
       )}
 
@@ -149,6 +146,24 @@ export default function App() {
             <button className="toast-close" type="button" onClick={writer.dismissNotice}>×</button>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function Brand({ t }: { t: ReturnType<typeof useI18n>["t"] }) {
+  return (
+    <div className="brand">
+      <div className="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="6.5" y="6.5" width="11" height="11" rx="3" fill="rgba(255, 255, 255, 0.22)" />
+          <path d="M9 3v3.5M12 3v3.5M15 3v3.5M9 17.5V21M12 17.5V21M15 17.5V21M3 9h3.5M3 12h3.5M3 15h3.5M17.5 9H21M17.5 12H21M17.5 15H21" />
+          <path d="M13.2 7.8 9.6 12.8h2.2l-.9 3.4 3.6-4.9h-2.2l.9-3.5Z" fill="currentColor" stroke="none" />
+        </svg>
+      </div>
+      <div>
+        <div className="brand-title">{t("PowerWriter AT Web")}</div>
+        <div className="brand-subtitle">{t("Open AT Web Console")}</div>
       </div>
     </div>
   );
