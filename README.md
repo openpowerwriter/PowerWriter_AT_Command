@@ -12,9 +12,10 @@ PowerWriter® AT 命令接口的跨平台开源实现。协议层由一份 C 核
 - **Web GUI**：Chrome/Edge/Opera 桌面版通过 Web Serial 直接访问 USB-CDC AT 口，无本地服务，支持深色/浅色主题与 48 种界面语言；
 - **嵌入式示例（STM32F407）**：参考演示工程，USB Device CDC 控制台与 USB Host CDC / UART4 AT 链路可切换；已完成静态审查与编译检查，未做硬件或芯片级仿真测试。
 
-普通用户可直接下载桌面发布包使用，无需安装开发环境；Web GUI 需构建并部署静态站点；只有需要自行编译、定制或把协议集成到自有软件时，才需要阅读构建与集成章节。
+普通用户可直接下载桌面发布包使用，无需安装开发环境；Web GUI 可在线使用，也可构建并部署静态站点；只有需要自行编译、定制或把协议集成到自有软件时，才需要阅读构建与集成章节。
 
 - 文档中心：<https://docs.powerwriter.com>
+- 在线版：<https://docs.powerwriter.com/at-web/>
 - 协议参考：[doc/AT_PROTOCOL.md](doc/AT_PROTOCOL.md)
 - 许可证：MIT（允许商业使用）
 
