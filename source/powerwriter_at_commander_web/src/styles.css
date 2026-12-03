@@ -1212,13 +1212,19 @@ button:disabled {
   height: 28px;
   display: grid;
   place-items: center;
+  padding: 0;
   border: 1px solid var(--danger-border);
-  border-radius: 50%;
+  border-radius: 8px;
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: 18px;
   line-height: 1;
   transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.modal-close svg {
+  width: 14px;
+  height: 14px;
+  display: block;
 }
 
 .modal-close:hover {

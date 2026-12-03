@@ -128,7 +128,11 @@ export function Modal({
         <header className="modal-header">
           <h2>{title}</h2>
           <div className="spacer" />
-          <button className="toast-close modal-close" type="button" aria-label="Close" onClick={onClose}>×</button>
+          <button className="toast-close modal-close" type="button" aria-label="Close" onClick={onClose}>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="m4 4 8 8M12 4l-8 8" />
+            </svg>
+          </button>
         </header>
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-footer">{footer}</footer>}
