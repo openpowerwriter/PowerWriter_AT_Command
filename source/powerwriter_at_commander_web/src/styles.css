@@ -456,44 +456,6 @@ button:disabled {
   overflow-y: auto;
 }
 
-.sidebar-status {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-.sidebar-status-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.sidebar-status-label {
-  flex: 0 0 46px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.sidebar-status-row .badge {
-  min-width: 0;
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sidebar-status-values {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-}
-
 .sidebar-links {
   flex: 0 0 auto;
   display: grid;
@@ -1245,14 +1207,6 @@ button:disabled {
     gap: 6px;
     overflow-x: auto;
     overflow-y: hidden;
-  }
-
-  .sidebar-status {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 8px 16px;
-    margin-top: 8px;
-    padding-top: 8px;
   }
 
   .sidebar-group-label {

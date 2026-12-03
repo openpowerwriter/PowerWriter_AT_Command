@@ -13,7 +13,7 @@ import { WorkflowPanel } from "./components/WorkflowPanel";
 import { LogPanel } from "./components/LogPanel";
 import { SidebarResources } from "./components/Resources";
 import { NavIcon } from "./components/NavIcons";
-import { Button, StatusPill } from "./components/Common";
+import { Button } from "./components/Common";
 import { Select } from "./components/Select";
 
 const tabs = [
@@ -122,29 +122,6 @@ export default function App() {
                   {t(item.label)}
                 </button>
               ))}
-            </div>
-            <div className="sidebar-status" aria-label={t("Status")}>
-              <div className="sidebar-status-row">
-                <span className="sidebar-status-label">{t("Browser")}</span>
-                <span className={`badge ${support.supported ? "info" : "warn"}`}>
-                  {support.name}{support.version ? ` ${support.version}` : ""}
-                </span>
-              </div>
-              <div className="sidebar-status-row">
-                <span className="sidebar-status-label">{t("Protocol")}</span>
-                <span className={`badge ${support.hasWebSerial ? "protocol" : "danger"}`}>
-                  {support.hasWebSerial ? t("Web Serial") : t("Web Serial unavailable")}
-                </span>
-              </div>
-              <div className="sidebar-status-row">
-                <span className="sidebar-status-label">{t("Status")}</span>
-                <div className="sidebar-status-values">
-                  {writer.busy && <StatusPill tone="warn">{writer.busyLabel || t("Working...")}</StatusPill>}
-                  <StatusPill tone={writer.connected ? "ok" : "idle"}>
-                    {writer.connected ? t("Connected") : t("Not connected")}
-                  </StatusPill>
-                </div>
-              </div>
             </div>
             <SidebarResources />
           </aside>
