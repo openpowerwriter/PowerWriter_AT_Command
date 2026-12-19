@@ -7,6 +7,7 @@
 import type { AtTransport } from "../core/client";
 import {
   Cmd,
+  I2cStatus,
   PW_PACKAGE_SIZE,
   PW_PROJECT_PWD_SIZE,
   ResetType,
@@ -16,13 +17,17 @@ import { ATError } from "../core/errors";
 import {
   DecodedFrame,
   FrameParser,
+  I2cTransferResponse,
+  decodeI2cTransferRequest,
   decodeProjectInfo,
   decodeWriterConfig,
   encodeFrame,
+  encodePropertyI2cTransferResponse,
   encodePropertyU32,
 } from "../core/protocol";
+import { MockI2cBus, createDefaultMockI2cBus } from "./mockI2c";
 
-interface MockOptions {
+export interface MockOptions {
   encryptKey?: Uint8Array;
   encryptIv?: Uint8Array;
   writerInfo?: {
@@ -32,6 +37,16 @@ interface MockOptions {
     bootloaderVersion: string;
     interfaceVersion: string;
   };
+  /**
+   * Simulated I2C bus. Defaults to a Renesas RRW30100 at 0x49 and a generic
+   * 256-byte register slave at 0x50.
+   */
+  i2cBus?: MockI2cBus;
+  /**
+   * Set false to emulate a device/firmware without the I2C pass-through
+   * extension (replies StatusError with ATError.Cmd to command 501).
+   */
+  i2cSupported?: boolean;
 }
 
 function writeString(target: Uint8Array, offset: number, length: number, value: string): void {
@@ -54,6 +69,9 @@ export class MockDeviceTransport implements AtTransport {
   private offlineStarted = false;
   private offlineComplete = false;
   private readonly writerInfo: NonNullable<MockOptions["writerInfo"]>;
+  /** Simulated I2C bus, exposed for tests that inspect slave state. */
+  readonly i2cBus: MockI2cBus;
+  private readonly i2cSupported: boolean;
 
   constructor(private readonly options: MockOptions = {}) {
     this.writerInfo = options.writerInfo ?? {
@@ -63,6 +81,8 @@ export class MockDeviceTransport implements AtTransport {
       bootloaderVersion: "1.0.0",
       interfaceVersion: "1.0.0",
     };
+    this.i2cBus = options.i2cBus ?? createDefaultMockI2cBus();
+    this.i2cSupported = options.i2cSupported ?? true;
     this.parser = new FrameParser(this.decodeOptions());
     for (let i = 0; i < this.memory.length; i += 1) this.memory[i] = 0xff;
   }
@@ -250,6 +270,22 @@ export class MockDeviceTransport implements AtTransport {
         return this.statusOk();
       case Cmd.Broadcast:
         return this.response(Cmd.Broadcast, frame.property.slice());
+      case Cmd.I2cTransfer: {
+        if (!this.i2cSupported) return this.statusError(ATError.Cmd);
+        let result: I2cTransferResponse;
+        try {
+          const request = decodeI2cTransferRequest(frame.property);
+          result = this.i2cBus.execute(request);
+        } catch {
+          result = {
+            status: I2cStatus.InvalidParameter,
+            writeLength: 0,
+            readLength: 0,
+            readData: new Uint8Array(0),
+          };
+        }
+        return this.response(Cmd.RspI2cTransfer, encodePropertyI2cTransferResponse(result));
+      }
       case Cmd.FactoryRunSRAMFW:
       case Cmd.FactoryRunFlashFW:
         return this.statusOk();

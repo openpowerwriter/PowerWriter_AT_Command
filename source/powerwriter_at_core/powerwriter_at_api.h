@@ -102,6 +102,174 @@ extern "C"
 /** @brief run factory flash firmware */
 	bool powerwriter_at_run_factory_flash_fw(S_ATChannel *ch, int timeout);
 
+	/**
+	 * @brief Write bytes to an I2C slave through PowerWriter pass-through.
+	 *
+	 * @details Extension command (ATCmdI2cTransfer = 501). I2C pass-through is
+	 * available only on specific PowerWriter devices/firmware (for example
+	 * certain Renesas custom targets). Confirm support with technical support
+	 * before use; this API is not guaranteed to work on every device.
+	 *
+	 * The transfer sends START, the slave address with write direction, the
+	 * register prefix, then `write_length` bytes of `write_data`, and finally
+	 * STOP. A single call transfers at most POWERWRITER_AT_I2C_PAGE_SIZE
+	 * (256) write-data bytes plus at most
+	 * POWERWRITER_AT_I2C_REGISTER_MAX_BYTES (4) register-prefix bytes.
+	 *
+	 * @param[in,out] ch              AT command channel created by powerwriter_at_init.
+	 * @param[in] flags               E_ATI2cTransferFlag bit mask. Only
+	 *                                ATI2cFlagTenBitAddress is accepted for a
+	 *                                write; ATI2cFlagRepeatedStart is rejected
+	 *                                because a write has no read phase.
+	 * @param[in] slave_address       Unshifted slave address: 0x00..0x7F for
+	 *                                7-bit addressing, 0x000..0x3FF for 10-bit
+	 *                                addressing. Do not include the R/W bit.
+	 * @param[in] register_address    Register-prefix value. Its low
+	 *                                `register_length` bytes are sent most
+	 *                                significant byte first. Ignored when
+	 *                                `register_length` is 0.
+	 * @param[in] register_length     Register-prefix length in bytes, 0..4.
+	 *                                When `register_length` is 0 and
+	 *                                `write_length` is 0, the call performs an
+	 *                                address-only probe (START, address, STOP)
+	 *                                and succeeds when the slave ACKs.
+	 * @param[in] write_data          Write payload bytes; may be NULL only
+	 *                                when `write_length` is 0.
+	 * @param[in] write_length        Number of write payload bytes, 0..256.
+	 * @param[in] clock_khz           Requested SCL frequency in kHz. 0 selects
+	 *                                POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ
+	 *                                (100 kHz); maximum 3400 kHz.
+	 * @param[in] timeout_ms          Device bus timeout in milliseconds. 0
+	 *                                selects POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS
+	 *                                (1000 ms); maximum 60000 ms.
+	 * @param[out] status             Optional. Receives the I2C bus status.
+	 *                                Set to ATI2cStatusOk on success; on a
+	 *                                device-reported failure receives the
+	 *                                precise E_ATI2cStatus; on a local
+	 *                                validation failure receives
+	 *                                ATI2cStatusInvalidParameter; on a
+	 *                                transport failure receives
+	 *                                ATI2cStatusTransportError, Timeout,
+	 *                                NotSupported or Busy according to
+	 *                                powerwriter_at_last_error().
+	 *
+	 * @return true only when the device reports a complete transfer
+	 *         (ATI2cStatusOk). Returns false for invalid parameters, transport
+	 *         errors, unsupported commands and any non-OK device status.
+	 *
+	 * @note On failure, powerwriter_at_last_error() carries the corresponding
+	 *       E_ATCmdError (for example ATErrorI2cAddressNack, ATErrorI2cDataNack,
+	 *       ATErrorI2cNotSupported or ATErrorTimeout). Device firmware that does
+	 *       not implement ATCmdI2cTransfer may instead answer with
+	 *       ATCmdStatusError(ATErrorCmd); the API maps that to
+	 *       ATI2cStatusNotSupported.
+	 * @note For an address NACK, register NACK or timeout in the write phase,
+	 *       `status` identifies the failed phase. Only complete acknowledged
+	 *       write-data bytes count; a partially transferred byte is never
+	 *       reported as written.
+	 * @warning Extension command: chip/device-specific, not guaranteed on all
+	 *          PowerWriter devices. Confirm support with technical support.
+	 */
+	extern bool powerwriter_at_i2c_write(
+		S_ATChannel *ch,
+		uint32_t flags,
+		uint32_t slave_address,
+		uint32_t register_address,
+		uint32_t register_length,
+		const void *write_data,
+		size_t write_length,
+		uint32_t clock_khz,
+		uint32_t timeout_ms,
+		E_ATI2cStatus *status);
+
+	/**
+	 * @brief Read bytes from an I2C slave through PowerWriter pass-through.
+	 *
+	 * @details Extension command (ATCmdI2cTransfer = 501). I2C pass-through is
+	 * available only on specific PowerWriter devices/firmware (for example
+	 * certain Renesas custom targets). Confirm support with technical support
+	 * before use; this API is not guaranteed to work on every device.
+	 *
+	 * The transfer sends START, the slave address with write direction and
+	 * the optional register prefix, then either a Repeated START (when
+	 * ATI2cFlagRepeatedStart is set) or a STOP followed by a new START, then
+	 * the slave address with read direction, reads `requested_length` bytes,
+	 * and sends STOP. When `register_length` is 0, the transfer starts
+	 * directly with the read address phase and the Repeated START flag has no
+	 * effect.
+	 *
+	 * @param[in,out] ch              AT command channel created by powerwriter_at_init.
+	 * @param[in] flags               E_ATI2cTransferFlag bit mask. Supports
+	 *                                ATI2cFlagTenBitAddress and
+	 *                                ATI2cFlagRepeatedStart.
+	 * @param[in] slave_address       Unshifted slave address: 0x00..0x7F for
+	 *                                7-bit addressing, 0x000..0x3FF for 10-bit
+	 *                                addressing. Do not include the R/W bit.
+	 * @param[in] register_address    Register-prefix value. Its low
+	 *                                `register_length` bytes are sent most
+	 *                                significant byte first. Ignored when
+	 *                                `register_length` is 0.
+	 * @param[in] register_length     Register-prefix length in bytes, 0..4.
+	 * @param[out] read_buffer        Caller buffer receiving the read bytes.
+	 * @param[in] read_buffer_size    Size of `read_buffer` in bytes; must be
+	 *                                at least `requested_length`.
+	 * @param[in] requested_length    Requested read length, 1..POWERWRITER_AT_I2C_PAGE_SIZE (256).
+	 * @param[out] read_length        Receives the number of valid bytes in
+	 *                                `read_buffer`. Set to 0 on validation or
+	 *                                transport failure. If the device reports
+	 *                                a non-OK status after returning partial
+	 *                                data, it receives the number of bytes
+	 *                                actually read and the API returns false.
+	 * @param[in] clock_khz           Requested SCL frequency in kHz. 0 selects
+	 *                                POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ
+	 *                                (100 kHz); maximum 3400 kHz.
+	 * @param[in] timeout_ms          Device bus timeout in milliseconds. 0
+	 *                                selects POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS
+	 *                                (1000 ms); maximum 60000 ms.
+	 * @param[out] status             Optional. Receives the I2C bus status.
+	 *                                Same semantics as powerwriter_at_i2c_write().
+	 *                                On a device-reported failure with partial
+	 *                                data, `status` identifies the cause and
+	 *                                `read_length`/`read_buffer` contain the
+	 *                                bytes received before the failure.
+	 *
+	 * @return true only when the device reports a complete transfer
+	 *         (ATI2cStatusOk) and the received length equals the requested
+	 *         length. Returns false for invalid parameters, transport errors,
+	 *         unsupported commands and any non-OK device status.
+	 *
+	 * @note On failure, powerwriter_at_last_error() carries the corresponding
+	 *       E_ATCmdError. Partial read data is returned only when a valid
+	 *       device response was received; on transport failure `read_buffer`
+	 *       is left unmodified and `*read_length` is 0.
+	 * @note For failures during the register-prefix phase, `status` is
+	 *       ATI2cStatusRegisterNack and `*read_length` is 0. A failure in the
+	 *       read address phase yields ATI2cStatusAddressNack.
+	 * @warning Extension command: chip/device-specific, not guaranteed on all
+	 *          PowerWriter devices. Confirm support with technical support.
+	 */
+	extern bool powerwriter_at_i2c_read(
+		S_ATChannel *ch,
+		uint32_t flags,
+		uint32_t slave_address,
+		uint32_t register_address,
+		uint32_t register_length,
+		void *read_buffer,
+		size_t read_buffer_size,
+		uint32_t requested_length,
+		size_t *read_length,
+		uint32_t clock_khz,
+		uint32_t timeout_ms,
+		E_ATI2cStatus *status);
+
+	/**
+	 * @brief Get a short English description of an I2C status code.
+	 *
+	 * @param[in] status E_ATI2cStatus value.
+	 * @return A constant NUL-terminated string; never NULL.
+	 */
+	extern const char *powerwriter_at_i2c_status_text(E_ATI2cStatus status);
+
 #ifdef __cplusplus
 }
 #endif

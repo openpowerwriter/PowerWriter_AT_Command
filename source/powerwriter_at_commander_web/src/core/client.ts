@@ -10,6 +10,15 @@ import {
   BARCODE_MAX_STRING_SIZE,
   BroadcastDir,
   Cmd,
+  I2C_10BIT_ADDRESS_MAX,
+  I2C_7BIT_ADDRESS_MAX,
+  I2C_CLOCK_MAX_KHZ,
+  I2C_DEFAULT_TIMEOUT_MS,
+  I2C_PAGE_SIZE,
+  I2C_REGISTER_MAX_BYTES,
+  I2C_TIMEOUT_MAX_MS,
+  I2cFlag,
+  I2cStatus,
   PW_AT_DEFAULT_BAUDRATE,
   PW_AT_TIMEOUT_BASE,
   PW_AT_TIMEOUT_WRITE,
@@ -20,11 +29,20 @@ import {
   SwitchReloadType,
   hex32,
 } from "./constants";
-import { ATError, PowerWriterError, ProtocolError } from "./errors";
+import {
+  ATError,
+  PowerWriterError,
+  PowerWriterI2cError,
+  ProtocolError,
+  i2cStatusForHostError,
+  i2cStatusToError,
+} from "./errors";
 import {
   BarcodeOptions,
   DecodedFrame,
   FrameParser,
+  I2cTransferRequest,
+  I2cTransferResponse,
   MemoryBlock,
   OfflineStatus,
   OptionByte,
@@ -33,9 +51,11 @@ import {
   WriterConfig,
   WriterInfo,
   decodeBroadcast,
+  decodeI2cTransferResponse,
   decodeOfflineStatus,
   decodeOptionByte,
   decodeProjectInfo,
+  decodeStatusError,
   decodeTargetChipId,
   decodeTargetMemory,
   decodeWriterConfig,
@@ -44,6 +64,7 @@ import {
   encodePropertyBarcode,
   encodePropertyBroadcast,
   encodePropertyEraseSector,
+  encodePropertyI2cTransfer,
   encodePropertyLoadProject,
   encodePropertyLoadProjectSend,
   encodePropertyRead,
@@ -86,6 +107,119 @@ interface PendingCommand {
 
 function formatFrameHex(data: Uint8Array): string {
   return Array.from(data, (value) => value.toString(16).toUpperCase().padStart(2, "0")).join(" ");
+}
+
+export interface I2cWriteOptions {
+  /** Unshifted 7-bit (0x00..0x7F) or 10-bit (0x000..0x3FF) slave address. */
+  slaveAddress: number;
+  /** Register-prefix value; its low `registerLength` bytes are sent MSB first. */
+  registerAddress?: number;
+  /** Register-prefix byte count, 0..4 (default 0). */
+  registerLength?: number;
+  /** Select 10-bit slave addressing (default false). */
+  tenBit?: boolean;
+  /** Write-phase data bytes, 0..256. Empty data performs an address probe. */
+  data: Uint8Array;
+  /** SCL frequency in kHz, 0 selects the default 100 kHz. */
+  clockKhz?: number;
+  /** Device bus timeout in ms, 0 selects the default 1000 ms. */
+  timeoutMs?: number;
+}
+
+export interface I2cReadOptions {
+  /** Unshifted 7-bit (0x00..0x7F) or 10-bit (0x000..0x3FF) slave address. */
+  slaveAddress: number;
+  /** Register-prefix value; its low `registerLength` bytes are sent MSB first. */
+  registerAddress?: number;
+  /** Register-prefix byte count, 0..4 (default 0). */
+  registerLength?: number;
+  /** Select 10-bit slave addressing (default false). */
+  tenBit?: boolean;
+  /** Number of bytes to read, 1..256. */
+  readLength: number;
+  /**
+   * Use Repeated START between the write phase and the read phase.
+   * Defaults to true when a register prefix is present, false for a direct read.
+   */
+  repeatedStart?: boolean;
+  /** SCL frequency in kHz, 0 selects the default 100 kHz. */
+  clockKhz?: number;
+  /** Device bus timeout in ms, 0 selects the default 1000 ms. */
+  timeoutMs?: number;
+}
+
+interface I2cTransferLimits {
+  flags: number;
+  slaveAddress: number;
+  registerAddress: number;
+  registerLength: number;
+  writeLength: number;
+  readLength: number;
+  clockKhz: number;
+  timeoutMs: number;
+}
+
+function i2cInvalidParameter(message: string): PowerWriterI2cError {
+  return new PowerWriterI2cError(ATError.I2cInvalidParameter, I2cStatus.InvalidParameter, message);
+}
+
+function requireI2cUnsignedInteger(value: number, label: string): number {
+  if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
+    throw i2cInvalidParameter(`${label} must be an unsigned 32-bit integer`);
+  }
+  return value;
+}
+
+/**
+ * Validate I2C transfer parameters with the same limits as the C core host API.
+ * @throws PowerWriterI2cError with ATError.I2cInvalidParameter on failure.
+ */
+function validateI2cLimits(limits: I2cTransferLimits): void {
+  const flags = requireI2cUnsignedInteger(limits.flags, "I2C transfer flags");
+  const allowedFlags = I2cFlag.TenBitAddress | I2cFlag.RepeatedStart;
+  if ((flags & ~allowedFlags) !== 0) {
+    throw i2cInvalidParameter(`Invalid I2C transfer flags: 0x${flags.toString(16).toUpperCase()}`);
+  }
+  const tenBit = (flags & I2cFlag.TenBitAddress) !== 0;
+  const slaveAddress = requireI2cUnsignedInteger(limits.slaveAddress, "I2C slave address");
+  if (tenBit) {
+    if (slaveAddress > I2C_10BIT_ADDRESS_MAX) {
+      throw i2cInvalidParameter("10-bit I2C slave address must be 0x000..0x3FF");
+    }
+  } else if (slaveAddress > I2C_7BIT_ADDRESS_MAX) {
+    throw i2cInvalidParameter("7-bit I2C slave address must be 0x00..0x7F");
+  }
+  const registerLength = requireI2cUnsignedInteger(limits.registerLength, "I2C register length");
+  if (registerLength > I2C_REGISTER_MAX_BYTES) {
+    throw i2cInvalidParameter(`I2C register length must be 0..${I2C_REGISTER_MAX_BYTES}`);
+  }
+  const registerAddress = requireI2cUnsignedInteger(limits.registerAddress, "I2C register address");
+  if (registerLength > 0 && registerLength < I2C_REGISTER_MAX_BYTES) {
+    const maximum = 2 ** (registerLength * 8) - 1;
+    if (registerAddress > maximum) {
+      throw i2cInvalidParameter(`I2C register address does not fit in ${registerLength} byte(s)`);
+    }
+  }
+  const writeLength = requireI2cUnsignedInteger(limits.writeLength, "I2C write length");
+  if (writeLength > I2C_PAGE_SIZE) {
+    throw i2cInvalidParameter(`I2C write data must be at most ${I2C_PAGE_SIZE} bytes`);
+  }
+  const readLength = requireI2cUnsignedInteger(limits.readLength, "I2C read length");
+  if (readLength > I2C_PAGE_SIZE) {
+    throw i2cInvalidParameter(`I2C read length must be 0..${I2C_PAGE_SIZE}`);
+  }
+  const clockKhz = requireI2cUnsignedInteger(limits.clockKhz, "I2C clock");
+  if (clockKhz > I2C_CLOCK_MAX_KHZ) {
+    throw i2cInvalidParameter(`I2C clock must be 0..${I2C_CLOCK_MAX_KHZ} kHz`);
+  }
+  const timeoutMs = requireI2cUnsignedInteger(limits.timeoutMs, "I2C timeout");
+  if (timeoutMs > I2C_TIMEOUT_MAX_MS) {
+    throw i2cInvalidParameter(`I2C timeout must be 0..${I2C_TIMEOUT_MAX_MS} ms`);
+  }
+}
+
+function hexValue(value: number): string {
+  return `0x${(value >>> 0).toString(16).toUpperCase()}`;
 }
 
 // Yield every 64 blocks (16 KiB) so progress can paint during large transfers.
@@ -512,6 +646,192 @@ export class PowerWriterClient {
       }
     }
     return response;
+  }
+
+  /**
+   * Send one raw I2C pass-through transfer request (ATCmdI2cTransfer = 501).
+   *
+   * The command is an extension available only on specific PowerWriter
+   * devices/firmware. On success the decoded 502 response is returned. Any
+   * non-OK I2C status, StatusError reply, malformed response or transport
+   * failure rejects with a PowerWriterI2cError carrying both the mapped ATError
+   * code and the I2C status.
+   */
+  async i2cTransfer(request: I2cTransferRequest): Promise<I2cTransferResponse> {
+    validateI2cLimits(request);
+    if (!(request.writeData instanceof Uint8Array)) {
+      throw i2cInvalidParameter("I2C write data must be bytes");
+    }
+    if (request.writeLength !== request.writeData.length) {
+      throw i2cInvalidParameter("I2C write length does not match the write data length");
+    }
+    let property: Uint8Array;
+    try {
+      property = encodePropertyI2cTransfer(request);
+    } catch (error) {
+      if (error instanceof ProtocolError) throw i2cInvalidParameter(error.message);
+      throw error;
+    }
+    // The device may wait up to its bus timeout before replying; add the
+    // base command timeout so device-side timeout responses can arrive.
+    const effectiveTimeoutMs = request.timeoutMs || I2C_DEFAULT_TIMEOUT_MS;
+    const waitTimeoutMs = Math.max(PW_AT_TIMEOUT_BASE + effectiveTimeoutMs, this.timeoutMs);
+    let frame: DecodedFrame;
+    try {
+      frame = await this.enqueue(() => this.sendCommand(Cmd.I2cTransfer, property, waitTimeoutMs));
+    } catch (error) {
+      if (error instanceof PowerWriterI2cError) throw error;
+      if (error instanceof PowerWriterError) {
+        throw new PowerWriterI2cError(
+          error.code,
+          i2cStatusForHostError(error.code),
+          error.message,
+          error.bytes,
+        );
+      }
+      throw error;
+    }
+    if (frame.command === Cmd.StatusError) {
+      const code = decodeStatusError(frame.property);
+      this.lastErrorCode = code;
+      throw new PowerWriterI2cError(code, i2cStatusForHostError(code));
+    }
+    if (frame.command !== Cmd.RspI2cTransfer) {
+      this.lastErrorCode = ATError.Packet;
+      throw new PowerWriterI2cError(
+        ATError.Packet,
+        I2cStatus.TransportError,
+        `Expected response 0x${Cmd.RspI2cTransfer.toString(16)}, got 0x${(frame.command >>> 0).toString(16)}`,
+      );
+    }
+    let response: I2cTransferResponse;
+    try {
+      response = decodeI2cTransferResponse(frame.property);
+    } catch (error) {
+      if (error instanceof ProtocolError) {
+        this.lastErrorCode = ATError.Packet;
+        throw new PowerWriterI2cError(ATError.Packet, I2cStatus.TransportError, error.message);
+      }
+      throw error;
+    }
+    if (response.status > I2cStatus.TransportError) {
+      this.lastErrorCode = ATError.Packet;
+      throw new PowerWriterI2cError(ATError.Packet, I2cStatus.Unknown);
+    }
+    if (
+      response.writeLength > request.writeLength ||
+      response.readLength > request.readLength ||
+      (response.status === I2cStatus.Ok &&
+        (response.writeLength !== request.writeLength || response.readLength !== request.readLength))
+    ) {
+      this.lastErrorCode = ATError.Packet;
+      throw new PowerWriterI2cError(
+        ATError.Packet,
+        I2cStatus.TransportError,
+        "I2C response lengths do not match the request",
+      );
+    }
+    if (response.status !== I2cStatus.Ok) {
+      const code = i2cStatusToError(response.status);
+      this.lastErrorCode = code;
+      throw new PowerWriterI2cError(
+        code,
+        response.status,
+        undefined,
+        response.readData.length > 0 ? response.readData : undefined,
+      );
+    }
+    this.lastErrorCode = ATError.None;
+    return response;
+  }
+
+  /**
+   * Write bytes to an I2C slave through PowerWriter pass-through (extension
+   * command, chip-specific).
+   * @returns Number of write-data bytes acknowledged by the slave (equals
+   * `options.data.length` on success).
+   */
+  async i2cWrite(options: I2cWriteOptions): Promise<number> {
+    const data = options.data;
+    if (!(data instanceof Uint8Array)) {
+      throw i2cInvalidParameter("I2C write data must be bytes");
+    }
+    const registerAddress = options.registerAddress ?? 0;
+    const registerLength = options.registerLength ?? 0;
+    const clockKhz = options.clockKhz ?? 0;
+    const timeoutMs = options.timeoutMs ?? 0;
+    const flags = options.tenBit ? I2cFlag.TenBitAddress : I2cFlag.None;
+    validateI2cLimits({
+      flags,
+      slaveAddress: options.slaveAddress,
+      registerAddress,
+      registerLength,
+      writeLength: data.length,
+      readLength: 0,
+      clockKhz,
+      timeoutMs,
+    });
+    const response = await this.i2cTransfer({
+      flags,
+      slaveAddress: options.slaveAddress,
+      registerLength,
+      registerAddress,
+      writeLength: data.length,
+      readLength: 0,
+      clockKhz,
+      timeoutMs,
+      writeData: data,
+    });
+    this.info(
+      `I2C write: slave=${hexValue(options.slaveAddress)} register=${hexValue(registerAddress)} ` +
+      `(${registerLength} byte(s)) data=${response.writeLength} byte(s)`,
+    );
+    return response.writeLength;
+  }
+
+  /**
+   * Read bytes from an I2C slave through PowerWriter pass-through (extension
+   * command, chip-specific).
+   * @returns The read bytes; the length equals `options.readLength` on success.
+   */
+  async i2cRead(options: I2cReadOptions): Promise<Uint8Array> {
+    const registerAddress = options.registerAddress ?? 0;
+    const registerLength = options.registerLength ?? 0;
+    const clockKhz = options.clockKhz ?? 0;
+    const timeoutMs = options.timeoutMs ?? 0;
+    const readLength = options.readLength;
+    if (!Number.isInteger(readLength) || readLength < 1 || readLength > I2C_PAGE_SIZE) {
+      throw i2cInvalidParameter(`I2C read length must be 1..${I2C_PAGE_SIZE}`);
+    }
+    const repeatedStart = options.repeatedStart ?? registerLength > 0;
+    let flags: number = options.tenBit ? I2cFlag.TenBitAddress : I2cFlag.None;
+    if (repeatedStart) flags |= I2cFlag.RepeatedStart;
+    validateI2cLimits({
+      flags,
+      slaveAddress: options.slaveAddress,
+      registerAddress,
+      registerLength,
+      writeLength: 0,
+      readLength,
+      clockKhz,
+      timeoutMs,
+    });
+    const response = await this.i2cTransfer({
+      flags,
+      slaveAddress: options.slaveAddress,
+      registerLength,
+      registerAddress,
+      writeLength: 0,
+      readLength,
+      clockKhz,
+      timeoutMs,
+      writeData: new Uint8Array(0),
+    });
+    this.info(
+      `I2C read: slave=${hexValue(options.slaveAddress)} register=${hexValue(registerAddress)} ` +
+      `(${registerLength} byte(s)) read=${response.readLength} byte(s)`,
+    );
+    return response.readData;
   }
 
   factoryRunSram(timeoutMs = 5000): Promise<void> {

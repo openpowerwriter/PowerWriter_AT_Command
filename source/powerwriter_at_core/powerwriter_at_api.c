@@ -292,6 +292,19 @@ static size_t _cmdGetPropertySize(
 		return sizeof(S_ATCmdFactoryRunSRAMFW); // Run factory plug-in SRAM firmware
 	case ATCmdFactoryRunFlashFW:
 		return sizeof(S_ATCmdFactoryRunFlashFW); // Run factory plug-in Flash firmware
+	case ATCmdI2cTransfer:
+		// I2C pass-through request: fixed header plus variable write payload.
+		// Reject an out-of-range write length instead of computing a payload
+		// size outside the request structure.
+		if (pf->m_payload.m_cmdProperty.m_ATCmdI2cTransfer.m_writeLength >
+			POWERWRITER_AT_I2C_PAGE_SIZE)
+		{
+			return 0;
+		}
+		return offsetof(S_ATCmdI2cTransfer, m_writeData) +
+			   pf->m_payload.m_cmdProperty.m_ATCmdI2cTransfer.m_writeLength;
+	case ATCmdRspI2cTransfer:
+		return sizeof(S_ATCmdRspI2cTransfer); // I2C pass-through response (fixed size)
 	default:
 		return 0;
 	}
@@ -1068,4 +1081,465 @@ bool powerwriter_at_run_factory_flash_fw(
 {
 	AT_CHECK_PARAM(ch, false)
 	return _powerwriter_at_send_command(ch, ATCmdFactoryRunFlashFW, timeout);
+}
+
+/* ------------------------------------------------------------------------- */
+/* I2C pass-through extension (ATCmdI2cTransfer = 501 / response 502)         */
+/*                                                                           */
+/* Extension command: available only on specific devices/firmware (for       */
+/* example certain Renesas custom targets). Not guaranteed on all devices.   */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * @brief Store an optional I2C status output value.
+ * @param[out] status Optional output pointer.
+ * @param[in] value Status value to store.
+ */
+static void _i2cSetStatus(E_ATI2cStatus *status, E_ATI2cStatus value)
+{
+	if (status)
+	{
+		*status = value;
+	}
+}
+
+/**
+ * @brief Convert a wire status value to the public I2C status enum.
+ * @param[in] value Raw uint32 status from the response payload.
+ * @return The matching E_ATI2cStatus, or ATI2cStatusUnknown.
+ */
+static E_ATI2cStatus _i2cStatusFromWire(uint32_t value)
+{
+	if (value <= (uint32_t)ATI2cStatusTransportError)
+	{
+		return (E_ATI2cStatus)value;
+	}
+	return ATI2cStatusUnknown;
+}
+
+/**
+ * @brief Map a device I2C status to the core last-error code.
+ * @param[in] status I2C status.
+ * @return Corresponding E_ATCmdError value.
+ */
+static E_ATCmdError _i2cStatusToError(E_ATI2cStatus status)
+{
+	switch (status)
+	{
+	case ATI2cStatusOk:
+		return ATErrorNone;
+	case ATI2cStatusInvalidParameter:
+		return ATErrorI2cInvalidParameter;
+	case ATI2cStatusAddressNack:
+		return ATErrorI2cAddressNack;
+	case ATI2cStatusRegisterNack:
+		return ATErrorI2cRegisterNack;
+	case ATI2cStatusDataNack:
+		return ATErrorI2cDataNack;
+	case ATI2cStatusTimeout:
+		return ATErrorTimeout;
+	case ATI2cStatusBusError:
+		return ATErrorI2cBusError;
+	case ATI2cStatusArbitrationLost:
+		return ATErrorI2cArbitrationLost;
+	case ATI2cStatusNotSupported:
+		return ATErrorI2cNotSupported;
+	case ATI2cStatusBusy:
+		return ATErrorBusy;
+	case ATI2cStatusTransportError:
+		return ATErrorPacket;
+	default:
+		return ATErrorPacket;
+	}
+}
+
+/**
+ * @brief Map a transport failure (no valid I2C response) to an I2C status.
+ *
+ * @details The core last-error value is preserved so callers can distinguish
+ * the underlying transport failure via powerwriter_at_last_error().
+ *
+ * @param[in] ch AT command channel.
+ * @return I2C status describing the pre-response failure.
+ */
+static E_ATI2cStatus _i2cTransportStatus(S_ATChannel *ch)
+{
+	switch (ch->m_config.m_lastError)
+	{
+	case ATErrorTimeout:
+		return ATI2cStatusTimeout;
+	case ATErrorCmd:
+	case ATErrorType:
+	case ATErrorI2cNotSupported:
+		return ATI2cStatusNotSupported;
+	case ATErrorBusy:
+		return ATI2cStatusBusy;
+	default:
+		return ATI2cStatusTransportError;
+	}
+}
+
+/**
+ * @brief Validate common I2C request fields before filling the frame.
+ *
+ * @param[in,out] ch AT command channel; its last error is updated on failure.
+ * @param[in] flags Transfer flags.
+ * @param[in] slave_address Unshifted 7-bit or 10-bit slave address.
+ * @param[in] register_address Register-prefix value.
+ * @param[in] register_length Register-prefix byte count.
+ * @param[in] clock_khz Requested SCL frequency, or 0 for the default.
+ * @param[in] timeout_ms Device bus timeout, or 0 for the default.
+ * @param[in] read_transfer true for a read request, false for a write.
+ * @param[out] status Optional I2C status output.
+ * @return true when all fields are valid.
+ */
+static bool _i2cValidateRequest(
+	S_ATChannel *ch,
+	uint32_t flags,
+	uint32_t slave_address,
+	uint32_t register_address,
+	uint32_t register_length,
+	uint32_t clock_khz,
+	uint32_t timeout_ms,
+	bool read_transfer,
+	E_ATI2cStatus *status)
+{
+	uint32_t allowed_flags = (uint32_t)ATI2cFlagTenBitAddress;
+	if (read_transfer)
+	{
+		allowed_flags |= (uint32_t)ATI2cFlagRepeatedStart;
+	}
+	if ((flags & ~allowed_flags) != 0)
+	{
+		goto invalid;
+	}
+	if (flags & (uint32_t)ATI2cFlagTenBitAddress)
+	{
+		if (slave_address > 0x3FFu)
+		{
+			goto invalid;
+		}
+	}
+	else if (slave_address > 0x7Fu)
+	{
+		goto invalid;
+	}
+	if (register_length > POWERWRITER_AT_I2C_REGISTER_MAX_BYTES)
+	{
+		goto invalid;
+	}
+	if (register_length > 0 && register_length < 4)
+	{
+		uint32_t maximum = (1u << (register_length * 8u)) - 1u;
+		if (register_address > maximum)
+		{
+			goto invalid;
+		}
+	}
+	if (clock_khz > POWERWRITER_AT_I2C_CLOCK_MAX_KHZ)
+	{
+		goto invalid;
+	}
+	if (timeout_ms > POWERWRITER_AT_I2C_TIMEOUT_MAX_MS)
+	{
+		goto invalid;
+	}
+	return true;
+
+invalid:
+	_cmdSetLastError(ch, ATErrorI2cInvalidParameter);
+	_i2cSetStatus(status, ATI2cStatusInvalidParameter);
+	return false;
+}
+
+/**
+ * @brief Compute the host wait timeout for one I2C extension command.
+ *
+ * @details The device may wait up to its configured bus timeout before
+ * replying, so the host adds PW_AT_TIMEOUT_BASE for framing and transport
+ * overhead. Validated timeout_ms values and the default keep the sum far below
+ * INT_MAX.
+ *
+ * @param[in] timeout_ms Requested device timeout, or 0 for the default.
+ * @return Host response timeout in milliseconds.
+ */
+static int _i2cCommandWaitTimeout(uint32_t timeout_ms)
+{
+	uint32_t bus_timeout = timeout_ms ? timeout_ms : POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS;
+	return (int)(PW_AT_TIMEOUT_BASE + bus_timeout);
+}
+
+/**
+ * @brief Write bytes to an I2C slave through PowerWriter pass-through.
+ * @param[in,out] ch AT command channel.
+ * @param[in] flags E_ATI2cTransferFlag bit mask.
+ * @param[in] slave_address Unshifted 7-bit or 10-bit slave address.
+ * @param[in] register_address Register-prefix value.
+ * @param[in] register_length Register-prefix byte count.
+ * @param[in] write_data Write payload bytes.
+ * @param[in] write_length Write payload length in bytes.
+ * @param[in] clock_khz Requested SCL frequency, or 0 for the default.
+ * @param[in] timeout_ms Device bus timeout, or 0 for the default.
+ * @param[out] status Optional I2C bus status.
+ * @return true on complete success; false otherwise.
+ * @see powerwriter_at_i2c_write
+ */
+bool powerwriter_at_i2c_write(
+	S_ATChannel *ch,
+	uint32_t flags,
+	uint32_t slave_address,
+	uint32_t register_address,
+	uint32_t register_length,
+	const void *write_data,
+	size_t write_length,
+	uint32_t clock_khz,
+	uint32_t timeout_ms,
+	E_ATI2cStatus *status)
+{
+	S_ATCmdI2cTransfer *request;
+	const S_ATCmdRspI2cTransfer *response;
+	E_ATI2cStatus response_status;
+	uint32_t requested_write_length;
+	int wait_timeout;
+
+	_i2cSetStatus(status, ATI2cStatusInvalidParameter);
+	if (!ch)
+	{
+		return false;
+	}
+	if (write_length > (size_t)POWERWRITER_AT_I2C_PAGE_SIZE)
+	{
+		_cmdSetLastError(ch, ATErrorSize);
+		return false;
+	}
+	if (write_length > 0 && !write_data)
+	{
+		_cmdSetLastError(ch, ATErrorNullValue);
+		return false;
+	}
+	if (!_i2cValidateRequest(ch, flags, slave_address, register_address, register_length,
+							 clock_khz, timeout_ms, false, status))
+	{
+		return false;
+	}
+
+	request = &ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdI2cTransfer;
+	memset(request, 0, sizeof(*request));
+	request->m_flags = flags;
+	request->m_slaveAddress = slave_address;
+	request->m_registerLength = register_length;
+	if (register_length > 0)
+	{
+		request->m_registerAddress = register_address;
+	}
+	requested_write_length = (uint32_t)write_length;
+	request->m_writeLength = requested_write_length;
+	request->m_readLength = 0;
+	request->m_clockKhz = clock_khz;
+	request->m_timeoutMs = timeout_ms;
+	if (write_length > 0)
+	{
+		memcpy(request->m_writeData, write_data, write_length);
+	}
+
+	wait_timeout = _i2cCommandWaitTimeout(timeout_ms);
+	if (!_cmdSendCommand(ch, ATCmdI2cTransfer, wait_timeout))
+	{
+		_i2cSetStatus(status, _i2cTransportStatus(ch));
+		return false;
+	}
+	if (ch->m_cmdInput.m_payload.m_cmdType != ATCmdRspI2cTransfer ||
+		ch->m_cmdInput.m_payload.m_cmdSize != sizeof(S_ATCmdRspI2cTransfer))
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		_i2cSetStatus(status, ATI2cStatusTransportError);
+		return false;
+	}
+
+	response = &ch->m_cmdInput.m_payload.m_cmdProperty.m_ATCmdRspI2cTransfer;
+	response_status = _i2cStatusFromWire(response->m_status);
+	if (response_status == ATI2cStatusUnknown)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		_i2cSetStatus(status, ATI2cStatusUnknown);
+		return false;
+	}
+	if (response->m_writeLength > requested_write_length ||
+		response->m_readLength != 0 ||
+		(response_status == ATI2cStatusOk &&
+		 response->m_writeLength != requested_write_length))
+	{
+		/* The response is inconsistent with the write request contract.
+		 * The request fields are kept in locals because the encrypted
+		 * outbound payload in ch->m_cmdOutput is no longer plaintext. */
+		_cmdSetLastError(ch, ATErrorPacket);
+		_i2cSetStatus(status, ATI2cStatusTransportError);
+		return false;
+	}
+
+	_i2cSetStatus(status, response_status);
+	_cmdSetLastError(ch, _i2cStatusToError(response_status));
+	return response_status == ATI2cStatusOk;
+}
+
+/**
+ * @brief Read bytes from an I2C slave through PowerWriter pass-through.
+ * @param[in,out] ch AT command channel.
+ * @param[in] flags E_ATI2cTransferFlag bit mask.
+ * @param[in] slave_address Unshifted 7-bit or 10-bit slave address.
+ * @param[in] register_address Register-prefix value.
+ * @param[in] register_length Register-prefix byte count.
+ * @param[out] read_buffer Caller buffer receiving read bytes.
+ * @param[in] read_buffer_size Size of read_buffer in bytes.
+ * @param[in] requested_length Number of bytes to read.
+ * @param[out] read_length Receives the actual number of bytes in read_buffer.
+ * @param[in] clock_khz Requested SCL frequency, or 0 for the default.
+ * @param[in] timeout_ms Device bus timeout, or 0 for the default.
+ * @param[out] status Optional I2C bus status.
+ * @return true on complete success; false otherwise.
+ * @see powerwriter_at_i2c_read
+ */
+bool powerwriter_at_i2c_read(
+	S_ATChannel *ch,
+	uint32_t flags,
+	uint32_t slave_address,
+	uint32_t register_address,
+	uint32_t register_length,
+	void *read_buffer,
+	size_t read_buffer_size,
+	uint32_t requested_length,
+	size_t *read_length,
+	uint32_t clock_khz,
+	uint32_t timeout_ms,
+	E_ATI2cStatus *status)
+{
+	S_ATCmdI2cTransfer *request;
+	const S_ATCmdRspI2cTransfer *response;
+	E_ATI2cStatus response_status;
+	int wait_timeout;
+
+	_i2cSetStatus(status, ATI2cStatusInvalidParameter);
+	if (read_length)
+	{
+		*read_length = 0;
+	}
+	if (!ch)
+	{
+		return false;
+	}
+	if (!read_buffer || !read_length)
+	{
+		_cmdSetLastError(ch, ATErrorNullValue);
+		return false;
+	}
+	if (requested_length == 0 ||
+		requested_length > (uint32_t)POWERWRITER_AT_I2C_PAGE_SIZE)
+	{
+		_cmdSetLastError(ch, ATErrorI2cInvalidParameter);
+		return false;
+	}
+	if (read_buffer_size < (size_t)requested_length)
+	{
+		_cmdSetLastError(ch, ATErrorSize);
+		return false;
+	}
+	if (!_i2cValidateRequest(ch, flags, slave_address, register_address, register_length,
+							 clock_khz, timeout_ms, true, status))
+	{
+		return false;
+	}
+
+	request = &ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdI2cTransfer;
+	memset(request, 0, sizeof(*request));
+	request->m_flags = flags;
+	request->m_slaveAddress = slave_address;
+	request->m_registerLength = register_length;
+	if (register_length > 0)
+	{
+		request->m_registerAddress = register_address;
+	}
+	request->m_writeLength = 0;
+	request->m_readLength = requested_length;
+	request->m_clockKhz = clock_khz;
+	request->m_timeoutMs = timeout_ms;
+
+	wait_timeout = _i2cCommandWaitTimeout(timeout_ms);
+	if (!_cmdSendCommand(ch, ATCmdI2cTransfer, wait_timeout))
+	{
+		_i2cSetStatus(status, _i2cTransportStatus(ch));
+		return false;
+	}
+	if (ch->m_cmdInput.m_payload.m_cmdType != ATCmdRspI2cTransfer ||
+		ch->m_cmdInput.m_payload.m_cmdSize != sizeof(S_ATCmdRspI2cTransfer))
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		_i2cSetStatus(status, ATI2cStatusTransportError);
+		return false;
+	}
+
+	response = &ch->m_cmdInput.m_payload.m_cmdProperty.m_ATCmdRspI2cTransfer;
+	response_status = _i2cStatusFromWire(response->m_status);
+	if (response_status == ATI2cStatusUnknown)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		_i2cSetStatus(status, ATI2cStatusUnknown);
+		return false;
+	}
+	if (response->m_writeLength != 0 ||
+		response->m_readLength > requested_length ||
+		(response_status == ATI2cStatusOk &&
+		 response->m_readLength != requested_length))
+	{
+		/* The response is inconsistent with the read request contract.
+		 * Use the validated local requested_length because the encrypted
+		 * outbound payload in ch->m_cmdOutput is no longer plaintext. */
+		_cmdSetLastError(ch, ATErrorPacket);
+		_i2cSetStatus(status, ATI2cStatusTransportError);
+		return false;
+	}
+
+	if (response->m_readLength > 0)
+	{
+		memcpy(read_buffer, response->m_readData, response->m_readLength);
+	}
+	*read_length = response->m_readLength;
+	_i2cSetStatus(status, response_status);
+	_cmdSetLastError(ch, _i2cStatusToError(response_status));
+	return response_status == ATI2cStatusOk;
+}
+
+/**
+ * @brief Get a short English description of an I2C status code.
+ * @param[in] status I2C status code.
+ * @return Constant NUL-terminated string; never NULL.
+ */
+const char *powerwriter_at_i2c_status_text(E_ATI2cStatus status)
+{
+	switch (status)
+	{
+	case ATI2cStatusOk:
+		return "OK";
+	case ATI2cStatusInvalidParameter:
+		return "invalid parameter";
+	case ATI2cStatusAddressNack:
+		return "slave address not acknowledged (NACK)";
+	case ATI2cStatusRegisterNack:
+		return "register address not acknowledged (NACK)";
+	case ATI2cStatusDataNack:
+		return "write data not acknowledged (NACK)";
+	case ATI2cStatusTimeout:
+		return "timeout";
+	case ATI2cStatusBusError:
+		return "bus error";
+	case ATI2cStatusArbitrationLost:
+		return "arbitration lost";
+	case ATI2cStatusNotSupported:
+		return "not supported";
+	case ATI2cStatusBusy:
+		return "busy";
+	case ATI2cStatusTransportError:
+		return "transport error";
+	default:
+		return "unknown status";
+	}
 }

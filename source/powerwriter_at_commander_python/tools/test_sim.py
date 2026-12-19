@@ -43,9 +43,43 @@ from device_sim import (  # noqa: E402
     CMD_TARGET_RESET,
     CMD_GET_PROJECT_INFO,
 )
+from renesas_i2c_sim import (  # noqa: E402
+    CMD_I2C_TRANSFER,
+    CMD_RSP_I2C_TRANSFER,
+    I2C_FLAG_REPEATED_START,
+    I2C_STATUS_ADDRESS_NACK,
+    I2C_STATUS_INVALID_PARAMETER,
+    I2C_STATUS_OK,
+)
 
 CMD_SEND_UNKNOWN = 999
 FAILURES = []
+
+
+def make_i2c_request(slave, register=0, register_length=0, write_data=b"",
+                     read_length=0, flags=0, clock_khz=0, timeout_ms=0):
+    """Build an ATCmdI2cTransfer (501) request payload."""
+    header = struct.pack("<8I", flags, slave, register_length, register,
+                         len(write_data), read_length, clock_khz, timeout_ms)
+    return header + write_data
+
+
+def i2c_response_fields(frames):
+    """Decode an ATCmdRspI2cTransfer (502) frame.
+
+    Returns (status, write_length, read_length, data) or None when the frame
+    is malformed or has an unexpected command id.
+    """
+    if not frames or not frame_is_valid(frames[0]):
+        return None
+    length = struct.unpack_from("<I", frames[0], 4)[0]
+    if struct.unpack_from("<i", frames[0], 8)[0] != CMD_RSP_I2C_TRANSFER:
+        return None
+    prop = frames[0][16 : length - 4]
+    if len(prop) < 12:
+        return None
+    status, write_length, read_length = struct.unpack_from("<3I", prop, 0)
+    return status, write_length, read_length, prop[12 : 12 + read_length]
 
 
 def read_raw(connection, timeout=0.6):
@@ -209,6 +243,80 @@ def main():
         frames, _ = split_frames(raw)
         check("connect-disabled", status_code(frames) == 0x24,
               "code=%s" % status_code(frames))
+
+    # I2C pass-through extension: write and read the Renesas scratch register.
+    with open_connection(address) as connection:
+        request = make_i2c_request(
+            slave=0x49, register=0x10, register_length=1, write_data=b"\x5A")
+        connection.sendall(make_frame(CMD_I2C_TRANSFER, request))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = i2c_response_fields(frames)
+        check("i2c-write-scratch-register",
+              len(frames) == 1 and response is not None
+              and response[0] == I2C_STATUS_OK and response[1] == 1
+              and response[2] == 0,
+              "response=%r" % (response,))
+
+    with open_connection(address) as connection:
+        request = make_i2c_request(
+            slave=0x49, register=0x10, register_length=1, read_length=1,
+            flags=I2C_FLAG_REPEATED_START)
+        connection.sendall(make_frame(CMD_I2C_TRANSFER, request))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = i2c_response_fields(frames)
+        check("i2c-read-scratch-register",
+              len(frames) == 1 and response is not None
+              and response[0] == I2C_STATUS_OK and response[2] == 1
+              and response[3] == b"\x5A",
+              "response=%r" % (response,))
+
+    with open_connection(address) as connection:
+        request = make_i2c_request(
+            slave=0x21, register=0x10, register_length=1, write_data=b"\x01")
+        connection.sendall(make_frame(CMD_I2C_TRANSFER, request))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = i2c_response_fields(frames)
+        check("i2c-address-nack",
+              len(frames) == 1 and response is not None
+              and response[0] == I2C_STATUS_ADDRESS_NACK,
+              "response=%r" % (response,))
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_I2C_TRANSFER, b"\x00" * 16))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = i2c_response_fields(frames)
+        check("i2c-truncated-request",
+              len(frames) == 1 and response is not None
+              and response[0] == I2C_STATUS_INVALID_PARAMETER,
+              "response=%r" % (response,))
+
+    with open_connection(address) as connection:
+        request = struct.pack("<8I", 0, 0x49, 9, 0, 300, 0, 0, 0)
+        connection.sendall(make_frame(CMD_I2C_TRANSFER, request))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = i2c_response_fields(frames)
+        check("i2c-oversized-write",
+              len(frames) == 1 and response is not None
+              and response[0] == I2C_STATUS_INVALID_PARAMETER,
+              "response=%r" % (response,))
+
+    with open_connection(address) as connection:
+        request = make_i2c_request(
+            slave=0x49, register=0x10, register_length=1, read_length=2,
+            flags=0x04)
+        connection.sendall(make_frame(CMD_I2C_TRANSFER, request))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = i2c_response_fields(frames)
+        check("i2c-invalid-flags",
+              len(frames) == 1 and response is not None
+              and response[0] == I2C_STATUS_INVALID_PARAMETER,
+              "response=%r" % (response,))
 
     server.stop()
     if FAILURES:

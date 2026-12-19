@@ -21,6 +21,7 @@ sys.path.insert(0, ROOT)
 
 import powerwriter_at_cli as cli
 from powerwriter_at_cli import build_parser
+from powerwriter_at.constants import I2C_EXTENSION_NOTICE
 from powerwriter_at.serial_backend import SerialPortInfo
 from powerwriter_at.utils import parse_aes_material
 
@@ -53,7 +54,8 @@ class CliParserTests(unittest.TestCase):
         actions = self.parser._subparsers._group_actions[0].choices
         for name in [
             "info", "config-get", "config-set", "set-baud",
-            "connect", "status", "id", "read", "write", "write-prepare",
+            "connect", "status", "id", "read", "write",
+            "i2c-write", "i2c-read", "write-prepare",
             "erase", "erase-sector", "ob-read", "ob-write-vendor",
             "ob-write-user", "reset",
             "project-info", "project-load", "project-disable",
@@ -71,6 +73,198 @@ class CliParserTests(unittest.TestCase):
         )
         self.assertEqual(args.total, 0x1000)
         self.assertEqual(args.port, "COM3")
+
+    def test_i2c_write_options(self):
+        args = self.parser.parse_args([
+            "i2c-write", "--slave", "0x49", "--register", "0x10",
+            "--register-length", "1", "--ten-bit", "--data", "A5 5A",
+            "--length", "1", "--clock", "400", "--timeout", "250",
+            "--port", "COM3",
+        ])
+        self.assertEqual(args.command, "i2c-write")
+        self.assertEqual(args.port, "COM3")
+        self.assertEqual(args.slave, 0x49)
+        self.assertEqual(args.register, 0x10)
+        self.assertEqual(args.register_length, 1)
+        self.assertTrue(args.ten_bit)
+        self.assertEqual(args.data, "A5 5A")
+        self.assertIsNone(args.data_file)
+        self.assertEqual(args.length, 1)
+        self.assertEqual(args.clock, 400)
+        self.assertEqual(args.timeout, 250)
+        self.assertIs(args.func, cli.cmd_i2c_write)
+
+        defaults = self.parser.parse_args(["i2c-write", "--slave", "0x49"])
+        self.assertEqual(defaults.register, 0)
+        self.assertEqual(defaults.register_length, 1)
+        self.assertFalse(defaults.ten_bit)
+        self.assertIsNone(defaults.data)
+        self.assertIsNone(defaults.data_file)
+        self.assertIsNone(defaults.length)
+        self.assertEqual(defaults.clock, 0)
+        self.assertEqual(defaults.timeout, 0)
+
+        file_args = self.parser.parse_args([
+            "i2c-write", "--slave", "0x49", "-f", "data.bin", "--ten-bit"])
+        self.assertEqual(file_args.data_file, "data.bin")
+        self.assertIsNone(file_args.data)
+        self.assertTrue(file_args.ten_bit)
+
+    def test_i2c_write_required_and_mutually_exclusive_options(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.parser.parse_args(["i2c-write", "--data", "01"])
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.parser.parse_args([
+                "i2c-write", "--slave", "0x49", "--data", "01",
+                "-f", "data.bin",
+            ])
+
+    def test_i2c_read_options(self):
+        args = self.parser.parse_args([
+            "i2c-read", "--slave", "0x2A5", "--ten-bit", "--register", "0x10",
+            "--register-length", "2", "--length", "4", "--no-repeated-start",
+            "--clock", "1000", "--timeout", "50", "-o", "out.bin",
+        ])
+        self.assertEqual(args.command, "i2c-read")
+        self.assertEqual(args.slave, 0x2A5)
+        self.assertTrue(args.ten_bit)
+        self.assertEqual(args.register, 0x10)
+        self.assertEqual(args.register_length, 2)
+        self.assertEqual(args.length, 4)
+        self.assertTrue(args.no_repeated_start)
+        self.assertEqual(args.clock, 1000)
+        self.assertEqual(args.timeout, 50)
+        self.assertEqual(args.output, "out.bin")
+        self.assertIs(args.func, cli.cmd_i2c_read)
+
+        defaults = self.parser.parse_args(
+            ["i2c-read", "--slave", "0x49", "--length", "1"])
+        self.assertEqual(defaults.register, 0)
+        self.assertEqual(defaults.register_length, 1)
+        self.assertFalse(defaults.ten_bit)
+        self.assertFalse(defaults.no_repeated_start)
+        self.assertEqual(defaults.clock, 0)
+        self.assertEqual(defaults.timeout, 0)
+        self.assertIsNone(defaults.output)
+
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.parser.parse_args(["i2c-read", "--slave", "0x49"])
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.parser.parse_args(["i2c-read", "--length", "1"])
+
+    def test_i2c_help_includes_extension_notice(self):
+        choices = self.parser._subparsers._group_actions[0].choices
+        for name in ("i2c-write", "i2c-read"):
+            text = choices[name].format_help()
+            self.assertIn(I2C_EXTENSION_NOTICE, text)
+        top = self.parser.format_help()
+        self.assertIn("i2c-write", top)
+        self.assertIn("i2c-read", top)
+        self.assertIn(I2C_EXTENSION_NOTICE, cli.CPP_HELP)
+
+    def test_cpp_i2c_commands_and_params(self):
+        self.assertEqual(cli.CPP_COMMANDS["-i2c-write"], "i2c_write")
+        self.assertEqual(cli.CPP_COMMANDS["-i2c-read"], "i2c_read")
+        for flag in ("-slave", "-register", "-reglen", "-len", "-clock", "-o"):
+            self.assertIn(flag, cli.CPP_VALUE_PARAMS)
+        for text in ("-i2c-write", "-i2c-read", "-tenbit", "-no-rs",
+                     "-slave", "-register", "-reglen", "-len", "-clock", "-o",
+                     I2C_EXTENSION_NOTICE):
+            self.assertIn(text, cli.CPP_HELP)
+        self.assertTrue(cli._first_is_cpp(["-i2c-write", "-slave", "0x49"]))
+        self.assertTrue(cli._first_is_cpp(["-i2c-read", "-slave", "0x49", "-s", "1"]))
+
+        params = cli._cpp_parse_params([
+            "-slave", "0x49", "-register", "0x10", "-reglen", "2",
+            "-len", "4", "-clock", "400", "-t", "250", "-o", "out.bin",
+            "-tenbit", "-no-rs", "-data", "01 02",
+        ])
+        self.assertEqual(params["-slave"], "0x49")
+        self.assertEqual(params["-register"], "0x10")
+        self.assertEqual(params["-reglen"], "2")
+        self.assertEqual(params["-len"], "4")
+        self.assertEqual(params["-clock"], "400")
+        self.assertEqual(params["-t"], "250")
+        self.assertEqual(params["-o"], "out.bin")
+        self.assertIn("-tenbit", params)
+        self.assertIn("-no-rs", params)
+        self.assertEqual(params["-data"], "01 02")
+
+    def test_cpp_i2c_parameter_errors(self):
+        with self.assertRaises(SystemExit) as ctx:
+            cli._run_cpp_command({}, "-i2c-write", {"-data": "01"})
+        self.assertEqual(str(ctx.exception), "-i2c-write requires -slave ADDRESS")
+        with self.assertRaises(SystemExit) as ctx:
+            cli._run_cpp_command({}, "-i2c-write",
+                                 {"-slave": "0x49", "-data": "01", "-f": "x.bin"})
+        self.assertEqual(
+            str(ctx.exception), "-i2c-write accepts either -data or -f, not both")
+        with self.assertRaises(SystemExit) as ctx:
+            cli._run_cpp_command({}, "-i2c-read", {"-s": "1"})
+        self.assertEqual(str(ctx.exception), "-i2c-read requires -slave ADDRESS")
+        with self.assertRaises(SystemExit) as ctx:
+            cli._run_cpp_command({}, "-i2c-read", {"-slave": "0x49"})
+        self.assertEqual(str(ctx.exception), "-i2c-read requires -s LENGTH")
+        with self.assertRaises(SystemExit) as ctx:
+            cli._run_cpp_command({}, "-i2c-read", {"-slave": "0x49", "-s": "zz"})
+        self.assertEqual(
+            str(ctx.exception), "Parameter -s is not a valid number: zz")
+
+    def test_i2c_validation_runs_before_device_open(self):
+        cases = [
+            ({"-slave": "0x80", "-data": "01"},
+             "I2C slave address must be 0x00..0x7F "
+             "(or 0x000..0x3FF with --ten-bit)"),
+            ({"-slave": "0x400", "-tenbit": True},
+             "I2C slave address must be 0x00..0x7F "
+             "(or 0x000..0x3FF with --ten-bit)"),
+            ({"-slave": "0x80", "-clock": "3401", "-t": "60001"},
+             "I2C slave address must be 0x00..0x7F "
+             "(or 0x000..0x3FF with --ten-bit)"),
+            ({"-slave": "0x49", "-reglen": "5"},
+             "I2C register length must be 0..4"),
+            ({"-slave": "0x49", "-register": "0x100", "-reglen": "1", "-data": "01"},
+             "I2C register address does not fit in 1 byte(s)"),
+            ({"-slave": "0x49", "-register": "0x10000", "-reglen": "2"},
+             "I2C register address does not fit in 2 byte(s)"),
+            ({"-slave": "0x49", "-clock": "3401"},
+             "I2C clock must be 0..3400 kHz"),
+            ({"-slave": "0x49", "-t": "60001"},
+             "I2C timeout must be 0..60000 ms"),
+            ({"-slave": "0x49", "-data": "01", "-len": "257"},
+             "I2C write length must be 0..256"),
+            ({"-slave": "0x49", "-data": "01", "-len": "2"},
+             "I2C write length exceeds input data length"),
+            ({"-slave": "0x49", "-data": " ".join(["00"] * 257)},
+             "I2C write data must be at most 256 bytes"),
+            ({"-slave": "0x49", "-data": "zz"},
+             "Invalid hexadecimal data format: "
+             "hexadecimal data contains invalid characters"),
+        ]
+        read_cases = [
+            ({"-slave": "0x49", "-s": "0"}, "I2C read length must be 1..256"),
+            ({"-slave": "0x49", "-s": "257"}, "I2C read length must be 1..256"),
+            ({"-slave": "0x80", "-s": "1"},
+             "I2C slave address must be 0x00..0x7F "
+             "(or 0x000..0x3FF with --ten-bit)"),
+        ]
+        original_open = cli.open_device
+
+        def fail_open(*args, **kwargs):
+            raise AssertionError("device must not be opened")
+
+        cli.open_device = fail_open
+        try:
+            for params, expected in cases:
+                with self.assertRaises(SystemExit) as ctx:
+                    cli._run_cpp_command({}, "-i2c-write", params)
+                self.assertEqual(str(ctx.exception), expected, params)
+            for params, expected in read_cases:
+                with self.assertRaises(SystemExit) as ctx:
+                    cli._run_cpp_command({}, "-i2c-read", params)
+                self.assertEqual(str(ctx.exception), expected, params)
+        finally:
+            cli.open_device = original_open
 
     def test_offline_start_with_barcode_options(self):
         args = self.parser.parse_args([

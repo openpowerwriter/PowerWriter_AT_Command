@@ -11,6 +11,35 @@ python -m unittest discover -s tests
 
 覆盖：C bridge、帧解析、CLI 参数、GUI 模拟、Intel HEX、串口后端等。
 
+### 1.1 I2C 透传扩展测试
+
+> [!WARNING]
+> I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+I2C 透传（`ATCmdI2cTransfer = 501` / `ATCmdRspI2cTransfer = 502`）有独立的仿真测试套件：
+
+```bash
+cd source/powerwriter_at_commander_python
+
+# I2C 专项测试
+python -m unittest tests.test_i2c -v
+
+# 与全量测试一起执行
+python -m unittest discover -s tests
+```
+
+测试分层与覆盖内容：
+
+| 测试/工具 | 覆盖内容 |
+| --- | --- |
+| `tests/test_i2c.py` | C 核心请求帧布局、参数校验、响应校验与错误码映射；标准 I2C 事务（单次/连续读写、1/2 字节寄存器前缀、原始读写、仅写寄存器指针后直接读、地址探测、Repeated START 与 STOP+START）；7/10 位寻址；地址/寄存器/数据 NACK、超时、总线错误、仲裁丢失、不支持；畸形响应与未知状态；设备非 OK 响应携带部分读数据的 C bridge 语义；AES128-CBC 加密会话（含 256 字节全页）；`device_sim.py` 默认场景联调 |
+| `tools/renesas_i2c_sim.py` | 软件 I2C 总线 `VirtualI2cBus`（校验规则与设备固件要求一致并记录 START/写字节角色/Repeated START/STOP/读 ACK-NACK trace）、标准寄存器从机 `RegisterI2cSlave`、瑞萨 RRW30100 从机模拟（解锁 0x31=0x3E/0x32=0x59、字节模式 0x46=0x10、RAM 模式 0x46=0xE0 与 2048 字节分块边界、OTP 读 0x46=0x20、CRC 0x46=0xA0 → 0xA6/0xA4 与 0x52..0x55、OTP 16324 字节含 CRC32 + 19 字节 FUSE） |
+| `tools/device_sim.py` | 处理 501/502（参数错误也返回 502）；默认场景启用 I2C 扩展并挂载 0x49 瑞萨从机，可通过场景 JSON 配置 `i2c.enabled`、`max_clock_khz`、`support_ten_bit`、`support_repeated_start`、`renesas` 与 `register_slaves` |
+| `tools/compare_cli.py` | 四端 CLI 对拍用例包含 `i2c-write` / `i2c-read` 的子命令与 C++ 扁平参数、成功/错误状态、帮助文本与加密会话场景 |
+
+模拟器只建模数字协议与寄存器行为，不建模 OTP 高压/CC 供电、电气特性和真实时钟时序；
+设备固件真机验收场景与清单见 [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
+
 ## 2. 真机 golden
 
 `tools/capture_golden.py` 通过真实设备录制帧级会话（tx/rx、分包、时间戳与错误码），
@@ -39,6 +68,30 @@ python tools/device_sim.py --listen 127.0.0.1:19000
 注入模式：`timeout`、`error`、`wrong_type`、`bad_crc`、`truncated`、`duplicate`、
 `delay`、`garbage`，并可限制注入次数。
 
+I2C 场景示例（在默认瑞萨从机 0x49 之外添加标准寄存器从机 0x50，并设置能力上限）：
+
+```json
+{
+  "i2c": {
+    "enabled": true,
+    "max_clock_khz": 1000,
+    "support_ten_bit": true,
+    "support_repeated_start": true,
+    "register_slaves": [
+      {"address": "0x50", "memory_size": 256, "address_width": 1, "initial": 0}
+    ]
+  }
+}
+```
+
+```bash
+python tools/device_sim.py --listen 127.0.0.1:19000 --scenario i2c_scenario.json
+python powerwriter_at_cli.py --port tcp://127.0.0.1:19000 \
+  i2c-write --slave 0x50 --register 0x10 --data DEADBEEF
+python powerwriter_at_cli.py --port tcp://127.0.0.1:19000 \
+  i2c-read --slave 0x50 --register 0x10 --length 4
+```
+
 自检：
 
 ```bash
@@ -61,7 +114,8 @@ python tools/compare_cli.py --candidate <C++ 或 C# 可执行文件>
 
 对拍用例覆盖：在线读写擦除、OptionByte、复位、广播、工程加载/禁用/切换、
 离线启动/状态、条码启动、`config-set`、`set-baud`、工厂测试、`benchmark`
-（安全与破坏性）、帮助文本、版本、参数错误，以及错误注入与加密会话
+（安全与破坏性）、`i2c-write`/`i2c-read`（子命令与扁平参数、成功与 NACK/参数错误等状态、
+`--no-repeated-start`、10 位地址、读输出文件）、帮助文本、版本、参数错误，以及错误注入与加密会话
 （默认密钥、自定义密钥、错误密钥）。
 
 参数契约回归用例单独覆盖 argparse 行为：未知子命令与未知选项、多余位置参数、

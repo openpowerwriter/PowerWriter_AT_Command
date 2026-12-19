@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from .constants import ATError, describe_error, error_name
+from .constants import ATError, describe_error, describe_i2c_status, error_name
 
 
 class PowerWriterATError(Exception):
@@ -31,6 +31,21 @@ class PowerWriterATError(Exception):
         super().__init__(
             "%s: %s (0x%08X)" % (error_name(self.code), message, self.code & 0xFFFFFFFF)
         )
+
+
+class PowerWriterI2cError(PowerWriterATError):
+    """An I2C pass-through transfer failed; carries the detailed I2C status."""
+
+    def __init__(self, code: int, i2c_status: int,
+                 message: Optional[str] = None) -> None:
+        self.i2c_status = int(i2c_status)
+        if message is None:
+            message = "%s [I2C status %d: %s]" % (
+                describe_error(code),
+                self.i2c_status,
+                describe_i2c_status(self.i2c_status),
+            )
+        super().__init__(code, message)
 
 
 class ATLibraryNotFound(RuntimeError):

@@ -63,6 +63,8 @@ export const Cmd = {
   FactoryRunFlashFW: 301,
   Broadcast: 400,
   Sleep: 500,
+  I2cTransfer: 501,
+  RspI2cTransfer: 502,
 
   StatusOK: ENUM_MAX - 100,
   StatusError: ENUM_MAX - 99,
@@ -189,6 +191,65 @@ export const BarcodeProgramTypeLabels: Record<number, string> = {
   0: "Program barcode only",
   1: "Program barcode during offline programming",
 };
+
+/*
+ * I2C pass-through extension (ATCmdI2cTransfer = 501 / ATCmdRspI2cTransfer = 502).
+ * These values mirror powerwriter_at_config.h and powerwriter_at_type.h.
+ * The command is available only on specific PowerWriter devices/firmware.
+ */
+
+/** Maximum write-data or read bytes in one I2C pass-through transfer. */
+export const I2C_PAGE_SIZE = 256;
+/** Maximum register-prefix length in bytes. */
+export const I2C_REGISTER_MAX_BYTES = 4;
+/** Maximum supported I2C SCL frequency in kHz (Hs-mode). */
+export const I2C_CLOCK_MAX_KHZ = 3400;
+/** I2C SCL frequency in kHz used when the request selects 0. */
+export const I2C_DEFAULT_CLOCK_KHZ = 100;
+/** Maximum device-side I2C bus timeout in milliseconds. */
+export const I2C_TIMEOUT_MAX_MS = 60000;
+/** Device-side I2C bus timeout in milliseconds used when the request selects 0. */
+export const I2C_DEFAULT_TIMEOUT_MS = 1000;
+/** Fixed request header size in bytes (eight little-endian uint32 fields). */
+export const I2C_REQUEST_HEADER_SIZE = 32;
+/** Fixed response payload size in bytes (12-byte header plus 256-byte read buffer). */
+export const I2C_RESPONSE_SIZE = 12 + I2C_PAGE_SIZE;
+/** Upper bound of a 7-bit I2C slave address. */
+export const I2C_7BIT_ADDRESS_MAX = 0x7f;
+/** Upper bound of a 10-bit I2C slave address. */
+export const I2C_10BIT_ADDRESS_MAX = 0x3ff;
+
+/** Bit flags for S_ATCmdI2cTransfer::m_flags (E_ATI2cTransferFlag). */
+export const I2cFlag = {
+  None: 0,
+  TenBitAddress: 1 << 0,
+  RepeatedStart: 1 << 1,
+} as const;
+
+/** Bus/protocol status values carried in S_ATCmdRspI2cTransfer::m_status. */
+export const I2cStatus = {
+  Ok: 0,
+  InvalidParameter: 1,
+  AddressNack: 2,
+  RegisterNack: 3,
+  DataNack: 4,
+  Timeout: 5,
+  BusError: 6,
+  ArbitrationLost: 7,
+  NotSupported: 8,
+  Busy: 9,
+  TransportError: 10,
+  Unknown: ENUM_MAX,
+} as const;
+
+export type I2cStatusValue = (typeof I2cStatus)[keyof typeof I2cStatus];
+
+/** User-facing notice for the chip-specific I2C pass-through extension command. */
+export const I2C_EXTENSION_NOTICE =
+  "Extension command for specific chips only. I2C pass-through is available " +
+  "only on certain PowerWriter devices/firmware (for example specific Renesas " +
+  "custom targets); confirm support with technical support before use. It is " +
+  "not guaranteed on all devices.";
 
 export const ATSupportedBrowsers = [
   { name: "Chrome", minimumMajor: 89 },

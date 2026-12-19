@@ -51,11 +51,22 @@ from ctypes import (
 from pathlib import Path
 from typing import Callable, Iterable, List, Optional, Tuple
 
-from .constants import ATError, describe_error
-from .errors import ATLibraryLoadError, ATLibraryNotFound, PowerWriterATError
+from .constants import (
+    ATError,
+    I2cStatus,
+    POWERWRITER_AT_I2C_PAGE_SIZE,
+    describe_error,
+)
+from .errors import (
+    ATLibraryLoadError,
+    ATLibraryNotFound,
+    PowerWriterATError,
+    PowerWriterI2cError,
+)
 from .utils import resource_root
 from .models import (
     BroadcastResponse,
+    I2cReadResult,
     MemoryBlock,
     OfflineState,
     OfflineStatus,
@@ -358,6 +369,23 @@ def _configure(lib: ctypes.CDLL) -> None:
     lib.powerwriter_at_bridge_factory_run_sram_fw.restype = c_int
     lib.powerwriter_at_bridge_factory_run_flash_fw.argtypes = [c_void_p, c_int]
     lib.powerwriter_at_bridge_factory_run_flash_fw.restype = c_int
+
+    # Optional extension exports: allow older bridge libraries to load for
+    # non-I2C operations, and report a clear error if I2C is requested.
+    if hasattr(lib, "powerwriter_at_bridge_i2c_write"):
+        lib.powerwriter_at_bridge_i2c_write.argtypes = [
+            c_void_p, c_uint32, c_uint32, c_uint32, c_uint32,
+            POINTER(c_uint8), c_uint32, c_uint32, c_uint32,
+            POINTER(c_uint32),
+        ]
+        lib.powerwriter_at_bridge_i2c_write.restype = c_int
+    if hasattr(lib, "powerwriter_at_bridge_i2c_read"):
+        lib.powerwriter_at_bridge_i2c_read.argtypes = [
+            c_void_p, c_uint32, c_uint32, c_uint32, c_uint32,
+            POINTER(c_uint8), c_uint32, c_uint32, POINTER(c_uint32),
+            c_uint32, c_uint32, POINTER(c_uint32),
+        ]
+        lib.powerwriter_at_bridge_i2c_read.restype = c_int
 
 
 _library_cache: Optional[Tuple[ctypes.CDLL, Path]] = None
@@ -819,3 +847,76 @@ class Bridge:
     def factory_run_flash_fw(self, timeout_ms: int) -> None:
         self._check(self.library.powerwriter_at_bridge_factory_run_flash_fw(self._handle, timeout_ms),
                     "run factory Flash firmware")
+
+    # ------------------------------------------------------------------
+    # I2C pass-through extension (ATCmdI2cTransfer = 501)
+    # ------------------------------------------------------------------
+    def _require_i2c_export(self, name: str) -> None:
+        if not hasattr(self.library, name):
+            raise PowerWriterATError(
+                ATError.CMD,
+                "The loaded PowerWriter AT library does not support the I2C "
+                "extension; rebuild the bridge library",
+            )
+
+    def i2c_write(
+        self,
+        flags: int,
+        slave_address: int,
+        register_address: int,
+        register_length: int,
+        data: bytes,
+        clock_khz: int = 0,
+        timeout_ms: int = 0,
+    ) -> None:
+        """Send one I2C write transfer (extension command, chip-specific)."""
+        self._require_i2c_export("powerwriter_at_bridge_i2c_write")
+        payload = bytes(data)
+        buf = _u8_buffer(payload) if payload else None
+        status = c_uint32(0)
+        ok = self.library.powerwriter_at_bridge_i2c_write(
+            self._handle, int(flags), int(slave_address),
+            int(register_address), int(register_length),
+            buf, len(payload), int(clock_khz), int(timeout_ms),
+            byref(status),
+        )
+        if not ok:
+            code = self.last_error() or int(ATError.CMD)
+            raise PowerWriterI2cError(code, status.value)
+
+    def i2c_read(
+        self,
+        flags: int,
+        slave_address: int,
+        register_address: int,
+        register_length: int,
+        requested_length: int,
+        clock_khz: int = 0,
+        timeout_ms: int = 0,
+    ) -> I2cReadResult:
+        """Send one I2C read transfer (extension command, chip-specific)."""
+        self._require_i2c_export("powerwriter_at_bridge_i2c_read")
+        if requested_length < 1 or requested_length > POWERWRITER_AT_I2C_PAGE_SIZE:
+            raise PowerWriterI2cError(
+                int(ATError.SIZE), int(I2cStatus.INVALID_PARAMETER),
+                "I2C read length must be 1..%d" % POWERWRITER_AT_I2C_PAGE_SIZE,
+            )
+        buffer = (c_uint8 * requested_length)()
+        actual = c_uint32(0)
+        status = c_uint32(0)
+        ok = self.library.powerwriter_at_bridge_i2c_read(
+            self._handle, int(flags), int(slave_address),
+            int(register_address), int(register_length),
+            buffer, int(requested_length), int(requested_length),
+            byref(actual), int(clock_khz), int(timeout_ms),
+            byref(status),
+        )
+        if not ok:
+            code = self.last_error() or int(ATError.CMD)
+            raise PowerWriterI2cError(code, status.value)
+        actual_length = min(int(actual.value), requested_length)
+        return I2cReadResult(
+            data=bytes(buffer[:actual_length]),
+            requested_length=requested_length,
+            status=int(status.value),
+        )

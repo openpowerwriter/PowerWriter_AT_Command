@@ -586,6 +586,7 @@ button:disabled {
 .nav-button[data-tab="online"] { --nav-accent: var(--icon-green); }
 .nav-button[data-tab="offline"] { --nav-accent: var(--icon-orange); }
 .nav-button[data-tab="broadcast"] { --nav-accent: var(--icon-pink); }
+.nav-button[data-tab="i2c"] { --nav-accent: var(--info); }
 .nav-button[data-tab="workflow"] { --nav-accent: var(--icon-indigo); }
 
 .nav-icon {
@@ -953,7 +954,9 @@ button:disabled {
 }
 
 .input.invalid,
-.input.invalid:focus {
+.input.invalid:focus,
+.textarea.invalid,
+.textarea.invalid:focus {
   border-color: var(--danger);
   box-shadow: 0 0 0 3px var(--danger-soft);
 }
@@ -1067,6 +1070,78 @@ button:disabled {
   gap: 14px;
   flex-wrap: wrap;
   min-height: 41px;
+}
+
+.i2c-notice {
+  padding: 11px 14px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.i2c-params-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px 12px;
+  align-items: start;
+}
+
+.i2c-params-grid .checkbox {
+  min-height: 41px;
+}
+
+.i2c-defaults {
+  margin-top: 10px;
+}
+
+.i2c-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.i2c-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.i2c-file-row .file-control {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.i2c-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.i2c-status {
+  font-size: 12px;
+  line-height: 1.5;
+  min-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.i2c-read-dump {
+  min-height: 96px;
+  max-height: 280px;
+}
+
+@media (min-width: 3000px) {
+  .content-stack > .i2c-notice,
+  .content-stack > .i2c-params-card {
+    grid-column: 1 / -1;
+  }
 }
 
 .button-row.align-buttons-with-inputs {

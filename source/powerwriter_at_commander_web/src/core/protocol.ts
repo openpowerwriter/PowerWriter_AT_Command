@@ -14,6 +14,15 @@ import {
   Cmd,
   FRAME_HEADER,
   FRAME_HEADER_SIZE,
+  I2C_10BIT_ADDRESS_MAX,
+  I2C_7BIT_ADDRESS_MAX,
+  I2C_CLOCK_MAX_KHZ,
+  I2C_PAGE_SIZE,
+  I2C_REGISTER_MAX_BYTES,
+  I2C_REQUEST_HEADER_SIZE,
+  I2C_RESPONSE_SIZE,
+  I2C_TIMEOUT_MAX_MS,
+  I2cFlag,
   PAYLOAD_ALIGN,
   PW_MAX_FILE_NAME,
   PW_PACKAGE_SIZE,
@@ -90,6 +99,35 @@ export interface BroadcastResponse {
   keepFrame: number;
   direction: number;
   data: Uint8Array;
+}
+
+/**
+ * Request payload for ATCmdI2cTransfer (501).
+ *
+ * The wire layout is eight little-endian uint32 fields (32 bytes) followed by
+ * `writeLength` data bytes; `writeData.length` must equal `writeLength`.
+ */
+export interface I2cTransferRequest {
+  flags: number;
+  slaveAddress: number;
+  registerLength: number;
+  registerAddress: number;
+  writeLength: number;
+  readLength: number;
+  clockKhz: number;
+  timeoutMs: number;
+  writeData: Uint8Array;
+}
+
+/**
+ * Decoded response payload for ATCmdRspI2cTransfer (502).
+ * `readData` contains exactly the `readLength` valid bytes.
+ */
+export interface I2cTransferResponse {
+  status: number;
+  writeLength: number;
+  readLength: number;
+  readData: Uint8Array;
 }
 
 export interface DecodedFrame {
@@ -264,6 +302,167 @@ export function encodePropertyBroadcast(
   view.setUint32(5, data.length, true);
   result.set(data, 9);
   return result;
+}
+
+function requireUint32(value: number, label: string): number {
+  if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
+    throw new ProtocolError(`${label} must be an unsigned 32-bit integer`);
+  }
+  return value >>> 0;
+}
+
+function validateI2cRequest(request: I2cTransferRequest): void {
+  const flags = requireUint32(request.flags, "I2C transfer flags");
+  const allowedFlags = I2cFlag.TenBitAddress | I2cFlag.RepeatedStart;
+  if ((flags & ~allowedFlags) !== 0) {
+    throw new ProtocolError(`Invalid I2C transfer flags: 0x${flags.toString(16).toUpperCase()}`);
+  }
+  const tenBit = (flags & I2cFlag.TenBitAddress) !== 0;
+  const slaveAddress = requireUint32(request.slaveAddress, "I2C slave address");
+  if (tenBit) {
+    if (slaveAddress > I2C_10BIT_ADDRESS_MAX) {
+      throw new ProtocolError("10-bit I2C slave address must be 0x000..0x3FF");
+    }
+  } else if (slaveAddress > I2C_7BIT_ADDRESS_MAX) {
+    throw new ProtocolError("7-bit I2C slave address must be 0x00..0x7F");
+  }
+  const registerLength = requireUint32(request.registerLength, "I2C register length");
+  if (registerLength > I2C_REGISTER_MAX_BYTES) {
+    throw new ProtocolError(`I2C register length must be 0..${I2C_REGISTER_MAX_BYTES}`);
+  }
+  const registerAddress = requireUint32(request.registerAddress, "I2C register address");
+  if (registerLength > 0 && registerLength < I2C_REGISTER_MAX_BYTES) {
+    const maximum = 2 ** (registerLength * 8) - 1;
+    if (registerAddress > maximum) {
+      throw new ProtocolError(`I2C register address does not fit in ${registerLength} byte(s)`);
+    }
+  }
+  const writeLength = requireUint32(request.writeLength, "I2C write length");
+  if (writeLength > I2C_PAGE_SIZE) {
+    throw new ProtocolError(`I2C write length must be 0..${I2C_PAGE_SIZE}`);
+  }
+  if (writeLength !== request.writeData.length) {
+    throw new ProtocolError("I2C write length does not match the write data length");
+  }
+  const readLength = requireUint32(request.readLength, "I2C read length");
+  if (readLength > I2C_PAGE_SIZE) {
+    throw new ProtocolError(`I2C read length must be 0..${I2C_PAGE_SIZE}`);
+  }
+  const clockKhz = requireUint32(request.clockKhz, "I2C clock");
+  if (clockKhz > I2C_CLOCK_MAX_KHZ) {
+    throw new ProtocolError(`I2C clock must be 0..${I2C_CLOCK_MAX_KHZ} kHz`);
+  }
+  const timeoutMs = requireUint32(request.timeoutMs, "I2C timeout");
+  if (timeoutMs > I2C_TIMEOUT_MAX_MS) {
+    throw new ProtocolError(`I2C timeout must be 0..${I2C_TIMEOUT_MAX_MS} ms`);
+  }
+}
+
+/**
+ * Encode the ATCmdI2cTransfer request property (32-byte header + write data).
+ * @throws ProtocolError when a field is out of range or inconsistent.
+ */
+export function encodePropertyI2cTransfer(request: I2cTransferRequest): Uint8Array {
+  validateI2cRequest(request);
+  const result = new Uint8Array(I2C_REQUEST_HEADER_SIZE + request.writeLength);
+  const view = new DataView(result.buffer);
+  view.setUint32(0, request.flags >>> 0, true);
+  view.setUint32(4, request.slaveAddress >>> 0, true);
+  view.setUint32(8, request.registerLength >>> 0, true);
+  // Length 0 sends no register prefix and ignores registerAddress.
+  view.setUint32(12, request.registerLength > 0 ? request.registerAddress >>> 0 : 0, true);
+  view.setUint32(16, request.writeLength >>> 0, true);
+  view.setUint32(20, request.readLength >>> 0, true);
+  view.setUint32(24, request.clockKhz >>> 0, true);
+  view.setUint32(28, request.timeoutMs >>> 0, true);
+  if (request.writeLength > 0) {
+    result.set(request.writeData, I2C_REQUEST_HEADER_SIZE);
+  }
+  return result;
+}
+
+/**
+ * Decode an ATCmdI2cTransfer request property and validate its fields.
+ * @throws ProtocolError when the property is truncated or fields are invalid.
+ */
+export function decodeI2cTransferRequest(property: Uint8Array): I2cTransferRequest {
+  if (property.length < I2C_REQUEST_HEADER_SIZE) {
+    throw new ProtocolError(`I2C transfer request is shorter than ${I2C_REQUEST_HEADER_SIZE} bytes`);
+  }
+  const view = new DataView(property.buffer, property.byteOffset, property.byteLength);
+  const writeLength = view.getUint32(16, true);
+  if (writeLength > I2C_PAGE_SIZE) {
+    throw new ProtocolError(`I2C write length must be 0..${I2C_PAGE_SIZE}`);
+  }
+  if (property.length < I2C_REQUEST_HEADER_SIZE + writeLength) {
+    throw new ProtocolError("I2C transfer request is shorter than its write length");
+  }
+  const request: I2cTransferRequest = {
+    flags: view.getUint32(0, true),
+    slaveAddress: view.getUint32(4, true),
+    registerLength: view.getUint32(8, true),
+    registerAddress: view.getUint32(12, true),
+    writeLength,
+    readLength: view.getUint32(20, true),
+    clockKhz: view.getUint32(24, true),
+    timeoutMs: view.getUint32(28, true),
+    writeData: property.slice(I2C_REQUEST_HEADER_SIZE, I2C_REQUEST_HEADER_SIZE + writeLength),
+  };
+  validateI2cRequest(request);
+  return request;
+}
+
+/**
+ * Encode the fixed 268-byte ATCmdRspI2cTransfer property.
+ * @throws ProtocolError when lengths exceed 256 or `readData` does not match.
+ */
+export function encodePropertyI2cTransferResponse(response: I2cTransferResponse): Uint8Array {
+  const status = requireUint32(response.status, "I2C response status");
+  const writeLength = requireUint32(response.writeLength, "I2C response write length");
+  const readLength = requireUint32(response.readLength, "I2C response read length");
+  if (writeLength > I2C_PAGE_SIZE) {
+    throw new ProtocolError(`I2C response write length must be 0..${I2C_PAGE_SIZE}`);
+  }
+  if (readLength > I2C_PAGE_SIZE) {
+    throw new ProtocolError(`I2C response read length must be 0..${I2C_PAGE_SIZE}`);
+  }
+  if (response.readData.length !== readLength) {
+    throw new ProtocolError("I2C response read length does not match the read data length");
+  }
+  const result = new Uint8Array(I2C_RESPONSE_SIZE);
+  const view = new DataView(result.buffer);
+  view.setUint32(0, status, true);
+  view.setUint32(4, writeLength, true);
+  view.setUint32(8, readLength, true);
+  result.set(response.readData, 12);
+  return result;
+}
+
+/**
+ * Decode the fixed 268-byte ATCmdRspI2cTransfer property.
+ * @throws ProtocolError when the property is shorter than 268 bytes or a
+ * length field exceeds 256.
+ */
+export function decodeI2cTransferResponse(property: Uint8Array): I2cTransferResponse {
+  if (property.length < I2C_RESPONSE_SIZE) {
+    throw new ProtocolError(`I2C transfer response is shorter than ${I2C_RESPONSE_SIZE} bytes`);
+  }
+  const view = new DataView(property.buffer, property.byteOffset, property.byteLength);
+  const status = view.getUint32(0, true);
+  const writeLength = view.getUint32(4, true);
+  const readLength = view.getUint32(8, true);
+  if (writeLength > I2C_PAGE_SIZE) {
+    throw new ProtocolError(`I2C response write length must be 0..${I2C_PAGE_SIZE}`);
+  }
+  if (readLength > I2C_PAGE_SIZE) {
+    throw new ProtocolError(`I2C response read length must be 0..${I2C_PAGE_SIZE}`);
+  }
+  return {
+    status,
+    writeLength,
+    readLength,
+    readData: property.slice(12, 12 + readLength),
+  };
 }
 
 export function encodeFrame(

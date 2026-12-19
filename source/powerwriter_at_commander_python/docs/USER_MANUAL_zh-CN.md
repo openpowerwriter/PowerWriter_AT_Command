@@ -3,6 +3,9 @@
 > [!IMPORTANT]
 > PowerWriter AT 功能默认关闭。使用本工具前，请先打开 PowerWriter 客户端软件，进入 **设置 → 设备首选项** 开启 AT 功能。未开启时，电脑可能无法发现设备，或无法建立 AT 串口连接。
 
+> [!WARNING]
+> I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
 > 适用版本 1.0.0。Windows / Linux / macOS 原生 C++ CLI 与 C# CLI 的命令行为与本手册一致；
 > 平台差异与构建方式见各目录 README 与 [CLI 参考](../../../doc/CLI_REFERENCE.md)。
 
@@ -10,7 +13,9 @@
 
 - **命令行**：子命令风格与 C++ 扁平参数风格，覆盖信息查询、配置、在线读写擦除、
   OptionByte、复位、离线工程、条码启动、广播、工厂测试与示例流程。
-- **图形界面**：设备信息、设备配置、在线操作、脱机编程、广播、示例流程与日志。
+- **图形界面**：设备信息、设备配置、在线操作、脱机编程、I2C 读写、广播、示例流程与日志。
+- **I2C 透传（扩展命令）**：命令行 `i2c-write` / `i2c-read` 与 GUI **I2C** 页支持标准 I2C 读写透传；
+  仅特定芯片/设备固件可用，使用前请与技术支持确认。
 - **协议核心**：统一由 C 核心实现帧、CRC32、AES128-CBC、超时与响应校验。
 - **加密会话**：支持 `--encrypt` 与自定义密钥/IV。
 - **测试传输**：`--port tcp://host:port` 可连接设备模拟器，无需硬件。
@@ -95,6 +100,7 @@ python powerwriter_at_cli.py list --powerwriter
 | 在线 | `connect`、`status`、`id`、`read`、`write`、`write-prepare`、`erase`、`erase-sector`、`ob-read`、`ob-write-vendor`、`ob-write-user`、`reset` |
 | 离线 | `project-info`、`project-load`、`project-disable`、`offline-start`、`offline-start-with-barcode`（别名 `barcode-start`）、`offline-status`、`project-switch` |
 | 其它 | `broadcast`、`factory-sram`、`factory-flash`、`benchmark` |
+| I2C 扩展 | `i2c-write`、`i2c-read`（仅特定芯片/设备支持，见 4.9 节） |
 
 完整参数、默认值与取值见 [CLI 参考](../../../doc/CLI_REFERENCE.md)。
 
@@ -135,6 +141,8 @@ python powerwriter_at_cli.py --port COM23 -write -addr 0x08001000 -f app.bin
 python powerwriter_at_cli.py --port COM23 -prj-ld -f project.pkg
 python powerwriter_at_cli.py --port COM23 -start
 python powerwriter_at_cli.py --port COM23 -bcst -data hello -dir usbtouart
+python powerwriter_at_cli.py --port COM23 -i2c-write -slave 0x50 -register 0x10 -data A5
+python powerwriter_at_cli.py --port COM23 -i2c-read -slave 0x50 -register 0x10 -s 4
 ```
 
 ### 4.6 推荐流程
@@ -171,6 +179,99 @@ python powerwriter_at_cli.py --port COM23 -setcfg -f config.json
 - 进度信息输出到 stderr，结果输出到 stdout。
 - `--port tcp://...` 仅用于测试与模拟器，生产环境请使用真实串口。
 
+### 4.9 I2C 透传（扩展命令）
+
+> [!WARNING]
+> I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+`i2c-write` 与 `i2c-read` 通过设备的扩展命令 `ATCmdI2cTransfer`（501）发起一次标准 I2C 事务
+（7/10 位地址、0..4 字节寄存器前缀、最多 256 字节写/读、Repeated START 或 STOP+START）。
+设备固件未实现该扩展时会报告不支持（NotSupported）。完整参数契约见 [CLI 参考](../../../doc/CLI_REFERENCE.md)，
+设备端实现见 [I2C 透传扩展设备端开发指南](../../../doc/I2C_PASSTHROUGH_DEVICE.md)。
+
+**常用选项：**
+
+| 命令 | 选项 | 说明 |
+| --- | --- | --- |
+| `i2c-write` | `--slave ADDR`（必填） | 从机地址（未左移）；10 位地址需加 `--ten-bit` |
+| | `--register ADDR` / `--register-length N` | 寄存器前缀值（默认 0）与前缀字节数（默认 1，范围 0..4，大端发送） |
+| | `--data HEX` 或 `-f FILE` | 内联十六进制数据或二进制文件，二选一；都不给则无数据 |
+| | `--length N` | 可选，实际写入字节数（0..256，默认全部输入） |
+| | `--clock KHZ` / `--timeout MS` | 默认 0 表示 100 kHz / 1000 ms；最大 3400 kHz / 60000 ms |
+| `i2c-read` | `--slave ADDR`（必填） | 从机地址；10 位地址加 `--ten-bit` |
+| | `--register ADDR` / `--register-length N` | 同写命令 |
+| | `--length N`（必填） | 读取字节数 1..256 |
+| | `--no-repeated-start` | 读阶段改为 STOP + START（默认 Repeated START） |
+| | `-o FILE` | 保存读数据为二进制文件；不加时在终端打印十六进制转储 |
+| | `--clock KHZ` / `--timeout MS` | 同写命令 |
+
+**示例：**
+
+```bash
+# 单字节写、连续写、单字节/连续读
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 \
+  --register 0x1234 --register-length 2 --data DEADBEEF
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4
+
+# 仅写寄存器指针（无写数据），随后直接读复用指针；地址探测
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register-length 0 --length 4
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register-length 0
+
+# 直接原始读写（无寄存器前缀）
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register-length 0 --data 0102
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register-length 0 --length 8
+
+# Repeated START 与 STOP + START
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4 --no-repeated-start
+
+# 10 位地址
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x2A5 --ten-bit --data 01
+
+# 二进制文件写入前 16 字节；读数据保存到文件
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x20 \
+  -f payload.bin --length 16 --clock 400 --timeout 2000
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x20 --length 16 -o readback.bin
+```
+
+**输出与限制：**
+
+- 写成功输出：`I2C write complete: slave=0x%X, register=0x%X, register-length=%d, data=%d byte(s), clock=%u kHz, timeout=%u ms`
+  （`clock`/`timeout` 为生效值，`register-length` 为 0 时 `register=0x0`）；
+- 读成功：指定 `-o` 输出 `Saved %d bytes to %s`，否则打印基址为 0 的十六进制转储；
+- 单次读/写最多 256 字节（写阶段含最多 4 字节前缀共 260 字节），**不自动分包**，更长的传输请在应用中拆分；
+- I2C 写操作直接作用于总线并立即生效，无额外确认提示；
+- 失败（参数越界、设备返回 NACK/超时/总线错误/不支持等）输出错误信息并以退出码 1 结束；
+  参数解析错误（缺少必填选项、`--data` 与 `-f` 同时给出等）退出码 2。
+
+**瑞萨 RRW30100 用法示意**（从机 0x49，仅示意寄存器顺序，实际需配合板级电压/时序）：
+
+```bash
+# 解锁：0x31=0x3E，0x32=0x59
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x31 --data 3E
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x32 --data 59
+# 字节模式 OTP 写：0x46=0x10；地址 0x44/0x45；数据 0x40；状态 0x33，FIFO 0x37
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x46 --data 10
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x44 --data 0000
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x40 --data 5A
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x33 --length 1
+# OTP 读字：0x44..0x46 写地址低/高 + 0x20，再读 0x40 共 4 字节
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x44 --data 000020
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x40 --length 4
+# RAM 模式：长度-1 写 0x36/0x37，0x46=0xE0，4 字节字写 0x40..0x43，状态 0x48
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x36 --data 00
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x37 --data 0F
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x46 --data E0
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x40 --data 10203040
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x48 --length 1
+# CRC 校验：0x46=0xA0，轮询 0x46 得 0xA6/0xA4，CRC 寄存器 0x52..0x55
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x46 --data A0
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x46 --length 1
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x52 --length 4
+```
+
 ## 5. 图形界面版本
 
 ```bash
@@ -196,6 +297,7 @@ python powerwriter_at_gui.py
 | Device Config | 读取/修改配置、设置 AT 波特率 |
 | Online Operations | 连接、状态、ID、读写、擦除、OptionByte、复位、工厂固件 |
 | Offline Programming | 工程信息、加载、禁用、启动、状态、切换、条码启动 |
+| I2C | I2C 读写（扩展命令）：警告条、共享参数、写数据/文件、读数据转储与保存 |
 | Broadcast | 广播发送与响应 |
 | Sample Workflow | 与 `powerwriter_at_samples.c` 对应的完整流程 |
 | Log | 通信帧、错误与进度，可保存 |
@@ -209,6 +311,39 @@ python powerwriter_at_gui.py
 5. 在 Offline Programming 中启动烧录并查看状态。
 
 ![批量测试配置](images/gui_08_batch_settings.png)
+
+### 5.5 I2C 页面
+
+> [!WARNING]
+> I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+**I2C** 页将读取与写入合并在同一页面，页面顶部固定显示上述扩展警告条。使用前请先确认目标 PowerWriter
+设备固件支持扩展命令 501/502；不支持时操作会提示失败（不支持）。
+
+页面结构（统一读写页）：
+
+- **共享参数**：从机地址（十进制或 `0x` 前缀十六进制）、10 位地址、寄存器地址、寄存器长度（0..4）、
+  时钟 kHz（0 表示默认 100 kHz，最大 3400）、超时 ms（0 表示默认 1000 ms，最大 60000）、
+  Repeated START 选项（用于读操作；默认开启，关闭后使用 STOP + START）。
+- **写区**：十六进制写数据输入框、加载二进制文件按钮、可选写入长度、**Write** 按钮。
+  未填数据时：寄存器长度为 1（默认）是仅写寄存器指针；寄存器长度设为 0 是地址探测。
+- **读区**：读取长度（1..256）、**Read** 按钮、十六进制转储缓冲区（地址 / 十六进制 / ASCII 三列）、
+  保存读数据为二进制文件按钮。
+- **状态与错误**：未连接设备或设备忙时读写按钮禁用；参数错误、NACK、超时、总线错误、不支持等失败会
+  通过对话框提示并写入日志页，可在 Log 页查看详情。写操作直接作用于 I2C 总线并立即生效，没有二次确认。
+
+使用步骤：
+
+1. 在连接栏连接支持 I2C 透传扩展的设备（或通过测试/模拟传输进行界面验证）。
+2. 打开 **I2C** 页，确认顶部警告并填写共享参数（如 `0x50`、寄存器 `0x10`、长度 1）。
+3. 写数据：输入十六进制（如 `A5` 或 `DEADBEEF`）或加载二进制文件，必要时填写写入长度，点击 **Write**。
+4. 读数据：填写读取长度，点击 **Read**，在转储区查看结果；需要保存时点击保存按钮导出二进制文件。
+
+限制与提示：
+
+- 单次读/写最多 256 字节（写可带最多 4 字节寄存器前缀），界面不自动分包；更长数据请分多次操作。
+- 只对特定设备/固件可用，不保证所有芯片/设备支持；即使界面可操作，也要以设备实际能力为准。
+- 界面测试/模拟模式只验证界面与协议流程，真实 I2C 总线行为必须在支持扩展的真机上验证。
 
 ## 6. 演示案例
 
@@ -255,6 +390,15 @@ python powerwriter_at_gui.py
 1. 在 Broadcast 页发送数据，可选择等待响应。
 2. 在 Sample Workflow 页运行安全流程或完整流程。
 
+### 6.7 演示 6：I2C 读写（扩展命令，需设备支持）
+
+1. 确认设备固件支持 I2C 透传扩展（否则会提示不支持）。
+2. 打开 **I2C** 页，填写从机地址 `0x50`、寄存器 `0x10`、寄存器长度 `1`。
+3. 写区输入 `DEADBEEF`，点击 **Write**；命令行等价于
+   `i2c-write --slave 0x50 --register 0x10 --data DEADBEEF`。
+4. 读区填写长度 `4`，点击 **Read**，查看转储区并保存读数据。
+5. 如需原始直接读写，将寄存器长度设为 `0`；如需 STOP+START，关闭 Repeated START 选项。
+
 ## 7. 常见问题
 
 | 现象 | 处理 |
@@ -268,10 +412,16 @@ python powerwriter_at_gui.py
 | 波特率切换后无响应 | 使用新波特率重新打开串口 |
 | 加密会话超时 | 确认设备已启用加密且密钥/IV 一致 |
 | `--image` 报错 | 安装 OpenCV，或改用 `--code` |
+| I2C 提示不支持（NotSupported） | 设备/固件未实现扩展命令 501/502，或 10 位地址/Repeated START/请求时钟不受支持；联系技术支持确认 |
+| I2C 报 AddressNack / RegisterNack / DataNack | 检查从机地址（未左移）、接线与上拉、寄存器前缀长度以及从机是否就绪 |
+| I2C 报超时 | 检查从机是否拉低/时钟拉伸过久或总线被占用，必要时增大 `--timeout`（最大 60000 ms） |
+| I2C 写入长度或数据文件报错 | 单次最多 256 字节；`--length` 不得大于输入数据；`--data` 与 `-f` 只能二选一 |
+| I2C 页按钮不可用 | 未连接设备或设备正忙；先完成连接并等待当前操作结束 |
 
 ## 8. 安全建议
 
 - 擦除、写入、OptionByte 与离线编程会修改目标数据，执行前确认已备份。
+- I2C 写操作会立即作用于目标总线（包括 OTP 等一次性区域）；执行前确认设备支持扩展并核对从机地址与数据。
 - 条码写入地址必须避开中断向量表与固件区域；不要使用 `0x08000000`。
 - 加密密钥与 IV 不要写入脚本或提交到仓库。
 - 生产环境不要使用测试传输，避免误连模拟器。

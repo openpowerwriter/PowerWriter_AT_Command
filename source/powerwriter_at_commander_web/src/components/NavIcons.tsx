@@ -6,6 +6,7 @@ export type NavIconName =
   | "online-operations"
   | "offline-programming"
   | "broadcast"
+  | "i2c"
   | "sample-workflow"
   | "about";
 
@@ -79,6 +80,18 @@ function iconContent(name: NavIconName): ReactNode {
           <circle cx="12" cy="12" r="2.6" />
           <path d="M8.3 8.3a5.2 5.2 0 0 0 0 7.4M15.7 8.3a5.2 5.2 0 0 1 0 7.4" />
           <path d="M5.4 5.4a9.3 9.3 0 0 0 0 13.2M18.6 5.4a9.3 9.3 0 0 1 0 13.2" />
+        </>
+      );
+    case "i2c":
+      return (
+        <>
+          <rect x="5" y="5" width="14" height="14" rx="3" />
+          <path d="M5 9.5H2.5M5 14.5H2.5M19 9.5h2.5M19 14.5h2.5" />
+          <path d="M8.5 9.5h7M8.5 14.5h7" />
+          <circle className="icon-fill" cx="9.5" cy="9.5" r="1.3" />
+          <circle cx="9.5" cy="9.5" r="1.3" />
+          <circle className="icon-fill" cx="14.5" cy="14.5" r="1.3" />
+          <circle cx="14.5" cy="14.5" r="1.3" />
         </>
       );
     case "sample-workflow":

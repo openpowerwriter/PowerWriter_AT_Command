@@ -2,6 +2,9 @@
 
 The web client implements the PowerWriter AT wire protocol in TypeScript instead of calling the C bridge. The C core remains the reference implementation.
 
+> [!WARNING]
+> Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+
 ## Wire format
 
 ```text
@@ -31,6 +34,75 @@ The web client implements the PowerWriter AT wire protocol in TypeScript instead
 | Switch project | 275 | Reload + password + 255-byte name |
 | Barcode | 16 + NUL-terminated string | Type, alignment, program type, address, string |
 | Broadcast | 9 + data | Keep-frame + direction + size + data |
+| I2C request (501) | 32 + `m_writeLength` (max 288) | Variable payload: 8 little-endian uint32 fields + `m_writeData` |
+| I2C response (502) | 268 | `m_status` + `m_writeLength` + `m_readLength` + 256-byte `m_readData` |
+
+## I2C pass-through extension commands
+
+`ATCmdI2cTransfer = 501` (request, extension) and `ATCmdRspI2cTransfer = 502` (response, extension) forward
+one standard I2C transaction. `ATCmdSleep = 500` is unchanged.
+
+- Request property (`S_ATCmdI2cTransfer`, packed little-endian, `cmdSize = 32 + m_writeLength`,
+  fixed struct size 288): `m_flags`, `m_slaveAddress` (unshifted 7-bit 0x00..0x7F or 10-bit 0x000..0x3FF),
+  `m_registerLength` (0..4), `m_registerAddress` (low `registerLength` bytes sent MSB first),
+  `m_writeLength` (0..256), `m_readLength` (0..256), `m_clockKhz` (0 = 100 kHz default, max 3400),
+  `m_timeoutMs` (0 = 1000 ms default, max 60000), `m_writeData[256]`.
+- Flags: bit0 `ATI2cFlagTenBitAddress` (0x01), bit1 `ATI2cFlagRepeatedStart` (0x02). Repeated START applies
+  only when both a write phase and a read phase exist; it is ignored for direct reads with no write phase and
+  for write-only transfers.
+- Transaction: START + address(W) + [register prefix] + [write data]; if `m_readLength > 0`, either
+  Repeated START or STOP + START, then address(R) + read `m_readLength` bytes + STOP; else STOP.
+  No prefix and no data with `m_readLength == 0` is an address-only probe. One call transfers at most
+  256 data bytes (write phase up to 4 + 256 = 260 bytes on the bus); there is no auto-chunking.
+- Response property (`S_ATCmdRspI2cTransfer`, fixed 268 bytes): `m_status` (`E_ATI2cStatus` wire value),
+  `m_writeLength` (ACKed request `m_writeData` bytes, register prefix excluded; OK = requested writeLength;
+  failure = data bytes ACKed before the error), `m_readLength` (valid bytes in `m_readData`; OK = requested
+  readLength; failure = partial count 0..request), `m_readData[256]` (trailing bytes zero).
+  For write requests `m_readLength` is always 0.
+- With AES128-CBC the request payload is rounded up to 16 bytes; parse according to `cmdSize` and ignore the
+  padding (never include it in `m_writeData`). Response `cmdSize` must be exactly 268.
+
+`E_ATI2cStatus` wire values:
+
+| Value | Name | Meaning |
+| --- | --- | --- |
+| 0 | `ATI2cStatusOk` | Transfer completed successfully |
+| 1 | `ATI2cStatusInvalidParameter` | Request fields out of range/inconsistent (no bus activity) |
+| 2 | `ATI2cStatusAddressNack` | Slave did not ACK its address (write or read address) |
+| 3 | `ATI2cStatusRegisterNack` | Slave did not ACK a register-prefix byte |
+| 4 | `ATI2cStatusDataNack` | Slave did not ACK a write-data byte |
+| 5 | `ATI2cStatusTimeout` | Bus/clock-stretch/wait timeout |
+| 6 | `ATI2cStatusBusError` | Bus error (e.g. misplaced START/STOP) |
+| 7 | `ATI2cStatusArbitrationLost` | Multi-master arbitration lost |
+| 8 | `ATI2cStatusNotSupported` | Pass-through or requested mode/clock unsupported |
+| 9 | `ATI2cStatusBusy` | I2C peripheral/device busy |
+| 10 | `ATI2cStatusTransportError` | Host only: no/malformed response (device must not send) |
+| 2147483647 | `ATI2cStatusUnknown` | Host only: unrecognized status (device must not send) |
+
+Host `E_ATCmdError` codes appended by the extension (existing values unchanged):
+
+| Value | Name | Host trigger |
+| --- | --- | --- |
+| 100 | `ATErrorI2cInvalidParameter` | Local validation failure or device `m_status=1` |
+| 101 | `ATErrorI2cAddressNack` | Device `m_status=2` |
+| 102 | `ATErrorI2cRegisterNack` | Device `m_status=3` |
+| 103 | `ATErrorI2cDataNack` | Device `m_status=4` |
+| 104 | `ATErrorI2cBusError` | Device `m_status=6` |
+| 105 | `ATErrorI2cArbitrationLost` | Device `m_status=7` |
+| 106 | `ATErrorI2cNotSupported` | Device `m_status=8` |
+
+Device status mapping in the host: 0→`ATErrorNone`(0), 1→100, 2→101, 3→102, 4→103, 5→`ATErrorTimeout`(13),
+6→104, 7→105, 8→106, 9→`ATErrorBusy`(3), 10 or malformed/unknown response→`ATErrorPacket`(39);
+host wait timeout is 5000 ms + effective bus timeout. A device that does not implement 501 replies
+`ATCmdStatusError(ATErrorCmd=43)`, which maps to NotSupported with `ATErrorCmd`(43).
+
+The web UI exposes this as the **I2C** sidebar tab (`?tab=i2c` deep link): a warning banner, shared
+parameters (slave address, 10-bit, register address, register length, clock kHz, timeout ms, Repeated START),
+hex write-data input / binary file load / optional write length / Write, read length / Read, hex dump buffer
+(address/hex/ASCII), and save read data binary. Operations are disabled while disconnected or busy; errors
+appear in the UI and log. Demo mode (`?demo=1`) only verifies UI/protocol flow, not real hardware behavior.
+The device-side firmware contract, complete status/error tables, response examples and test guidance are in
+[doc/I2C_PASSTHROUGH_DEVICE.md](../../../doc/I2C_PASSTHROUGH_DEVICE.md).
 
 ## Verification
 
@@ -43,5 +115,7 @@ The web client implements the PowerWriter AT wire protocol in TypeScript instead
 - golden frames captured from a real device for write-prepare, erase-sector, OptionByte write, reset, and broadcast.
 
 `tests/client.test.ts` runs the high-level client against an in-memory device for information, online operations, project loading, broadcast, and encrypted sessions.
+The I2C extension layer should be covered by tests for the 501/502 request/response codecs, parameter
+validation, status/error mapping and mock-device I2C transfers (plaintext and encrypted).
 
 The remaining hardware-dependent operations still require validation on each supported PowerWriter model and firmware version.

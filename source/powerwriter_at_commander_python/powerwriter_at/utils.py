@@ -56,6 +56,26 @@ def parse_aes_material(value, label: str = "AES key") -> bytes:
     return data
 
 
+def parse_hex_bytes(value: str) -> bytes:
+    """Parse hexadecimal byte text into bytes.
+
+    Whitespace, commas, colons, hyphens and ``0x`` prefixes are accepted, so
+    values such as ``"01 02 0A"``, ``"0x01,0x02"`` and ``"01:02:0A"`` all
+    produce the same byte sequence. An empty or separator-only string returns
+    b"". Raises ValueError on odd digit counts or non-hexadecimal characters.
+    """
+    if not isinstance(value, str):
+        raise ValueError("hexadecimal data must be text")
+    text = re.sub(r"0x", "", value, flags=re.IGNORECASE)
+    text = re.sub(r"[\s,:\-]", "", text)
+    if len(text) % 2:
+        raise ValueError("hexadecimal data has an odd number of digits")
+    try:
+        return bytes.fromhex(text)
+    except ValueError as exc:
+        raise ValueError("hexadecimal data contains invalid characters") from exc
+
+
 def hexdump(data: bytes, base: int = 0, width: int = 16) -> str:
     """Return a classic hexadecimal + ASCII dump."""
     lines = []

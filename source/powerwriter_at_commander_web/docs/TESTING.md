@@ -19,6 +19,8 @@ Current automated coverage (39 tests):
 - Golden frames captured from a real device.
 - Raw TX/RX frame bytes included in the communication-frame debug log.
 - Memory dump formatting with a 32-bit address column, 16 bytes per line, and an ASCII column.
+- I2C extension command 501/502 codec, parameter validation, status/error mapping and mock-device
+  transfers (where implemented by the web test suite).
 - High-level client against the mock device: information, configuration, online operations, project loading, encrypted session, broadcast.
 - Project-name UTF-8/GBK selection.
 - Browser support detection for Chromium, Firefox, missing Web Serial, and old Chromium versions.
@@ -32,10 +34,16 @@ Current automated coverage (39 tests):
 2. Open `http://localhost:<port>/`.
 3. Verify the browser support page behavior in Firefox/Safari.
 4. In Chrome/Edge, open `?demo=1`.
-5. Check Device Info, configuration, read ID, online operations, offline project panel, broadcast, sample workflow, language switch, theme switch, custom dropdown keyboard/click behavior, custom scrollbars in both themes, log dock visibility, log auto-scroll, log coloring, and log save.
+5. Check Device Info, configuration, read ID, online operations, offline project panel, I2C tab (warning
+   banner, shared parameters, hex/file write, read dump and save, disabled state when disconnected),
+   broadcast, sample workflow, language switch, theme switch, custom dropdown keyboard/click behavior,
+   custom scrollbars in both themes, log dock visibility, log auto-scroll, log coloring, and log save.
+   Also verify the `?tab=i2c` deep link opens the I2C page directly.
 6. Verify unsafe browser contexts (for example `file://`) are rejected with guidance.
 
-The demo transport only validates UI/protocol behavior; it is not hardware validation.
+The demo transport only validates UI/protocol behavior; it is not hardware validation. Real I2C
+pass-through behavior (extension commands 501/502) must be validated on a real device supporting the
+extension; not all PowerWriter devices/firmware support it.
 
 ## Hardware regression matrix
 

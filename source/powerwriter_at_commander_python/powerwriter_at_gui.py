@@ -42,6 +42,7 @@ from powerwriter_at import (
     BroadcastDir,
     ClockType,
     EraseType,
+    I2cFlag,
     OBUpdateType,
     OfflineState,
     OutputVext,
@@ -57,7 +58,12 @@ from powerwriter_at.constants import (
     BROADCAST_DIR_LABELS,
     CLOCK_LABELS,
     ERASE_TYPE_LABELS,
+    I2C_EXTENSION_NOTICE,
     OB_UPDATE_LABELS,
+    POWERWRITER_AT_I2C_CLOCK_MAX_KHZ,
+    POWERWRITER_AT_I2C_PAGE_SIZE,
+    POWERWRITER_AT_I2C_REGISTER_MAX_BYTES,
+    POWERWRITER_AT_I2C_TIMEOUT_MAX_MS,
     RESET_TYPE_LABELS,
     VEXT_LABELS,
 )
@@ -76,7 +82,7 @@ from powerwriter_at.hexfile import HexError, parse_intel_hex
 from powerwriter_at.i18n import LANGUAGES, LANGUAGE_NAMES, Translator, save_language
 from powerwriter_at.models import WriterConfig
 from powerwriter_at.transport import list_serial_ports
-from powerwriter_at.utils import hexdump, parse_aes_material
+from powerwriter_at.utils import hexdump, parse_aes_material, parse_hex_bytes
 from powerwriter_at.workflow_settings import (
     load_workflow_settings,
     save_workflow_settings,
@@ -726,6 +732,7 @@ class PowerWriterGui:
         self.demo_stop = threading.Event()
         self.workflow_settings = load_workflow_settings()
         self._last_read: tuple[int, bytes] | None = None
+        self._last_i2c_read: bytes | None = None
         self._port_map: dict[str, str] = {}
         self._tab_sources: dict[str, str] = {}
         self._i18n_combos = []
@@ -874,6 +881,8 @@ class PowerWriterGui:
         self._render_target_status()
         self._render_limit_enable()
         self._render_project_state()
+        if hasattr(self, "i2c_write_text"):
+            self._update_i2c_write_data_info()
         if self.client is not None:
             self.info_vars["encrypt"].set(
                 self._t("Enabled") if self.client.encrypt else self._t("Disabled"))
@@ -1027,6 +1036,20 @@ class PowerWriterGui:
         self.broadcast_keep_var = tk.BooleanVar(value=False)
         self.broadcast_wait_var = tk.BooleanVar(value=False)
 
+        # I2C pass-through extension (chip-specific)
+        self.i2c_slave_var = tk.StringVar(value="0x49")
+        self.i2c_ten_bit_var = tk.BooleanVar(value=False)
+        self.i2c_register_var = tk.StringVar(value="0x00")
+        self.i2c_register_length_var = tk.StringVar(value="1")
+        self.i2c_clock_var = tk.StringVar(value="0")
+        self.i2c_timeout_var = tk.StringVar(value="0")
+        self.i2c_repeated_start_var = tk.BooleanVar(value=True)
+        self.i2c_write_length_var = tk.StringVar(value="")
+        self.i2c_write_data_info_var = tk.StringVar(value="")
+        self.i2c_write_status_var = tk.StringVar(value="")
+        self.i2c_read_length_var = tk.StringVar(value="1")
+        self.i2c_read_info_var = tk.StringVar(value="")
+
         self.show_frames_var = tk.BooleanVar(value=False)
         self.status_var = tk.StringVar(value="Ready")
 
@@ -1097,6 +1120,7 @@ class PowerWriterGui:
         self._build_target_tab()
         self._build_project_tab()
         self._build_broadcast_tab()
+        self._build_i2c_tab()
         self._build_demo_tab()
 
         self._i18n_combos = [
@@ -1563,6 +1587,121 @@ class PowerWriterGui:
             tab, height=6, wrap="none", font=("Consolas", 9), state="disabled")
         self.broadcast_response.grid(row=4, column=0, sticky="nsew")
 
+    def _build_i2c_tab(self) -> None:
+        tab = ttk.Frame(self.notebook, padding=8)
+        self.notebook.add(tab, text="I2C Pass-through")
+        tab.columnconfigure(0, weight=1)
+        tab.columnconfigure(1, weight=1)
+        tab.rowconfigure(2, weight=1)
+
+        # Persistent notice: the extension is only available on specific
+        # devices/firmware and must remain visible at all times.
+        ttk.Label(
+            tab, text=I2C_EXTENSION_NOTICE, style="Bad.TLabel",
+            wraplength=1100, justify="left")\
+            .grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+
+        parameters = ttk.LabelFrame(tab, text="I2C Parameters", padding=8)
+        parameters.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+
+        ttk.Label(parameters, text="Slave address:")\
+            .grid(row=0, column=0, sticky="w")
+        ttk.Entry(parameters, textvariable=self.i2c_slave_var, width=10)\
+            .grid(row=0, column=1, sticky="w", padx=(4, 12))
+        ttk.Checkbutton(parameters, text="10-bit address",
+                        variable=self.i2c_ten_bit_var)\
+            .grid(row=0, column=2, sticky="w", padx=(0, 12))
+        ttk.Label(parameters, text="Register address:")\
+            .grid(row=0, column=3, sticky="w")
+        ttk.Entry(parameters, textvariable=self.i2c_register_var, width=12)\
+            .grid(row=0, column=4, sticky="w", padx=(4, 12))
+        ttk.Label(parameters, text="Register length:")\
+            .grid(row=0, column=5, sticky="w")
+        ttk.Entry(parameters, textvariable=self.i2c_register_length_var, width=4)\
+            .grid(row=0, column=6, sticky="w", padx=(4, 12))
+        ttk.Label(parameters, text="Clock (kHz):")\
+            .grid(row=0, column=7, sticky="w")
+        ttk.Entry(parameters, textvariable=self.i2c_clock_var, width=8)\
+            .grid(row=0, column=8, sticky="w", padx=(4, 12))
+        ttk.Label(parameters, text="Timeout (ms):")\
+            .grid(row=0, column=9, sticky="w")
+        ttk.Entry(parameters, textvariable=self.i2c_timeout_var, width=8)\
+            .grid(row=0, column=10, sticky="w", padx=(4, 0))
+
+        ttk.Checkbutton(parameters, text="Repeated START (for reads)",
+                        variable=self.i2c_repeated_start_var)\
+            .grid(row=1, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Label(
+            parameters,
+            text="0 = default: clock 100 kHz, timeout 1000 ms; "
+                 "register length 0..4; data length 0..256.",
+            style="Hint.TLabel")\
+            .grid(row=1, column=3, columnspan=8, sticky="w", pady=(8, 0))
+
+        write = ttk.LabelFrame(tab, text="I2C Write", padding=8)
+        write.grid(row=2, column=0, sticky="nsew", padx=(0, 4))
+        write.columnconfigure(0, weight=1)
+
+        ttk.Label(write, text="Write data (hex, e.g. 01 02 0A):")\
+            .grid(row=0, column=0, sticky="w")
+        self.i2c_write_text = tk.Text(
+            write, height=5, wrap="word", font=("Consolas", 10))
+        self.i2c_write_text._i18n_skip = True
+        self.i2c_write_text.grid(row=1, column=0, sticky="ew", pady=(4, 2))
+        self.i2c_write_text.bind("<<Modified>>", self._on_i2c_write_data_changed)
+        self.i2c_write_data_info_label = ttk.Label(
+            write, textvariable=self.i2c_write_data_info_var, style="Hint.TLabel")
+        self.i2c_write_data_info_label._i18n_skip = True
+        self.i2c_write_data_info_label.grid(row=2, column=0, sticky="w")
+
+        load = ttk.Frame(write)
+        load.grid(row=3, column=0, sticky="ew", pady=(6, 0))
+        self.i2c_load_button = ttk.Button(
+            load, text="Load from file...", command=self._i2c_load_write_file)
+        self.i2c_load_button.pack(side="left")
+        ttk.Label(load, text="Write length (empty = all):")\
+            .pack(side="left", padx=(12, 4))
+        ttk.Entry(load, textvariable=self.i2c_write_length_var, width=8)\
+            .pack(side="left")
+
+        actions = ttk.Frame(write)
+        actions.grid(row=4, column=0, sticky="ew", pady=(8, 0))
+        self.i2c_write_button = ttk.Button(
+            actions, text="Write", command=self._i2c_write)
+        self.i2c_write_button.pack(side="left")
+        self.i2c_write_status_label = ttk.Label(
+            actions, textvariable=self.i2c_write_status_var)
+        self.i2c_write_status_label._i18n_skip = True
+        self.i2c_write_status_label.pack(side="left", padx=(12, 0))
+
+        read = ttk.LabelFrame(tab, text="I2C Read", padding=8)
+        read.grid(row=2, column=1, sticky="nsew", padx=(4, 0))
+        read.columnconfigure(1, weight=1)
+        read.rowconfigure(2, weight=1)
+
+        ttk.Label(read, text="Read length:").grid(row=0, column=0, sticky="w")
+        ttk.Entry(read, textvariable=self.i2c_read_length_var, width=8)\
+            .grid(row=0, column=1, sticky="w", padx=(4, 8))
+        self.i2c_read_button = ttk.Button(
+            read, text="Read", command=self._i2c_read)
+        self.i2c_read_button.grid(row=0, column=2, padx=(0, 8))
+        self.i2c_save_button = ttk.Button(
+            read, text="Save read data...", command=self._save_i2c_read,
+            state="disabled")
+        self.i2c_save_button.grid(row=0, column=3)
+
+        self.i2c_read_info_label = ttk.Label(
+            read, textvariable=self.i2c_read_info_var, style="Hint.TLabel")
+        self.i2c_read_info_label._i18n_skip = True
+        self.i2c_read_info_label.grid(row=1, column=0, columnspan=4,
+                                      sticky="w", pady=(6, 0))
+        self.i2c_read_text = scrolledtext.ScrolledText(
+            read, height=10, wrap="none", font=("Consolas", 9), state="disabled")
+        self.i2c_read_text._i18n_skip = True
+        self.i2c_read_text.grid(row=2, column=0, columnspan=4,
+                                sticky="nsew", pady=(4, 0))
+        self._update_i2c_write_data_info()
+
     def _build_demo_tab(self) -> None:
         tab = ttk.Frame(self.notebook, padding=12)
         self.notebook.add(tab, text="Sample Workflow")
@@ -1712,6 +1851,15 @@ class PowerWriterGui:
         if hasattr(self, "language_combo"):
             self.language_combo.configure(
                 state="disabled" if self.busy else "readonly")
+        if hasattr(self, "i2c_write_button"):
+            i2c_ready = "normal" if connected and not self.busy else "disabled"
+            self.i2c_write_button.configure(state=i2c_ready)
+            self.i2c_read_button.configure(state=i2c_ready)
+            self.i2c_load_button.configure(
+                state="disabled" if self.busy else "normal")
+            self.i2c_save_button.configure(
+                state="normal" if self._last_i2c_read and not self.busy
+                else "disabled")
 
     def _set_conn_status(self, template: str, *args, ok: bool = False,
                          busy: bool = False) -> None:
@@ -2795,6 +2943,252 @@ class PowerWriterGui:
             text += "\n\n" + hexdump(response.data)
             self.broadcast_response.insert("1.0", text)
         self.broadcast_response.configure(state="disabled")
+
+    # ==================================================================
+    # I2C pass-through extension (chip-specific)
+    # ==================================================================
+    def _update_i2c_write_data_info(self) -> None:
+        if not hasattr(self, "i2c_write_text"):
+            return
+        raw = self.i2c_write_text.get("1.0", "end")
+        try:
+            data = parse_hex_bytes(raw)
+        except ValueError as exc:
+            self.i2c_write_data_info_var.set(
+                self._t("Invalid hex format: %s", self._t(str(exc))))
+            return
+        self.i2c_write_data_info_var.set(self._t("%d bytes", len(data)))
+
+    def _on_i2c_write_data_changed(self, _event=None) -> None:
+        widget = self.i2c_write_text
+        if not widget.edit_modified():
+            return
+        widget.edit_modified(False)
+        self._update_i2c_write_data_info()
+
+    def _parse_i2c_common(self) -> tuple[int, int, int, int, int, bool]:
+        """Parse and validate shared I2C parameters on the Tk thread."""
+        slave = self._parse_target_int(self.i2c_slave_var, "Slave address")
+        register_address = self._parse_target_int(
+            self.i2c_register_var, "Register address")
+        register_length = self._parse_target_int(
+            self.i2c_register_length_var, "Register length")
+        clock_khz = self._parse_target_int(self.i2c_clock_var, "Clock")
+        timeout_ms = self._parse_target_int(self.i2c_timeout_var, "Timeout")
+        ten_bit = bool(self.i2c_ten_bit_var.get())
+        if ten_bit:
+            if not 0 <= slave <= 0x3FF:
+                raise ValueError(self._t(
+                    "10-bit I2C slave address must be 0x000..0x3FF"))
+        elif not 0 <= slave <= 0x7F:
+            raise ValueError(self._t(
+                "7-bit I2C slave address must be 0x00..0x7F"))
+        if not 0 <= register_length <= POWERWRITER_AT_I2C_REGISTER_MAX_BYTES:
+            raise ValueError(self._t(
+                "I2C register length must be 0..%d",
+                POWERWRITER_AT_I2C_REGISTER_MAX_BYTES))
+        if register_length > 0:
+            maximum = (1 << (register_length * 8)) - 1
+            if not 0 <= register_address <= maximum:
+                raise ValueError(self._t(
+                    "I2C register address does not fit in %d byte(s)",
+                    register_length))
+        if not 0 <= clock_khz <= POWERWRITER_AT_I2C_CLOCK_MAX_KHZ:
+            raise ValueError(self._t(
+                "I2C clock must be 0..%d kHz",
+                POWERWRITER_AT_I2C_CLOCK_MAX_KHZ))
+        if not 0 <= timeout_ms <= POWERWRITER_AT_I2C_TIMEOUT_MAX_MS:
+            raise ValueError(self._t(
+                "I2C timeout must be 0..%d ms",
+                POWERWRITER_AT_I2C_TIMEOUT_MAX_MS))
+        return slave, register_address, register_length, clock_khz, timeout_ms, ten_bit
+
+    def _i2c_load_write_file(self) -> None:
+        if self.busy:
+            messagebox.showinfo(
+                self._t("Please wait"),
+                self._t("The previous operation has not finished"))
+            return
+        path = filedialog.askopenfilename(
+            title=self._t("Select I2C write data file"),
+            filetypes=[
+                (self._t("Binary files"), "*.bin *.img"),
+                (self._t("All files"), "*.*"),
+            ],
+        )
+        if not path:
+            return
+        try:
+            data = Path(path).read_bytes()
+        except OSError as exc:
+            messagebox.showerror(
+                self._t("File error"),
+                self._t("Failed to read file: %s", exc))
+            return
+        if not data:
+            messagebox.showerror(
+                self._t("File error"), self._t("File is empty"))
+            return
+        self.i2c_write_text.delete("1.0", "end")
+        self.i2c_write_text.insert(
+            "1.0", " ".join("%02X" % value for value in data))
+        self.i2c_write_text.edit_modified(False)
+        self._update_i2c_write_data_info()
+        self._append_log(
+            "info", self._t("Loaded %d bytes from %s", len(data), path))
+
+    def _i2c_write(self) -> None:
+        if self.client is None or not self.client.is_open:
+            messagebox.showwarning(
+                self._t("Not connected"),
+                self._t("Connect the PowerWriter device first"))
+            return
+        try:
+            (slave, register_address, register_length, clock_khz,
+             timeout_ms, ten_bit) = self._parse_i2c_common()
+        except ValueError as exc:
+            messagebox.showerror(self._t("Invalid parameter"), str(exc))
+            return
+        raw = self.i2c_write_text.get("1.0", "end")
+        try:
+            data = parse_hex_bytes(raw)
+        except ValueError as exc:
+            messagebox.showerror(
+                self._t("Data format error"),
+                self._t("Invalid hex format: %s", self._t(str(exc))))
+            return
+        write_length_text = self.i2c_write_length_var.get().strip()
+        if write_length_text:
+            try:
+                write_length = int(write_length_text, 0)
+            except ValueError:
+                messagebox.showerror(
+                    self._t("Invalid parameter"),
+                    self._t("%s must be an integer (0x prefix supported)",
+                            self._t("Write length")))
+                return
+            if not 0 <= write_length <= POWERWRITER_AT_I2C_PAGE_SIZE:
+                messagebox.showerror(
+                    self._t("Invalid parameter"),
+                    self._t("Write length must be 0..%d",
+                            POWERWRITER_AT_I2C_PAGE_SIZE))
+                return
+            if write_length > len(data):
+                messagebox.showerror(
+                    self._t("Invalid parameter"),
+                    self._t(
+                        "Write length must not exceed the input data (%d bytes)",
+                        len(data)))
+                return
+            data = data[:write_length]
+        elif len(data) > POWERWRITER_AT_I2C_PAGE_SIZE:
+            messagebox.showerror(
+                self._t("Invalid parameter"),
+                self._t("I2C write data must be at most %d bytes",
+                        POWERWRITER_AT_I2C_PAGE_SIZE))
+            return
+        flags = int(I2cFlag.TEN_BIT_ADDRESS) if ten_bit else 0
+        payload = bytes(data)
+        self.i2c_write_status_var.set("")
+
+        def task():
+            try:
+                self.client.i2c_write(
+                    slave, payload, register_address=register_address,
+                    register_length=register_length, flags=flags,
+                    clock_khz=clock_khz, timeout_ms=timeout_ms)
+            except Exception:
+                self._post(lambda: self.i2c_write_status_var.set(
+                    self._t("I2C write failed")))
+                raise
+            self._post(lambda: self._i2c_write_succeeded(len(payload)))
+
+        self._run(task)
+
+    def _i2c_write_succeeded(self, byte_count: int) -> None:
+        message = self._t("I2C write completed (%d bytes)", byte_count)
+        self.i2c_write_status_var.set(message)
+        self._append_log("info", message)
+
+    def _i2c_read(self) -> None:
+        if self.client is None or not self.client.is_open:
+            messagebox.showwarning(
+                self._t("Not connected"),
+                self._t("Connect the PowerWriter device first"))
+            return
+        try:
+            (slave, register_address, register_length, clock_khz,
+             timeout_ms, ten_bit) = self._parse_i2c_common()
+            length = self._parse_target_int(
+                self.i2c_read_length_var, "Read length")
+        except ValueError as exc:
+            messagebox.showerror(self._t("Invalid parameter"), str(exc))
+            return
+        if not 1 <= length <= POWERWRITER_AT_I2C_PAGE_SIZE:
+            messagebox.showerror(
+                self._t("Invalid parameter"),
+                self._t("Read length must be 1..%d",
+                        POWERWRITER_AT_I2C_PAGE_SIZE))
+            return
+        flags = int(I2cFlag.TEN_BIT_ADDRESS) if ten_bit else 0
+        if self.i2c_repeated_start_var.get():
+            flags |= int(I2cFlag.REPEATED_START)
+        self.i2c_read_info_var.set("")
+
+        def task():
+            try:
+                data = self.client.i2c_read(
+                    slave, length, register_address=register_address,
+                    register_length=register_length, flags=flags,
+                    clock_khz=clock_khz, timeout_ms=timeout_ms)
+            except Exception:
+                self._post(lambda: self.i2c_read_info_var.set(
+                    self._t("I2C read failed")))
+                raise
+            self._post(lambda d=data: self._show_i2c_read(
+                slave, register_address, d))
+
+        self._run(task)
+
+    def _show_i2c_read(self, slave_address: int,
+                       register_address: int, data: bytes) -> None:
+        self._last_i2c_read = bytes(data)
+        text = hexdump(self._last_i2c_read, register_address)
+        self.i2c_read_text.configure(state="normal")
+        self.i2c_read_text.delete("1.0", "end")
+        self.i2c_read_text.insert("1.0", text)
+        self.i2c_read_text.configure(state="disabled")
+        message = self._t("I2C read completed (%d bytes)", len(data))
+        self.i2c_read_info_var.set(message)
+        self._append_log("info", message)
+        self._update_conn_buttons()
+
+    def _save_i2c_read(self) -> None:
+        if not self._last_i2c_read:
+            messagebox.showinfo(
+                self._t("No data"),
+                self._t("Read the I2C data first"))
+            return
+        data = self._last_i2c_read
+        path = filedialog.asksaveasfilename(
+            title=self._t("Save I2C read data"), defaultextension=".bin",
+            initialfile="i2c_read.bin",
+            filetypes=[
+                (self._t("Binary files"), "*.bin"),
+                (self._t("All files"), "*.*"),
+            ],
+        )
+        if not path:
+            return
+        try:
+            Path(path).write_bytes(data)
+        except OSError as exc:
+            messagebox.showerror(
+                self._t("File error"),
+                self._t("Failed to save file: %s", exc))
+            return
+        self._append_log(
+            "info", self._t("Saved %d bytes to %s", len(data), path))
 
     # ==================================================================
     # Sample workflow

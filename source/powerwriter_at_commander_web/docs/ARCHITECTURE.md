@@ -14,8 +14,10 @@ AtTransport
 
 ## Layers
 
-- `src/core/constants.ts`: command IDs, limits, reset/config/broadcast enums.
-- `src/core/protocol.ts`: frame encode/decode, command property codecs, parser.
+- `src/core/constants.ts`: command IDs (including the I2C pass-through extension 501/502 and its
+  flags/status/error codes), limits, reset/config/broadcast enums.
+- `src/core/protocol.ts`: frame encode/decode, command property codecs (including the variable-size
+  I2C request and fixed 268-byte I2C response), parser.
 - `src/core/client.ts`: high-level API and serialized command queue.
 - `src/transport/webSerial.ts`: Web Serial wrapper, permission list, reconnect events.
 - `src/transport/mock.ts`: in-memory device for regression tests and demo mode.

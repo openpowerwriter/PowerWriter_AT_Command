@@ -3,6 +3,9 @@
 > [!IMPORTANT]
 > PowerWriter AT is disabled by default. Before using this tool, open the PowerWriter client software and enable AT under **Settings → Device Preferences**. Otherwise, the device may not be discovered or the AT serial connection cannot be established.
 
+> [!WARNING]
+> Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+
 PowerWriter AT Web is a browser client for the PowerWriter® AT interface. It uses the Web Serial API and does not require Python, .NET, or a local service.
 
 ## Browser support
@@ -51,7 +54,63 @@ Auto reconnect also retries after a physical replug. With multiple authorized de
 - **Online Operations**: target connect/status/ID, reset, erase, read/write memory, OptionByte, factory firmware. Memory reads use an address / 16-byte-per-line / ASCII dump, display the first 64 KiB, and can be saved as `.bin` for the full content.
 - **Offline Programming**: project information/load/disable, offline start/status, project switch, barcode start.
 - **Broadcast**: text or hex data, direction, full-frame option, wait for response.
+- **I2C**: extension command I2C read/write page with warning banner, shared parameters, hex input,
+  binary file loading, hex dump buffer and binary save (see below).
 - **Sample Workflow**: safe and destructive full workflows with batch settings.
+
+## I2C pass-through (extension command)
+
+> [!WARNING]
+> Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+
+The left sidebar includes an **I2C** tab. Deep links are supported: `?tab=i2c` opens the I2C page directly
+(for example `https://<site>/?tab=i2c`; it can be combined with `?demo=1`, `?theme=dark`, etc.).
+
+A fixed warning banner at the top of the page states the extension restriction. Confirm that the PowerWriter
+device firmware supports extension commands 501/502 before use; unsupported devices report NotSupported.
+
+Page layout (one unified read/write page):
+
+- **Shared parameters**: slave address (unshifted, decimal or `0x` hex), 10-bit address, register address,
+  register length (0..4), clock kHz (0 = default 100 kHz, max 3400), timeout ms (0 = default 1000 ms, max
+  60000), and the Repeated START option for reads (enabled by default; disable for STOP + START).
+- **Write area**: hex data input, load binary file, optional write length, **Write** button.
+  With no write data: register length 1 (default) writes the register pointer only; register length 0
+  performs an address probe.
+- **Read area**: read length (1..256), **Read** button, hex dump buffer (address / hex / ASCII columns),
+  and a button to save the read data as a binary file.
+- **File load/save**: binary files are loaded through the browser file picker (the page has no arbitrary
+  filesystem access); saving read data downloads a binary file.
+- **Gating and errors**: read/write controls are disabled while disconnected or busy; invalid parameters,
+  NACK, timeout, bus error and not-supported failures are reported in the UI and logged; enable
+  communication-frame logging to see raw TX/RX frame bytes.
+
+Typical steps:
+
+1. Connect a device whose firmware supports the I2C pass-through extension (or open `?demo=1` to exercise
+   the UI and protocol flow with the built-in simulated device).
+2. Select the **I2C** tab (or open the page with `?tab=i2c`) and read the warning banner.
+3. Fill in the shared parameters (for example slave `0x50`, register `0x10`, register length `1`).
+4. Write: enter hex data (for example `DEADBEEF`) or load a binary file, optionally set the write length,
+   and click **Write**.
+5. Read: enter a read length and click **Read**, inspect the dump buffer, and save it as a `.bin` file if
+   needed.
+
+Example: write 4 bytes and read them back
+
+1. On the I2C page set slave `0x50`, register `0x10`, register length `1`.
+2. Enter `DEADBEEF` and click **Write**; the log shows write completion.
+3. Set read length `4` and click **Read**; the dump shows `DE AA BE EF` and the ASCII column.
+4. Click save to download the read data as a binary file; for raw direct transfers set register length to `0`.
+
+Limitations and notes:
+
+- At most 256 bytes per read/write call (up to 4 register-prefix bytes plus 256 data bytes); the page does
+  not split larger transfers automatically.
+- Writes take effect on the I2C bus immediately with no confirmation.
+- Only specific devices/firmware support the extension; not guaranteed on all devices.
+- Demo/mock mode (`?demo=1`) and automated tests only verify the UI and protocol flow and are not hardware
+  validation; real I2C bus behavior must be validated on a real device that supports the extension.
 
 ## Log
 The log dock is fixed at the bottom of the right content area and stays visible while switching pages. It follows the Python GUI format `[time] [level] message` and colors each line by level: debug gray, info text color, warning orange, and error red. New entries scroll into view automatically. The toolbar can show communication frames, save the visible log, or clear it. When communication frames are shown, TX/RX entries include the complete raw frame bytes in hexadecimal for PLC or other binary-sequence integrations.
@@ -64,10 +123,12 @@ The log dock is fixed at the bottom of the right content area and stays visible 
 - The browser and a native GUI/CLI cannot use the same serial port simultaneously.
 - Multiple devices with the same VID/PID require user selection.
 - Destructive operations must be confirmed.
+- The I2C pass-through extension is available only on specific device firmware; one call is limited to
+  256 bytes (no automatic chunking) and writes take effect immediately.
 
 ## Demo mode
 
-Open `?demo=1` to connect a built-in simulated device. Demo mode verifies the UI and protocol flow but is not a hardware test.
+Open `?demo=1` to connect a built-in simulated device. Demo mode verifies the UI and protocol flow but is not a hardware test; this also applies to the I2C page.
 
 ## Build and test
 

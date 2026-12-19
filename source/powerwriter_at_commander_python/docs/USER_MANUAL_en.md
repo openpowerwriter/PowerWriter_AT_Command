@@ -3,6 +3,9 @@
 > [!IMPORTANT]
 > PowerWriter AT is disabled by default. Before using this tool, open the PowerWriter client software and enable AT under **Settings → Device Preferences**. Otherwise, the device may not be discovered or the AT serial connection cannot be established.
 
+> [!WARNING]
+> Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+
 > Version 1.0.0. The Windows / Linux / macOS native C++ CLIs and the C# CLI follow the
 > same command behavior. Platform-specific notes are in each directory's README and in
 > [CLI Reference](../../../doc/CLI_REFERENCE.md).
@@ -13,7 +16,10 @@
   online read/write/erase, OptionByte, reset, offline projects, barcode start, broadcast,
   factory tests and the sample workflow.
 - **GUI**: device information, configuration, online operations, offline programming,
-  broadcast, sample workflow and logs.
+  I2C read/write, broadcast, sample workflow and logs.
+- **I2C pass-through (extension command)**: the `i2c-write` / `i2c-read` CLI commands and the
+  GUI **I2C** page provide standard I2C read/write pass-through. Only specific chips/devices
+  and firmware support it; confirm with technical support before use.
 - **Protocol core**: framing, CRC32, AES128-CBC, timeouts and response validation are
   implemented once in the C core.
 - **Encrypted sessions**: `--encrypt` with optional key/IV.
@@ -100,6 +106,7 @@ devices cause a prompt and exit code 2.
 | Online | `connect`, `status`, `id`, `read`, `write`, `write-prepare`, `erase`, `erase-sector`, `ob-read`, `ob-write-vendor`, `ob-write-user`, `reset` |
 | Offline | `project-info`, `project-load`, `project-disable`, `offline-start`, `offline-start-with-barcode` (alias `barcode-start`), `offline-status`, `project-switch` |
 | Other | `broadcast`, `factory-sram`, `factory-flash`, `benchmark` |
+| I2C extension | `i2c-write`, `i2c-read` (only specific chips/devices; see section 4.9) |
 
 See [CLI Reference](../../../doc/CLI_REFERENCE.md) for the complete parameter contract.
 
@@ -138,6 +145,8 @@ python powerwriter_at_cli.py --port COM23 -write -addr 0x08001000 -f app.bin
 python powerwriter_at_cli.py --port COM23 -prj-ld -f project.pkg
 python powerwriter_at_cli.py --port COM23 -start
 python powerwriter_at_cli.py --port COM23 -bcst -data hello -dir usbtouart
+python powerwriter_at_cli.py --port COM23 -i2c-write -slave 0x50 -register 0x10 -data A5
+python powerwriter_at_cli.py --port COM23 -i2c-read -slave 0x50 -register 0x10 -s 4
 ```
 
 ### 4.6 Recommended flow
@@ -176,6 +185,101 @@ python powerwriter_at_cli.py --port COM23 -setcfg -f config.json
 - Progress goes to stderr; results go to stdout.
 - `--port tcp://...` is for tests and the simulator only.
 
+### 4.9 I2C pass-through (extension command)
+
+> [!WARNING]
+> Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+
+`i2c-write` and `i2c-read` send one standard I2C transaction through the device extension command
+`ATCmdI2cTransfer` (501): 7/10-bit addressing, 0..4 register-prefix bytes, up to 256 write or read bytes,
+Repeated START or STOP+START. Devices/firmware without the extension report NotSupported.
+See the [CLI Reference](../../../doc/CLI_REFERENCE.md) for the full contract and the
+[I2C pass-through device guide](../../../doc/I2C_PASSTHROUGH_DEVICE.md) for device firmware details.
+
+**Common options:**
+
+| Command | Option | Description |
+| --- | --- | --- |
+| `i2c-write` | `--slave ADDR` (required) | Unshifted slave address; add `--ten-bit` for 10-bit addresses |
+| | `--register ADDR` / `--register-length N` | Register-prefix value (default 0) and byte count (default 1, 0..4, sent MSB first) |
+| | `--data HEX` or `-f FILE` | Inline hex data or binary file (mutually exclusive); neither means no data |
+| | `--length N` | Optional bytes to write (0..256, default all input) |
+| | `--clock KHZ` / `--timeout MS` | 0 means default 100 kHz / 1000 ms; max 3400 kHz / 60000 ms |
+| `i2c-read` | `--slave ADDR` (required) | Slave address; add `--ten-bit` for 10-bit addresses |
+| | `--register ADDR` / `--register-length N` | Same as write |
+| | `--length N` (required) | Bytes to read, 1..256 |
+| | `--no-repeated-start` | Use STOP + START for the read phase (default: Repeated START) |
+| | `-o FILE` | Save read data as a binary file; otherwise print a hex dump |
+| | `--clock KHZ` / `--timeout MS` | Same as write |
+
+**Examples:**
+
+```bash
+# Single-byte write, continuous write, single/continuous read
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 \
+  --register 0x1234 --register-length 2 --data DEADBEEF
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4
+
+# Register-pointer-only write (no data), then direct read reusing the pointer; address probe
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register-length 0 --length 4
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register-length 0
+
+# Direct raw write/read (no register prefix)
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register-length 0 --data 0102
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register-length 0 --length 8
+
+# Repeated START versus STOP + START
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4 --no-repeated-start
+
+# 10-bit address
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x2A5 --ten-bit --data 01
+
+# Write the first 16 bytes of a binary file; save read data to a file
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x20 \
+  -f payload.bin --length 16 --clock 400 --timeout 2000
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x20 --length 16 -o readback.bin
+```
+
+**Output and limitations:**
+
+- Write success prints `I2C write complete: slave=0x%X, register=0x%X, register-length=%d, data=%d byte(s), clock=%u kHz, timeout=%u ms`
+  (effective clock/timeout values; `register=0x0` when register-length is 0);
+- Read success: `Saved %d bytes to %s` with `-o`, otherwise a hex dump at base 0;
+- One call transfers at most 256 read/write bytes (write phase up to 4 prefix + 256 data bytes) with
+  **no automatic chunking**; split larger transfers in your application;
+- I2C writes take effect on the bus immediately and have no confirmation prompt;
+- Failures (out-of-range parameters, device NACK/timeout/bus error/not supported, etc.) print an error
+  and exit with code 1; argument parse errors (missing required options, `--data` with `-f`, etc.) exit 2.
+
+**Renesas RRW30100 usage sketch** (slave 0x49; register order only, board-level voltage/timing applies):
+
+```bash
+# Unlock: 0x31=0x3E, 0x32=0x59
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x31 --data 3E
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x32 --data 59
+# Byte-mode OTP write: 0x46=0x10; address 0x44/0x45; data 0x40; status 0x33, FIFO 0x37
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x46 --data 10
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x44 --data 0000
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x40 --data 5A
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x33 --length 1
+# OTP word read: write address low/high + 0x20 to 0x44..0x46, then read 4 bytes at 0x40
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x44 --data 000020
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x40 --length 4
+# RAM mode: length-1 at 0x36/0x37, 0x46=0xE0, 4-byte words at 0x40..0x43, status 0x48
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x36 --data 00
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x37 --data 0F
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x46 --data E0
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x40 --data 10203040
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x48 --length 1
+# CRC: 0x46=0xA0, poll 0x46 for 0xA6/0xA4, CRC registers 0x52..0x55
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x46 --data A0
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x46 --length 1
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x52 --length 4
+```
+
 ## 5. GUI
 
 ```bash
@@ -202,6 +306,7 @@ Encrypted sessions can be configured here.
 | Device Config | read/write configuration, set AT baud rate |
 | Online Operations | connect, status, ID, read/write, erase, OptionByte, reset, factory firmware |
 | Offline Programming | project info, load, disable, start, status, switch, barcode start |
+| I2C | I2C read/write (extension command): warning banner, shared parameters, write data/file, read dump and save |
 | Broadcast | send and receive broadcast data |
 | Sample Workflow | full workflow matching `powerwriter_at_samples.c` |
 | Log | communication frames, errors and progress; can be saved |
@@ -215,6 +320,47 @@ Encrypted sessions can be configured here.
 5. Start offline programming and monitor status.
 
 ![Batch test settings](images/gui_08_batch_settings.png)
+
+### 5.5 I2C page
+
+> [!WARNING]
+> Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+
+The **I2C** page combines read and write in a single unified page with the extension warning banner at the
+top. Confirm first that the PowerWriter device firmware supports extension commands 501/502; otherwise
+operations fail with a not-supported error.
+
+Page layout:
+
+- **Shared parameters**: slave address (decimal or `0x` hex), 10-bit address, register address, register
+  length (0..4), clock kHz (0 = default 100 kHz, max 3400), timeout ms (0 = default 1000 ms, max 60000),
+  and the Repeated START option (for reads; enabled by default, disable to use STOP + START).
+- **Write area**: hex write-data input, load binary file, optional write length, **Write** button.
+  With no data: register length 1 (default) writes the register pointer only; register length 0 performs
+  an address probe.
+- **Read area**: read length (1..256), **Read** button, hex dump buffer (address / hex / ASCII columns),
+  and a button to save the read data as a binary file.
+- **Gating and errors**: read/write buttons are disabled while disconnected or busy; failures such as
+  invalid parameters, NACK, timeout, bus error or not supported are shown in a dialog and written to the
+  Log page. Writes take effect on the I2C bus immediately with no additional confirmation.
+
+Typical steps:
+
+1. Connect a device that supports the I2C pass-through extension (or use a test/simulated transport for UI
+   verification) from the connection bar.
+2. Open the **I2C** page, read the warning banner and fill in the shared parameters (for example `0x50`,
+   register `0x10`, length 1).
+3. Write: enter hex data (for example `A5` or `DEADBEEF`) or load a binary file, optionally set the write
+   length, and click **Write**.
+4. Read: enter the read length, click **Read**, inspect the hex dump, and save it as a binary file if needed.
+
+Limitations and notes:
+
+- One call transfers at most 256 bytes (write may include up to 4 register-prefix bytes). The page does not
+  chunk larger transfers automatically; split them into multiple operations.
+- Available only on specific devices/firmware; not guaranteed on all chips/devices.
+- Simulated/mock UI testing only verifies the interface and protocol flow; real I2C bus behavior must be
+  validated on a real device that supports the extension.
 
 ## 6. Walkthroughs
 
@@ -261,6 +407,16 @@ Encrypted sessions can be configured here.
 1. Send data from the Broadcast page, optionally waiting for a response.
 2. Run the safe or full workflow from Sample Workflow.
 
+### 6.7 I2C read/write (extension command, device support required)
+
+1. Confirm the device firmware supports the I2C pass-through extension (otherwise a not-supported error
+   is shown).
+2. Open the **I2C** page and set slave address `0x50`, register `0x10`, register length `1`.
+3. Enter `DEADBEEF` in the write area and click **Write**; the CLI equivalent is
+   `i2c-write --slave 0x50 --register 0x10 --data DEADBEEF`.
+4. Enter read length `4` and click **Read** to inspect and save the read data.
+5. For raw direct transfers set register length to `0`; to use STOP+START disable the Repeated START option.
+
 ## 7. FAQ
 
 | Symptom | Action |
@@ -274,10 +430,17 @@ Encrypted sessions can be configured here.
 | No response after baud-rate switch | Reopen the port at the new baud rate |
 | Encrypted session times out | Confirm encryption is enabled and key/IV match |
 | `--image` fails | Install OpenCV or use `--code` |
+| I2C reports NotSupported | Device/firmware does not implement extension commands 501/502, or 10-bit addressing/Repeated START/requested clock is unsupported; confirm with technical support |
+| I2C reports AddressNack / RegisterNack / DataNack | Check the slave address (unshifted), wiring/pull-ups, register-prefix length and whether the slave is ready |
+| I2C reports timeout | Check whether the slave holds the bus/clock-stretches too long or the bus is busy; increase `--timeout` if needed (max 60000 ms) |
+| I2C write length or data-file error | At most 256 bytes per transfer; `--length` cannot exceed the input; `--data` and `-f` are mutually exclusive |
+| I2C page buttons disabled | The device is not connected or is busy; connect and wait for the current operation to finish |
 
 ## 8. Safety
 
 - Erase, write, OptionByte and offline programming modify the target; back up first.
+- I2C writes take effect on the bus immediately (including one-time-programmable areas); confirm the
+  device supports the extension and verify the slave address and data before writing.
 - Barcode addresses must avoid the interrupt vector table and firmware region; never use
   `0x08000000`.
 - Keep AES keys and IVs out of scripts and repositories.

@@ -12,6 +12,9 @@
 | C# P/Invoke | .NET 桌面应用或服务 | .NET 7+ |
 | CLI 子进程 | 任意语言、流水线与自动化 | 发布包可执行文件 |
 
+> [!WARNING]
+> I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
 ## 1. C / C++ 集成
 
 ### 1.1 源码清单
@@ -128,6 +131,102 @@ uint32_t GetCrc32(const void *data, size_t size);
 如需运行时配置密钥，替换链接时的 `powerwriter_at_encrypt()` 实现，或直接使用 bridge
 动态库的 `powerwriter_at_bridge_set_encrypt_key_iv()`。
 
+### 1.6 I2C 透传扩展（501/502）
+
+> [!WARNING]
+> I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+协议核心在 `powerwriter_at_api.h` 提供两个业务 API 与一个状态文本函数：
+
+```c
+bool powerwriter_at_i2c_write(
+    S_ATChannel *ch,
+    uint32_t flags, uint32_t slave_address,
+    uint32_t register_address, uint32_t register_length,
+    const void *write_data, size_t write_length,
+    uint32_t clock_khz, uint32_t timeout_ms,
+    E_ATI2cStatus *status);
+
+bool powerwriter_at_i2c_read(
+    S_ATChannel *ch,
+    uint32_t flags, uint32_t slave_address,
+    uint32_t register_address, uint32_t register_length,
+    void *read_buffer, size_t read_buffer_size,
+    uint32_t requested_length, size_t *read_length,
+    uint32_t clock_khz, uint32_t timeout_ms,
+    E_ATI2cStatus *status);
+
+const char *powerwriter_at_i2c_status_text(E_ATI2cStatus status);
+```
+
+调用示例：
+
+```c
+uint8_t buffer[256];
+size_t received = 0;
+E_ATI2cStatus status = ATI2cStatusOk;
+
+/* 写：slave=0x50，register=0x10（1 字节前缀），数据 0xA5，400 kHz，总线超时 2000 ms */
+if (!powerwriter_at_i2c_write(&g_channel, ATI2cFlagNone, 0x50, 0x10, 1,
+                              "\xA5", 1, 400, 2000, &status)) {
+    E_ATCmdError error = powerwriter_at_last_error(&g_channel);
+    /* status 为 E_ATI2cStatus，error 为 E_ATCmdError */
+}
+
+/* 读：带寄存器前缀 + Repeated START，读 4 字节；默认 100 kHz / 1000 ms 传 0 即可 */
+if (powerwriter_at_i2c_read(&g_channel, ATI2cFlagRepeatedStart, 0x50, 0x10, 1,
+                            buffer, sizeof(buffer), 4, &received, 0, 0, &status)) {
+    /* 成功：buffer[0..received-1]，received == 4 */
+} else if (received > 0) {
+    /* 收到合法的设备非 OK 响应且携带部分读数据：buffer[0..received-1] 有效 */
+}
+```
+
+参数与边界（与 CLI/GUI 共用同一契约）：
+
+| 参数 | 取值范围 / 默认值 | 说明 |
+| --- | --- | --- |
+| `flags` | `ATI2cFlagTenBitAddress`(0x01)、`ATI2cFlagRepeatedStart`(0x02) | 写 API 仅接受 `TenBitAddress`（传 `RepeatedStart` 被判非法）；读 API 两者均可 |
+| `slave_address` | 7 位 `0x00`..`0x7F`；10 位 `0x000`..`0x3FF`（置 10 位标志） | 未左移地址，驱动负责加 R/W 位 |
+| `register_address` / `register_length` | `length` 0..4；`address` 的低 `length` 字节按 MSB 在前发送 | `length=0` 忽略 `address` 且不发前缀；1..3 字节时值不得越出该长度 |
+| `write_data` / `write_length` | 0..256；`write_length=0` 时 `write_data` 可为 NULL | 写数据最多一页（256 字节）；`register_length=0` 且 `write_length=0` 为地址探测；`register_length>0` 且 `write_length=0` 为仅写寄存器指针 |
+| `read_buffer` / `read_buffer_size` / `requested_length` / `read_length` | `requested_length` 1..256；`read_buffer_size >= requested_length` | 缓冲区与 `read_length` 指针不能为空；`read_length` 输出实际有效字节数 |
+| `clock_khz` | 0..3400；0 = 默认 100 kHz | 请求 SCL 频率（kHz）；设备不支持该频率时返回 `ATI2cStatusNotSupported` |
+| `timeout_ms` | 0..60000；0 = 默认 1000 ms | 设备总线超时（ms）；主机等待超时 = `5000 + 有效超时` ms |
+
+- 单次调用最多写 256 字节数据（加最多 4 字节寄存器前缀，总线上写阶段最多 260 字节）或读 256 字节；
+  **不会自动分包**，更长的连续传输由应用拆成多次调用。
+- 写操作直接作用于总线并立即生效。
+- `ATI2cFlagRepeatedStart` 仅在写阶段与读阶段同时存在时生效；直接读（无寄存器前缀）时忽略。
+
+返回值与状态/错误处理：
+
+- 两个 API 仅在设备返回 `ATI2cStatusOk`（且长度完整一致）时返回 `true`；其它情况返回 `false`。
+- `status` 为可选输出，接收 `E_ATI2cStatus`（0..10 以及主机侧 `ATI2cStatusUnknown`）；
+  `powerwriter_at_last_error(&g_channel)` 给出 `E_ATCmdError`。新增错误码：
+  `ATErrorI2cInvalidParameter(100)`、`ATErrorI2cAddressNack(101)`、`ATErrorI2cRegisterNack(102)`、
+  `ATErrorI2cDataNack(103)`、`ATErrorI2cBusError(104)`、`ATErrorI2cArbitrationLost(105)`、
+  `ATErrorI2cNotSupported(106)`；原有错误码（如 `ATErrorTimeout(13)`、`ATErrorBusy(3)`、
+  `ATErrorSize(37)`、`ATErrorPacket(39)`、`ATErrorCmd(43)`、`ATErrorNullValue(44)`）复用。
+- 设备状态到 `lastError` 的映射：0→0、1→100、2→101、3→102、4→103、5→13、6→104、7→105、8→106、
+  9→3、10 或未知/畸形响应→39。
+- **部分读行为**：如果收到合法的 502 响应但设备状态非 OK 且 `m_readLength > 0`，API 返回 `false`，
+  `status` 为对应失败状态，`read_buffer` 前 `*read_length` 字节为失败前的部分读数据（`*read_length` 为实际字节数）。
+  传输层失败（无有效响应、响应类型/长度畸形、主机等待超时等）时 `read_buffer` 保持不变且 `*read_length = 0`。
+- 参数非法时不会发送任何命令：本地校验失败 `status = ATI2cStatusInvalidParameter`，
+  `lastError` 为 `ATErrorI2cInvalidParameter(100)`（越界/未知标志等）、`ATErrorSize(37)`
+  （`write_length > 256` 或 `read_buffer_size < requested_length`）或 `ATErrorNullValue(44)`（空指针）；
+  读 API 的 `requested_length` 为 0 或 >256 时为 `ATErrorI2cInvalidParameter(100)`。
+- 设备未实现扩展（对 501 回复 `ATCmdStatusError(ATErrorCmd=43)`）：API 返回 `false`，
+  `status = ATI2cStatusNotSupported`，`lastError = ATErrorCmd(43)`。
+- 线程模型：协议核心不提供内部互斥；同一 `S_ATChannel` 上一次只能有一条命令在途。
+  接收线程只调用 `powerwriter_at_datain`，命令线程串行调用包括 `i2c_write/read` 在内的 API，
+  不要与其它 API 并发调用。
+- 上层应用应优先使用业务 API（C 核心 `powerwriter_at_i2c_*`、Python `PowerWriterAT.i2c_*`、
+  CLI/GUI）；`S_ATCmdI2cTransfer` / `S_ATCmdRspI2cTransfer` 是线协议结构，仅在实现自有主机/设备固件时直接使用。
+- 设备端实现要点（校验、转发流程、状态码、示例与测试）见
+  [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
+
 ## 2. Python 集成
 
 ### 2.1 高层客户端
@@ -177,7 +276,70 @@ int   powerwriter_at_bridge_feed(void *handle, const uint8_t *data, uint32_t siz
 
 Python 的 `powerwriter_at.ffi.Bridge` 与 C# 的 `Bridge.cs` 都是该 ABI 的封装，可作为其他语言的参考。
 
-### 2.3 文件与打包
+I2C 透传扩展的 bridge 导出（`powerwriter_at_bridge.h`，扩展命令仅特定设备/固件支持）：
+
+```c
+int powerwriter_at_bridge_i2c_write(
+    void *handle, uint32_t flags, uint32_t slave_address,
+    uint32_t register_address, uint32_t register_length,
+    const uint8_t *data, uint32_t data_length,
+    uint32_t clock_khz, uint32_t timeout_ms, uint32_t *status);
+
+int powerwriter_at_bridge_i2c_read(
+    void *handle, uint32_t flags, uint32_t slave_address,
+    uint32_t register_address, uint32_t register_length,
+    uint8_t *buffer, uint32_t buffer_size, uint32_t requested_length,
+    uint32_t *actual_length, uint32_t clock_khz, uint32_t timeout_ms,
+    uint32_t *status);
+```
+
+返回 1 表示 `ATI2cStatusOk`，0 表示失败；`status` 输出 `E_ATI2cStatus` 线值（可选）；
+失败后通过 `powerwriter_at_bridge_last_error(handle)` 查询 `E_ATCmdError`。参数与状态语义与 1.6 节完全一致。
+
+### 2.3 I2C 透传扩展
+
+> [!WARNING]
+> I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+```python
+from powerwriter_at import PowerWriterAT, I2cFlag, PowerWriterI2cError
+
+with PowerWriterAT() as device:
+    device.open_serial("COM23", baudrate=9600)
+
+    # 写：register=0x10，写 1 字节 0xA5，400 kHz
+    device.i2c_write(0x50, b"\xA5", register_address=0x10, register_length=1,
+                     clock_khz=400)
+
+    # 读：带寄存器前缀（flags=None 且 register_length>0 时默认使用 Repeated START）
+    data = device.i2c_read(0x50, 4, register_address=0x10, register_length=1)
+    print(data.hex())
+
+    # 直接读（无寄存器前缀）、指定 10 位地址/时钟/超时
+    raw = device.i2c_read(0x50, 8, register_length=0, clock_khz=400, timeout_ms=2000)
+
+    # STOP + START 代替 Repeated START
+    try:
+        value = device.i2c_read(0x7F, 1, register_address=0x00, register_length=1,
+                                flags=0)
+    except PowerWriterI2cError as exc:
+        print("I2C failed:", exc.code, exc.i2c_status, exc)
+```
+
+- `i2c_write(slave_address, data=b"", register_address=0, register_length=0, flags=0,
+  clock_khz=0, timeout_ms=0)`：写数据为空且 `register_length=0` 时为地址探测；
+  `register_length>0` 且数据为空时为仅写寄存器指针。**注意 Python 客户端方法默认 `register_length=0`**
+  （CLI 默认 `--register-length 1`）。
+- `i2c_read(slave_address, length, register_address=0, register_length=0, flags=None,
+  clock_khz=0, timeout_ms=0) -> bytes`：`flags=None` 时，`register_length > 0` 自动使用
+  `I2cFlag.REPEATED_START`，否则不带标志；传显式 `I2cFlag` 可覆盖。
+- 失败时抛出 `PowerWriterI2cError`（继承 `PowerWriterATError`），包含 `.code`（`E_ATCmdError`）与
+  `.i2c_status`（`E_ATI2cStatus`）；本地参数校验失败可能直接抛出 `PowerWriterATError` 或
+  `PowerWriterI2cError`，调用方按 `PowerWriterATError` 捕获即可。读取失败时 Python 高层客户端不返回
+  部分数据；需要保留部分读数据请使用 C 核心 API 或 bridge。
+- 单次最多一页 256 字节（写可带 4 字节前缀），不自动分包；参数范围与 C 核心一致（见 1.6 节）。
+
+### 2.4 文件与打包
 
 `build_exe.py` 使用 PyInstaller 生成独立可执行文件，已内置 bridge 库与 Python 运行时。
 发布包无需目标机安装 Python。
@@ -216,6 +378,9 @@ internal static extern int powerwriter_at_bridge_feed(IntPtr handle, byte[] data
 - 委托实例需要保持引用，避免被回收。
 - 接收线程收到字节后调用 `powerwriter_at_bridge_feed`。
 - 完整参考实现见 `source/powerwriter_at_commander_csharp/powerwriter_at_cli/Bridge.cs`。
+- I2C 透传扩展可通过同一 bridge 动态库的 `powerwriter_at_bridge_i2c_write` /
+  `powerwriter_at_bridge_i2c_read` 导出调用（声明见 2.2 节与 `powerwriter_at_bridge.h`），
+  注意扩展命令仅特定设备/固件支持（见 1.6 节与设备端开发指南）。
 
 ## 4. CLI 子进程集成
 
@@ -248,10 +413,14 @@ powerwriter_at_cli_python --port COM23 write 0x08001000 app.bin --verify -y
 | 动态库加载失败 | 库名/路径或架构不匹配；确保与进程位数一致 |
 | 工程加载报 0x21 | 工程 OEM 与设备型号/固件不匹配，用官方工具重新导出 |
 | 目标连接失败 0x09 | 检查目标供电与接线，重新 `connect` |
+| I2C 透传报 `NotSupported` | 设备/固件未实现扩展命令 501/502，或请求的 10 位地址/Repeated START/时钟不支持；联系技术支持确认 |
+| I2C 报 `AddressNack` / `RegisterNack` / `DataNack` | 检查从机地址（未左移）、接线、上拉、寄存器前缀长度与从机是否就绪 |
+| I2C 报 `Timeout` | 检查从机是否拉低/时钟拉伸超时、总线是否被占用，必要时增大 `timeout`（最大 60000 ms） |
 
 ## 6. 相关文档
 
 - [AT 协议](AT_PROTOCOL.md)
+- [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)
 - [CLI 参考](CLI_REFERENCE.md)
 - [构建指南](BUILDING.md)
 - [测试指南](TESTING.md)

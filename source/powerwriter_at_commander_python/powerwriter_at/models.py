@@ -189,3 +189,20 @@ class BroadcastResponse:
     keep_frame: int = 0
     direction: int = 0
     data: bytes = b""
+
+
+@dataclass
+class I2cReadResult:
+    """Result of one I2C read transfer (ATCmdI2cTransfer extension)."""
+
+    data: bytes = b""
+    requested_length: int = 0
+    status: int = 0
+
+    @property
+    def actual_length(self) -> int:
+        return len(self.data)
+
+    @property
+    def hex(self) -> str:
+        return " ".join("%02X" % b for b in self.data)

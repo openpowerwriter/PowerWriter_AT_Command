@@ -1244,6 +1244,228 @@ namespace PowerWriterAT.Cli
             return 0;
         }
 
+        /// <summary>Read one normalized I2C option as a signed 64-bit integer.</summary>
+        private static bool ReadI2cNumber(CliOptions options, string key, long fallback,
+                                          out long value)
+        {
+            if (!options.Values.TryGetValue(key, out string? text) || text.Length == 0)
+            {
+                value = fallback;
+                return true;
+            }
+            return long.TryParse(text, NumberStyles.AllowLeadingSign,
+                                 CultureInfo.InvariantCulture, out value);
+        }
+
+        /// <summary>Parse and validate the I2C options shared by write and read.</summary>
+        private static void LoadI2cCommon(CliOptions options)
+        {
+            if (!ReadI2cNumber(options, "slave", 0, out long slave) ||
+                !ReadI2cNumber(options, "register", 0, out long registerAddress) ||
+                !ReadI2cNumber(options, "register-length", 1, out long registerLength) ||
+                !ReadI2cNumber(options, "clock", 0, out long clock) ||
+                !ReadI2cNumber(options, "timeout", 0, out long timeout))
+            {
+                throw new CliException("Invalid I2C option value");
+            }
+            bool tenBit = options.Values.ContainsKey("ten-bit");
+            long slaveMaximum = tenBit ? 0x3FF : 0x7F;
+            if (slave < 0 || slave > slaveMaximum)
+            {
+                throw new CliException(
+                    "I2C slave address must be 0x00..0x7F (or 0x000..0x3FF with --ten-bit)");
+            }
+            if (registerLength < 0 || registerLength > 4)
+            {
+                throw new CliException("I2C register length must be 0..4");
+            }
+            if (registerLength > 0)
+            {
+                long registerMaximum = (1L << (int)(8 * registerLength)) - 1L;
+                if (registerAddress < 0 || registerAddress > registerMaximum)
+                {
+                    throw new CliException(
+                        $"I2C register address does not fit in {registerLength} byte(s)");
+                }
+            }
+            if (clock < 0 || clock > 3400)
+            {
+                throw new CliException("I2C clock must be 0..3400 kHz");
+            }
+            if (timeout < 0 || timeout > 60000)
+            {
+                throw new CliException("I2C timeout must be 0..60000 ms");
+            }
+            options.I2cSlave = slave;
+            options.I2cRegister = registerAddress;
+            options.I2cRegisterLength = registerLength;
+            options.I2cClock = clock;
+            options.I2cTimeout = timeout;
+            options.I2cTenBit = tenBit;
+            options.I2cPrepared = true;
+        }
+
+        /// <summary>Validate an i2c-write command and prepare its payload before opening.</summary>
+        private static void PrepareI2cWrite(CliOptions options)
+        {
+            LoadI2cCommon(options);
+            byte[] inputData;
+            if (options.Values.TryGetValue("data", out string? dataText))
+            {
+                if (!TryParseHexBytes(dataText, out inputData, out string error))
+                {
+                    throw new CliException("Invalid hexadecimal data format: " + error);
+                }
+            }
+            else if (options.Values.TryGetValue("data-file", out string? dataFile))
+            {
+                if (!File.Exists(dataFile))
+                {
+                    throw new CliException("File not found: " + dataFile);
+                }
+                try
+                {
+                    inputData = File.ReadAllBytes(dataFile);
+                }
+                catch (Exception)
+                {
+                    throw new CliException("Cannot read " + dataFile);
+                }
+            }
+            else
+            {
+                inputData = Array.Empty<byte>();
+            }
+            int writeLength;
+            if (options.Values.TryGetValue("length", out string? lengthText))
+            {
+                if (!long.TryParse(lengthText, NumberStyles.AllowLeadingSign,
+                                   CultureInfo.InvariantCulture, out long length) ||
+                    length < 0 || length > 256)
+                {
+                    throw new CliException("I2C write length must be 0..256");
+                }
+                if (length > inputData.Length)
+                {
+                    throw new CliException("I2C write length exceeds input data length");
+                }
+                writeLength = (int)length;
+            }
+            else
+            {
+                if (inputData.Length > 256)
+                {
+                    throw new CliException("I2C write data must be at most 256 bytes");
+                }
+                writeLength = inputData.Length;
+            }
+            if (writeLength != inputData.Length)
+            {
+                byte[] sliced = new byte[writeLength];
+                Array.Copy(inputData, sliced, writeLength);
+                inputData = sliced;
+            }
+            options.I2cWriteData = inputData;
+            options.I2cPrepared = true;
+        }
+
+        /// <summary>Validate an i2c-read command before opening the device.</summary>
+        private static void PrepareI2cRead(CliOptions options)
+        {
+            LoadI2cCommon(options);
+            if (!ReadI2cNumber(options, "length", 0, out long length) ||
+                length < 1 || length > 256)
+            {
+                throw new CliException("I2C read length must be 1..256");
+            }
+            options.I2cLength = length;
+            options.I2cNoRepeatedStart = options.Values.ContainsKey("no-repeated-start");
+            options.I2cPrepared = true;
+        }
+
+        /// <summary>Write bytes to an I2C slave through the pass-through extension command.</summary>
+        private static int CommandI2cWrite(CliOptions options, AtDevice device)
+        {
+            uint flags = options.I2cTenBit ? 1u : 0u;
+            uint effectiveRegister = options.I2cRegisterLength > 0
+                ? unchecked((uint)options.I2cRegister) : 0u;
+            byte[] data = options.I2cWriteData;
+            byte[]? payload = data.Length > 0 ? data : null;
+            uint status = 0;
+            if (Bridge.powerwriter_at_bridge_i2c_write(
+                    device.Handle, flags, unchecked((uint)options.I2cSlave),
+                    effectiveRegister, unchecked((uint)options.I2cRegisterLength),
+                    payload, (uint)data.Length, unchecked((uint)options.I2cClock),
+                    unchecked((uint)options.I2cTimeout), out status) == 0)
+            {
+                return Fail(device, "i2c write");
+            }
+            Log(options, "info",
+                $"I2C write: slave=0x{options.I2cSlave:X} register=0x{effectiveRegister:X} ({options.I2cRegisterLength} byte(s)) data={data.Length} byte(s)");
+            uint effectiveClock = options.I2cClock != 0
+                ? (uint)options.I2cClock : 100u;
+            uint effectiveTimeout = options.I2cTimeout != 0
+                ? (uint)options.I2cTimeout : 1000u;
+            Console.WriteLine(
+                $"I2C write complete: slave=0x{options.I2cSlave:X}, register=0x{effectiveRegister:X}, register-length={options.I2cRegisterLength}, data={data.Length} byte(s), clock={effectiveClock} kHz, timeout={effectiveTimeout} ms");
+            return 0;
+        }
+
+        /// <summary>Read bytes from an I2C slave through the pass-through extension command.</summary>
+        private static int CommandI2cRead(CliOptions options, AtDevice device)
+        {
+            uint flags = 0u;
+            if (options.I2cTenBit)
+            {
+                flags |= 1u;
+            }
+            if (!options.I2cNoRepeatedStart)
+            {
+                flags |= 2u;
+            }
+            uint effectiveRegister = options.I2cRegisterLength > 0
+                ? unchecked((uint)options.I2cRegister) : 0u;
+            int requestedLength = (int)options.I2cLength;
+            var buffer = new byte[requestedLength];
+            uint actualLength = 0;
+            uint status = 0;
+            if (Bridge.powerwriter_at_bridge_i2c_read(
+                    device.Handle, flags, unchecked((uint)options.I2cSlave),
+                    effectiveRegister, unchecked((uint)options.I2cRegisterLength),
+                    buffer, (uint)buffer.Length, (uint)requestedLength,
+                    out actualLength, unchecked((uint)options.I2cClock),
+                    unchecked((uint)options.I2cTimeout), out status) == 0)
+            {
+                return Fail(device, "i2c read");
+            }
+            int actual = actualLength < (uint)requestedLength
+                ? (int)actualLength : requestedLength;
+            if (actual != buffer.Length)
+            {
+                Array.Resize(ref buffer, actual);
+            }
+            Log(options, "info",
+                $"I2C read: slave=0x{options.I2cSlave:X} register=0x{effectiveRegister:X} ({options.I2cRegisterLength} byte(s)) read={buffer.Length} byte(s)");
+            string output = Value(options, "output");
+            if (output.Length > 0)
+            {
+                try
+                {
+                    File.WriteAllBytes(output, buffer);
+                }
+                catch (Exception)
+                {
+                    throw new CliException("Cannot write " + output);
+                }
+                Console.WriteLine($"Saved {buffer.Length} bytes to {output}");
+            }
+            else
+            {
+                Console.WriteLine(Hexdump(buffer));
+            }
+            return 0;
+        }
+
         /// <summary>Run factory SRAM or Flash firmware.</summary>
         private static int CommandFactory(CliOptions options, AtDevice device)
         {
@@ -1265,7 +1487,8 @@ namespace PowerWriterAT.Cli
 
         private static bool IsCppCommand(string token) => token is
             "-info" or "-cfg" or "-setcfg" or "-setbaud" or "-connect" or "-status" or "-cid"
-            or "-read" or "-erase" or "-write" or "-read-ob" or "-write-vob" or "-write-uob"
+            or "-read" or "-erase" or "-write" or "-i2c-write" or "-i2c-read"
+            or "-read-ob" or "-write-vob" or "-write-uob"
             or "-reset" or "-prj-info" or "-prj-ld" or "-prj-sw" or "-prj-dis" or "-start"
             or "-barcode-start" or "-offline-status" or "-factory-sram-fw" or "-factory-flash-fw"
             or "-bcst" or "-sleep" or "-scan";
@@ -1411,6 +1634,133 @@ namespace PowerWriterAT.Cli
                         file,
                     };
                     return Dispatch(For("write"));
+                }
+                case "-i2c-write":
+                {
+                    if (!adjusted.Values.TryGetValue("slave", out string? slaveText) ||
+                        slaveText.Length == 0)
+                    {
+                        throw new CliException("-i2c-write requires -slave ADDRESS");
+                    }
+                    if (adjusted.Values.ContainsKey("data") &&
+                        adjusted.Values.ContainsKey("file"))
+                    {
+                        throw new CliException(
+                            "-i2c-write accepts either -data or -f, not both");
+                    }
+                    long? length = null;
+                    if (adjusted.Values.TryGetValue("len", out string? lengthText) &&
+                        lengthText.Length > 0)
+                    {
+                        length = CppInt64("len", 0, "len");
+                    }
+                    long slave = CppInt64("slave", 0, "slave");
+                    long registerAddress = CppInt64("register", 0, "register");
+                    long registerLength = CppInt64("reglen", 1, "reglen");
+                    long clock = CppInt64("clock", 0, "clock");
+                    long timeout = CppInt64("timeout", 0, "t");
+                    bool tenBit = adjusted.Values.ContainsKey("tenbit");
+                    bool dataPresent = adjusted.Values.ContainsKey("data");
+                    bool filePresent = adjusted.Values.TryGetValue("file", out string? fileValue);
+                    adjusted.Values["slave"] =
+                        slave.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["register"] =
+                        registerAddress.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["register-length"] =
+                        registerLength.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["clock"] =
+                        clock.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["timeout"] =
+                        timeout.ToString(CultureInfo.InvariantCulture);
+                    if (tenBit)
+                    {
+                        adjusted.Values["ten-bit"] = "true";
+                    }
+                    else
+                    {
+                        adjusted.Values.Remove("ten-bit");
+                    }
+                    if (length.HasValue)
+                    {
+                        adjusted.Values["length"] =
+                            length.Value.ToString(CultureInfo.InvariantCulture);
+                    }
+                    else
+                    {
+                        adjusted.Values.Remove("length");
+                    }
+                    if (filePresent)
+                    {
+                        adjusted.Values["data-file"] = fileValue ?? "";
+                    }
+                    else
+                    {
+                        adjusted.Values.Remove("data-file");
+                    }
+                    if (!dataPresent)
+                    {
+                        adjusted.Values.Remove("data");
+                    }
+                    return Dispatch(For("i2c-write"));
+                }
+                case "-i2c-read":
+                {
+                    if (!adjusted.Values.TryGetValue("slave", out string? slaveText) ||
+                        slaveText.Length == 0)
+                    {
+                        throw new CliException("-i2c-read requires -slave ADDRESS");
+                    }
+                    if (!adjusted.Values.TryGetValue("size", out string? sizeText) ||
+                        sizeText.Length == 0)
+                    {
+                        throw new CliException("-i2c-read requires -s LENGTH");
+                    }
+                    long slave = CppInt64("slave", 0, "slave");
+                    long registerAddress = CppInt64("register", 0, "register");
+                    long registerLength = CppInt64("reglen", 1, "reglen");
+                    long length = CppInt64("size", 0, "s");
+                    long clock = CppInt64("clock", 0, "clock");
+                    long timeout = CppInt64("timeout", 0, "t");
+                    bool tenBit = adjusted.Values.ContainsKey("tenbit");
+                    bool noRepeatedStart = adjusted.Values.ContainsKey("no-rs");
+                    bool hasOutput = adjusted.Values.TryGetValue("o", out string? output);
+                    adjusted.Values["slave"] =
+                        slave.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["register"] =
+                        registerAddress.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["register-length"] =
+                        registerLength.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["length"] =
+                        length.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["clock"] =
+                        clock.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["timeout"] =
+                        timeout.ToString(CultureInfo.InvariantCulture);
+                    if (tenBit)
+                    {
+                        adjusted.Values["ten-bit"] = "true";
+                    }
+                    else
+                    {
+                        adjusted.Values.Remove("ten-bit");
+                    }
+                    if (noRepeatedStart)
+                    {
+                        adjusted.Values["no-repeated-start"] = "true";
+                    }
+                    else
+                    {
+                        adjusted.Values.Remove("no-repeated-start");
+                    }
+                    if (hasOutput)
+                    {
+                        adjusted.Values["output"] = output ?? "";
+                    }
+                    else
+                    {
+                        adjusted.Values.Remove("output");
+                    }
+                    return Dispatch(For("i2c-read"));
                 }
                 case "-read-ob": return Dispatch(For("ob-read"));
                 case "-write-vob":

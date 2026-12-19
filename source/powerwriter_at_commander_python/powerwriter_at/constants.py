@@ -16,7 +16,7 @@ Constants used by the PowerWriter AT Python binding.
   module contains no protocol implementation.
 """
 
-from enum import IntEnum
+from enum import IntEnum, IntFlag
 
 # Protocol and business constants (mirror powerwriter_at_config.h)
 PW_PACKAGE_SIZE = 256          # Bytes per read/write block
@@ -27,6 +27,25 @@ PW_TARGET_ID_MAX = 16          # Maximum target chip ID length
 PW_TARGET_NAME_MAX = 16        # Target chip name length
 PW_AT_DEFAULT_BAUDRATE = 9600  # Default AT serial baud rate
 PW_AT_TIMEOUT_BASE = 5000      # Default command timeout (ms)
+
+# I2C pass-through extension constants (mirror powerwriter_at_config.h).
+# ATCmdI2cTransfer = 501 / ATCmdRspI2cTransfer = 502 are extension commands
+# available only on specific devices/firmware (for example certain Renesas
+# custom targets); confirm support with technical support before use.
+POWERWRITER_AT_I2C_PAGE_SIZE = 256           # Maximum write-data or read bytes per transfer
+POWERWRITER_AT_I2C_REGISTER_MAX_BYTES = 4    # Maximum register-prefix length
+POWERWRITER_AT_I2C_CLOCK_MAX_KHZ = 3400      # Standard I2C maximum SCL (Hs-mode)
+POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ = 100   # SCL used when clock is 0
+POWERWRITER_AT_I2C_TIMEOUT_MAX_MS = 60000    # Maximum device bus timeout
+POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS = 1000 # Bus timeout used when timeout is 0
+
+# Shared user-facing notice for the chip-specific extension commands.
+I2C_EXTENSION_NOTICE = (
+    "Extension command for specific chips only. I2C pass-through is available "
+    "only on certain PowerWriter devices/firmware (for example specific Renesas "
+    "custom targets); confirm support with technical support before use. It is "
+    "not guaranteed on all devices."
+)
 
 
 # ---------------------------------------------------------------------------
@@ -150,6 +169,15 @@ class ATError(IntEnum):
     INITIAL_FAILED = 98
     FW_EXCEEDED = 99
 
+    # I2C pass-through extension errors (extension commands, chip-specific).
+    I2C_INVALID_PARAMETER = 100
+    I2C_ADDRESS_NACK = 101
+    I2C_REGISTER_NACK = 102
+    I2C_DATA_NACK = 103
+    I2C_BUS_ERROR = 104
+    I2C_ARBITRATION_LOST = 105
+    I2C_NOT_SUPPORTED = 106
+
 
 # Human-readable descriptions for common errors. These are user-facing strings.
 ERROR_MESSAGES = {
@@ -199,6 +227,16 @@ ERROR_MESSAGES = {
     ATError.FACTORY_TEST_FAILED: "Factory test failed",
     ATError.INITIAL_FAILED: "AT command initialization failed",
     ATError.FW_EXCEEDED: "Firmware count exceeds the limit",
+    ATError.I2C_INVALID_PARAMETER: "Invalid I2C transfer parameter",
+    ATError.I2C_ADDRESS_NACK: "I2C slave address was not acknowledged (NACK)",
+    ATError.I2C_REGISTER_NACK: "I2C register address was not acknowledged (NACK)",
+    ATError.I2C_DATA_NACK: "I2C write data was not acknowledged (NACK)",
+    ATError.I2C_BUS_ERROR: "I2C bus error",
+    ATError.I2C_ARBITRATION_LOST: "I2C arbitration lost",
+    ATError.I2C_NOT_SUPPORTED: (
+        "I2C pass-through is not supported by this device/firmware or the "
+        "requested mode/clock is unsupported"
+    ),
 }
 
 
@@ -270,6 +308,58 @@ class BroadcastDir(IntEnum):
 class SwitchReloadType(IntEnum):
     RESUME = 0  # Resume previous programming progress
     RELOAD = 1  # Reload the project
+
+
+# I2C transfer flags (match E_ATI2cTransferFlag)
+class I2cFlag(IntFlag):
+    """Bit flags for an I2C pass-through transfer."""
+
+    NONE = 0
+    TEN_BIT_ADDRESS = 1 << 0  # Use a 10-bit slave address (0x000..0x3FF)
+    REPEATED_START = 1 << 1   # Read phase uses Repeated START instead of STOP + START
+
+
+# I2C bus status (match E_ATI2cStatus)
+class I2cStatus(IntEnum):
+    """Bus/protocol status returned by the I2C pass-through extension."""
+
+    OK = 0
+    INVALID_PARAMETER = 1
+    ADDRESS_NACK = 2
+    REGISTER_NACK = 3
+    DATA_NACK = 4
+    TIMEOUT = 5
+    BUS_ERROR = 6
+    ARBITRATION_LOST = 7
+    NOT_SUPPORTED = 8
+    BUSY = 9
+    TRANSPORT_ERROR = 10
+    UNKNOWN = 2147483647  # Matches PW_ENUM_MAX in the C core
+
+
+I2C_STATUS_MESSAGES = {
+    I2cStatus.OK: "OK",
+    I2cStatus.INVALID_PARAMETER: "invalid parameter",
+    I2cStatus.ADDRESS_NACK: "slave address not acknowledged (NACK)",
+    I2cStatus.REGISTER_NACK: "register address not acknowledged (NACK)",
+    I2cStatus.DATA_NACK: "write data not acknowledged (NACK)",
+    I2cStatus.TIMEOUT: "timeout",
+    I2cStatus.BUS_ERROR: "bus error",
+    I2cStatus.ARBITRATION_LOST: "arbitration lost",
+    I2cStatus.NOT_SUPPORTED: "not supported",
+    I2cStatus.BUSY: "busy",
+    I2cStatus.TRANSPORT_ERROR: "transport error",
+    I2cStatus.UNKNOWN: "unknown status",
+}
+
+
+def describe_i2c_status(status: int) -> str:
+    """Return a short English description for an I2C status value."""
+    try:
+        value = I2cStatus(int(status))
+    except ValueError:
+        return "unknown status (0x%08X)" % (int(status) & 0xFFFFFFFF)
+    return I2C_STATUS_MESSAGES.get(value, "unknown status")
 
 
 # Barcode data representation (matches E_BarcodeValueType)

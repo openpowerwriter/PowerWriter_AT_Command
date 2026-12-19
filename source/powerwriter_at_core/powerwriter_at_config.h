@@ -59,6 +59,26 @@ static  uint8_t m_at_encrypt_iv_[] = { 0x4b, 0xfe, 0xb6, 0x18, 0xb2, 0xf1, 0xf1,
 // Use a longer timeout for ATCmdWriteTargetMemory.
 #define PW_AT_TIMEOUT_WRITE 20000
 #define PW_AT_TIMEOUT_MIN 100                   // PowerWriter AT command timeout min
+
+/* ------------------------------------------------------------------------- */
+/* I2C pass-through extension constants                                      */
+/*                                                                           */
+/* ATCmdI2cTransfer/ATCmdRspI2cTransfer are extension commands for specific  */
+/* devices/firmware (for example certain Renesas custom targets). These      */
+/* limits and defaults are part of the host-device wire contract.            */
+/* ------------------------------------------------------------------------- */
+/** @brief Maximum I2C write-data or read-data bytes per transfer. */
+#define POWERWRITER_AT_I2C_PAGE_SIZE 256
+/** @brief Maximum register-prefix length in bytes. */
+#define POWERWRITER_AT_I2C_REGISTER_MAX_BYTES 4
+/** @brief Standard I2C maximum SCL clock in kHz (Hs-mode, 3.4 MHz). */
+#define POWERWRITER_AT_I2C_CLOCK_MAX_KHZ 3400
+/** @brief SCL clock in kHz used when the request clock is 0. */
+#define POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ 100
+/** @brief Maximum accepted device bus timeout in milliseconds. */
+#define POWERWRITER_AT_I2C_TIMEOUT_MAX_MS 60000
+/** @brief Device bus timeout in milliseconds used when the request timeout is 0. */
+#define POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS 1000
 #define PW_AT_DEFAULT_PASSWORD 0x00             // Default powerwriter project key
 /* multi threading */
 #ifndef __arm__

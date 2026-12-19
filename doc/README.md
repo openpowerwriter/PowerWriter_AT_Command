@@ -8,6 +8,8 @@
 | 文档 | 说明 |
 | --- | --- |
 | [AT_PROTOCOL.md](AT_PROTOCOL.md) | AT 命令帧结构、命令分类、字段定义与返回状态 |
+| [I2C_PASSTHROUGH_DEVICE.md](I2C_PASSTHROUGH_DEVICE.md) | I2C 透传扩展（501/502）设备端开发指南：协议、状态/错误码、固件转发流程、STM32 参考与验收 |
+| [INTEGRATION.md](INTEGRATION.md) | C/C++、Python、C# 与脚本集成指南（含 I2C 透传 API 与错误处理） |
 | [CLI_REFERENCE.md](CLI_REFERENCE.md) | 四端统一命令行参考：全局选项、子命令、C++ 扁平参数、退出码 |
 | [BUILDING.md](BUILDING.md) | 构建矩阵（自行编译时参考） |
 | [TESTING.md](TESTING.md) | 测试与验证方式（维护者参考） |

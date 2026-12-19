@@ -30,6 +30,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
 from powerwriter_at import ATError, PowerWriterAT   # noqa: E402
+from powerwriter_at.constants import I2C_EXTENSION_NOTICE  # noqa: E402
 from powerwriter_at.demo import SampleWorkflowSettings  # noqa: E402
 from powerwriter_at.i18n import LANGUAGE_NAMES      # noqa: E402
 from powerwriter_at.models import WriterConfig      # noqa: E402
@@ -37,6 +38,7 @@ from test_bridge import (                  # noqa: E402
     CMD_BROADCAST,
     CMD_CONNECT_TARGET,
     CMD_GET_WRITER_INFO,
+    CMD_I2C_TRANSFER,
     CMD_READ_TARGET_MEMORY,
     CMD_START_OFFLINE_WITH_BARCODE,
     DEMO_PKG,
@@ -474,6 +476,368 @@ class GuiSimulationTests(unittest.TestCase):
         self.assertIn("AT UART feature is not enabled", self.errors[-1][1][1])
         self.errors.clear()
         device.error_overrides = {}
+
+    # ------------------------------------------------------------------
+    # I2C pass-through extension tab
+    # ------------------------------------------------------------------
+    def reset_i2c_form(self, write_text="01"):
+        app = self.app
+        app.i2c_slave_var.set("0x50")
+        app.i2c_ten_bit_var.set(False)
+        app.i2c_register_var.set("0x10")
+        app.i2c_register_length_var.set("1")
+        app.i2c_clock_var.set("0")
+        app.i2c_timeout_var.set("0")
+        app.i2c_repeated_start_var.set(True)
+        app.i2c_write_length_var.set("")
+        app.i2c_read_length_var.set("1")
+        app.i2c_write_text.delete("1.0", "end")
+        app.i2c_write_text.insert("1.0", write_text)
+        self.root.update()
+
+    def test_i2c_tab_layout_warning_and_defaults(self):
+        app = self.app
+        titles = [app.notebook.tab(tab_id, "text")
+                  for tab_id in app.notebook.tabs()]
+        self.assertIn("I2C Pass-through", titles)
+        self.assertLess(titles.index("Broadcast"),
+                        titles.index("I2C Pass-through"))
+        self.assertLess(titles.index("I2C Pass-through"),
+                        titles.index("Sample Workflow"))
+
+        texts = []
+        for widget in app._walk_widgets(app.notebook):
+            try:
+                texts.append(str(widget.cget("text")))
+            except Exception:
+                pass
+        self.assertIn(I2C_EXTENSION_NOTICE, texts)
+        self.assertIn("technical support", I2C_EXTENSION_NOTICE)
+
+        self.assertEqual(app.i2c_slave_var.get(), "0x49")
+        self.assertEqual(app.i2c_register_var.get(), "0x00")
+        self.assertEqual(app.i2c_register_length_var.get(), "1")
+        self.assertEqual(app.i2c_clock_var.get(), "0")
+        self.assertEqual(app.i2c_timeout_var.get(), "0")
+        self.assertFalse(app.i2c_ten_bit_var.get())
+        self.assertTrue(app.i2c_repeated_start_var.get())
+        self.assertEqual(app.i2c_write_length_var.get(), "")
+        self.assertEqual(app.i2c_read_length_var.get(), "1")
+        self.assertEqual(
+            str(app.i2c_save_button.cget("state")), "disabled")
+
+        app.language_var.set(LANGUAGE_NAMES["zh-CN"])
+        app._on_language_change()
+        translated_title = app._t("I2C Pass-through")
+        self.assertNotEqual(translated_title, "I2C Pass-through")
+        self.assertIn(translated_title, [
+            app.notebook.tab(tab_id, "text")
+            for tab_id in app.notebook.tabs()
+        ])
+        translated_notice = app._t(I2C_EXTENSION_NOTICE)
+        self.assertNotEqual(translated_notice, I2C_EXTENSION_NOTICE)
+        self.assertIn(translated_notice, [
+            str(widget.cget("text"))
+            for widget in app._walk_widgets(app.notebook)
+            if not getattr(widget, "_i18n_skip", False)
+            and str(widget.winfo_class()).endswith("Label")
+        ])
+        app.language_var.set("English")
+        app._on_language_change()
+
+    def test_i2c_write_and_read_register_slave(self):
+        app = self.app
+        self.reset_i2c_form("01 02 0A")
+        self.assertEqual(app.i2c_write_data_info_var.get(),
+                         app._t("%d bytes", 3))
+        app.i2c_clock_var.set("400")
+        app.i2c_timeout_var.set("250")
+
+        app._i2c_write()
+        self.wait_idle()
+        self.assertEqual(
+            bytes(self.device.register_slave.memory[0x10:0x13]),
+            b"\x01\x02\x0A")
+        self.assertEqual(app.i2c_write_status_var.get(),
+                         app._t("I2C write completed (%d bytes)", 3))
+        result = self.device.last_i2c_result
+        self.assertEqual(result.trace[0],
+                         ("config", {"clock_khz": 400, "timeout_ms": 250}))
+
+        app.i2c_read_length_var.set("3")
+        app.i2c_repeated_start_var.set(True)
+        app._i2c_read()
+        self.wait_idle()
+        self.assertEqual(app._last_i2c_read, b"\x01\x02\x0A")
+        read_text = app.i2c_read_text.get("1.0", "end")
+        self.assertIn("00000010", read_text)
+        self.assertIn("01 02 0A", read_text)
+        self.assertIn("|", read_text)
+        self.assertEqual(app.i2c_read_info_var.get(),
+                         app._t("I2C read completed (%d bytes)", 3))
+        self.assertIn(("repeated_start",), self.device.last_i2c_result.trace)
+        self.assertEqual(str(app.i2c_save_button.cget("state")), "normal")
+        log_text = app.log_text.get("1.0", "end")
+        self.assertIn("I2C write completed (3 bytes)", log_text)
+        self.assertIn("I2C read completed (3 bytes)", log_text)
+
+    def test_i2c_renesas_scratch_and_repeated_start_flag(self):
+        app = self.app
+        self.reset_i2c_form("5A A5")
+        app.i2c_slave_var.set("0x49")
+        app._i2c_write()
+        self.wait_idle()
+        self.assertEqual(bytes(self.device.renesas.registers[0x10:0x12]),
+                         b"\x5A\xA5")
+
+        app.i2c_repeated_start_var.set(False)
+        app.i2c_read_length_var.set("2")
+        app._i2c_read()
+        self.wait_idle()
+        self.assertEqual(app._last_i2c_read, b"\x5A\xA5")
+        trace = self.device.last_i2c_result.trace
+        self.assertNotIn(("repeated_start",), trace)
+        self.assertIn(("stop",), trace)
+        read_start = next(
+            index for index, entry in enumerate(trace)
+            if entry[0] == "start" and entry[2] == "R")
+        self.assertLess(trace.index(("stop",)), read_start)
+
+        app.i2c_repeated_start_var.set(True)
+        app._i2c_read()
+        self.wait_idle()
+        self.assertEqual(app._last_i2c_read, b"\x5A\xA5")
+        self.assertIn(("repeated_start",), self.device.last_i2c_result.trace)
+
+        # 10-bit slave address and register read/write.
+        app.i2c_ten_bit_var.set(True)
+        app.i2c_slave_var.set("0x2A5")
+        app.i2c_register_var.set("0x20")
+        app.i2c_register_length_var.set("1")
+        app.i2c_write_text.delete("1.0", "end")
+        app.i2c_write_text.insert("1.0", "AB CD")
+        app._i2c_write()
+        self.wait_idle()
+        self.assertEqual(bytes(self.device.ten_bit_slave.memory[0x20:0x22]),
+                         b"\xAB\xCD")
+        app.i2c_read_length_var.set("2")
+        app._i2c_read()
+        self.wait_idle()
+        self.assertEqual(app._last_i2c_read, b"\xAB\xCD")
+        trace = self.device.last_i2c_result.trace
+        self.assertTrue(any(entry[0] == "start" and entry[3] is True
+                            for entry in trace))
+
+    def test_i2c_load_write_file_and_write_length_slicing(self):
+        app = self.app
+        payload = bytes([0x11, 0x22, 0x33, 0x44, 0x55])
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as fp:
+            fp.write(payload)
+            path = fp.name
+        try:
+            with mock.patch.object(
+                    gui_module.filedialog, "askopenfilename",
+                    return_value=path) as ask:
+                app._i2c_load_write_file()
+            self.assertTrue(ask.called)
+            self.assertEqual(app.i2c_write_text.get("1.0", "end").strip(),
+                             "11 22 33 44 55")
+            self.assertEqual(app.i2c_write_data_info_var.get(),
+                             app._t("%d bytes", 5))
+            self.assertIn("Loaded 5 bytes from",
+                          app.log_text.get("1.0", "end"))
+
+            self.reset_i2c_form("11 22 33 44 55")
+            app.i2c_slave_var.set("0x50")
+            app.i2c_register_var.set("0x40")
+            app.i2c_write_length_var.set("3")
+            app._i2c_write()
+            self.wait_idle()
+            self.assertEqual(
+                bytes(self.device.register_slave.memory[0x40:0x43]),
+                payload[:3])
+            self.assertEqual(self.device.register_slave.memory[0x43], 0)
+            self.assertEqual(app.i2c_write_status_var.get(),
+                             app._t("I2C write completed (%d bytes)", 3))
+
+            commands_before = len(self.device.commands)
+            app.i2c_write_length_var.set("6")
+            app._i2c_write()
+            self.assertTrue(self.errors)
+            self.assertIn("must not exceed", self.errors[-1][1][1])
+            self.assertFalse(app.busy)
+            self.assertEqual(len(self.device.commands), commands_before)
+            self.errors.clear()
+        finally:
+            os.unlink(path)
+
+    def test_i2c_save_read_data_to_file(self):
+        app = self.app
+        self.assertEqual(str(app.i2c_save_button.cget("state")), "disabled")
+        app._save_i2c_read()
+        self.assertTrue(self.dialogs)
+        self.assertEqual(self.dialogs[-1][0], "info")
+        self.assertIn("Read the I2C data first", self.dialogs[-1][1][1])
+
+        self.reset_i2c_form("DE AD BE EF")
+        app._i2c_write()
+        self.wait_idle()
+        app.i2c_read_length_var.set("4")
+        app._i2c_read()
+        self.wait_idle()
+        self.assertEqual(app._last_i2c_read, b"\xDE\xAD\xBE\xEF")
+        self.assertEqual(str(app.i2c_save_button.cget("state")), "normal")
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, "i2c_read.bin")
+            with mock.patch.object(
+                    gui_module.filedialog, "asksaveasfilename",
+                    return_value=target) as save:
+                app._save_i2c_read()
+            self.assertTrue(save.called)
+            with open(target, "rb") as fp:
+                self.assertEqual(fp.read(), b"\xDE\xAD\xBE\xEF")
+            self.assertIn("Saved 4 bytes to", app.log_text.get("1.0", "end"))
+
+            cancelled = os.path.join(directory, "cancelled.bin")
+            with mock.patch.object(
+                    gui_module.filedialog, "asksaveasfilename",
+                    return_value=""):
+                app._save_i2c_read()
+            self.assertFalse(os.path.exists(cancelled))
+
+    def test_i2c_validation_errors_do_not_start_worker(self):
+        app = self.app
+        cases = [
+            ("write", lambda: app.i2c_slave_var.set("0x80"),
+             "7-bit I2C slave address"),
+            ("write", lambda: (app.i2c_ten_bit_var.set(True),
+                               app.i2c_slave_var.set("0x400")),
+             "10-bit I2C slave address"),
+            ("write", lambda: app.i2c_slave_var.set("abc"),
+             "must be an integer"),
+            ("write", lambda: app.i2c_register_length_var.set("5"),
+             "I2C register length must be 0..4"),
+            ("write", lambda: app.i2c_register_var.set("0x100"),
+             "does not fit in 1 byte"),
+            ("write", lambda: app.i2c_clock_var.set("3401"),
+             "I2C clock must be 0..3400 kHz"),
+            ("write", lambda: app.i2c_timeout_var.set("60001"),
+             "I2C timeout must be 0..60000 ms"),
+            ("write", lambda: app.i2c_write_text.insert("1.0", "0G"),
+             "Invalid hex format"),
+            ("write", lambda: (app.i2c_write_text.delete("1.0", "end"),
+                               app.i2c_write_text.insert("1.0", "0")),
+             "Invalid hex format"),
+            ("write", lambda: app.i2c_write_text.insert(
+                "1.0", " ".join(["00"] * 257)), "at most 256 bytes"),
+            ("write", lambda: app.i2c_write_length_var.set("257"),
+             "Write length must be 0..256"),
+            ("write", lambda: app.i2c_write_length_var.set("xyz"),
+             "Write length must be an integer"),
+            ("write", lambda: app.i2c_write_length_var.set("2"),
+             "must not exceed the input data"),
+            ("read", lambda: app.i2c_read_length_var.set("0"),
+             "Read length must be 1..256"),
+            ("read", lambda: app.i2c_read_length_var.set("257"),
+             "Read length must be 1..256"),
+            ("read", lambda: app.i2c_read_length_var.set("abc"),
+             "Read length must be an integer"),
+        ]
+        for action, override, expected in cases:
+            with self.subTest(expected=expected):
+                self.reset_i2c_form("01")
+                self.errors.clear()
+                override()
+                commands_before = len(self.device.commands)
+                if action == "write":
+                    app._i2c_write()
+                else:
+                    app._i2c_read()
+                self.assertTrue(self.errors)
+                self.assertIn(expected, self.errors[-1][1][1])
+                self.assertFalse(app.busy)
+                self.assertEqual(len(self.device.commands), commands_before)
+        self.assertNotIn(CMD_I2C_TRANSFER, self.device.commands)
+
+    def test_i2c_disconnected_and_busy_gating(self):
+        app = self.app
+        saved_client = app.client
+        app.client = None
+        app._update_conn_buttons()
+        self.assertEqual(str(app.i2c_write_button.cget("state")), "disabled")
+        self.assertEqual(str(app.i2c_read_button.cget("state")), "disabled")
+        commands_before = len(self.device.commands)
+        app._i2c_write()
+        app._i2c_read()
+        self.assertFalse(app.busy)
+        self.assertEqual(len(self.device.commands), commands_before)
+        warnings = [entry for entry in self.dialogs if entry[0] == "warning"]
+        self.assertEqual(len(warnings), 2)
+        for entry in warnings:
+            self.assertIn("Connect the PowerWriter device first",
+                          entry[1][1])
+        app.client = saved_client
+        app._update_conn_buttons()
+        self.assertEqual(str(app.i2c_write_button.cget("state")), "normal")
+        self.assertEqual(str(app.i2c_read_button.cget("state")), "normal")
+
+        self.reset_i2c_form("01")
+        self.dialogs.clear()
+        app._set_busy(True)
+        self.assertEqual(str(app.i2c_write_button.cget("state")), "disabled")
+        commands_before = len(self.device.commands)
+        app._i2c_write()
+        app._i2c_read()
+        self.assertTrue(app.busy)
+        self.assertEqual(len(self.device.commands), commands_before)
+        with mock.patch.object(
+                gui_module.filedialog, "askopenfilename") as ask:
+            app._i2c_load_write_file()
+            self.assertFalse(ask.called)
+        infos = [entry for entry in self.dialogs if entry[0] == "info"]
+        self.assertGreaterEqual(len(infos), 3)
+        for entry in infos[-3:]:
+            self.assertIn("The previous operation has not finished",
+                          entry[1][1])
+        app._set_busy(False)
+        self.assertEqual(str(app.i2c_write_button.cget("state")), "normal")
+
+    def test_i2c_device_error_reports_failure(self):
+        app = self.app
+        self.reset_i2c_form("01")
+        app.i2c_slave_var.set("0x7E")
+        app._i2c_write()
+        self.wait_idle(expect_errors=True)
+        self.assertTrue(self.errors)
+        self.assertIn("i2c write failed", self.errors[-1][1][1])
+        self.assertEqual(app.i2c_write_status_var.get(),
+                         app._t("I2C write failed"))
+        self.errors.clear()
+
+        app.i2c_read_length_var.set("1")
+        app._i2c_read()
+        self.wait_idle(expect_errors=True)
+        self.assertTrue(self.errors)
+        self.assertIn("i2c read failed", self.errors[-1][1][1])
+        self.assertEqual(app.i2c_read_info_var.get(),
+                         app._t("I2C read failed"))
+        self.errors.clear()
+
+    def test_i2c_read_256_bytes(self):
+        app = self.app
+        self.device.register_slave.memory[:] = bytes(range(256))
+        self.reset_i2c_form("01")
+        app.i2c_register_var.set("0x00")
+        app.i2c_register_length_var.set("1")
+        app.i2c_read_length_var.set("256")
+        app._i2c_read()
+        self.wait_idle()
+        self.assertEqual(app._last_i2c_read, bytes(range(256)))
+        read_text = app.i2c_read_text.get("1.0", "end")
+        self.assertIn("00000000", read_text)
+        self.assertIn("000000F0", read_text)
+        self.assertIn("FF", read_text)
 
 
 if __name__ == "__main__":

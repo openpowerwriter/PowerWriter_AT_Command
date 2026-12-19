@@ -124,8 +124,56 @@ def main():
     check("project-reload", ["project-load", str(SAMPLE_PKG), "-y"], {0}, ["Project loaded"])
     check("factory-sram", ["factory-sram"], {1}, ["Factory test is not enabled"])
 
+    i2c_out = Path(tempfile.gettempdir()) / "powerwriter_at_sim_i2c.bin"
+    i2c_out.unlink(missing_ok=True)
+    check("i2c-write-data",
+          ["i2c-write", "--slave", "0x49", "--register", "0x10", "--data", "A5 5A 3C"],
+          {0}, ["I2C write complete", "slave=0x49", "register=0x10",
+                "data=3 byte(s)", "clock=100 kHz", "timeout=1000 ms"])
+    check("i2c-read-register",
+          ["i2c-read", "--slave", "0x49", "--register", "0x10", "--length", "3"],
+          {0}, ["00000000  A5 5A 3C"])
+    check("i2c-read-no-repeated-start",
+          ["i2c-read", "--slave", "0x49", "--register", "0x10", "--length", "2",
+           "--no-repeated-start"],
+          {0}, ["00000000  A5 5A"])
+    check("i2c-write-register-only",
+          ["i2c-write", "--slave", "0x49", "--register", "0x10"],
+          {0}, ["data=0 byte(s)"])
+    check("i2c-write-file-length",
+          ["i2c-write", "--slave", "0x49", "--register", "0x20", "-f", str(test_bin),
+           "--length", "4"],
+          {0}, ["data=4 byte(s)"])
+    check("i2c-read-output-file",
+          ["i2c-read", "--slave", "0x49", "--register", "0x20", "--length", "4",
+           "-o", str(i2c_out)],
+          {0}, ["Saved 4 bytes to %s" % i2c_out])
+    expected_i2c = bytes((index * 7 + 3) & 0xFF for index in range(4))
+    if not i2c_out.is_file() or i2c_out.read_bytes() != expected_i2c:
+        failures.append("i2c-read-output-content")
+        print("FAIL %-26s output file content mismatch" % "i2c-read-output-content")
+    else:
+        print("PASS %-26s output file verified" % "i2c-read-output-content")
+    check("cxx-i2c-write",
+          ["-i2c-write", "-slave", "0x49", "-register", "0x10", "-data", "01 02",
+           "-clock", "400", "-t", "250"],
+          {0}, ["I2C write complete", "clock=400 kHz", "timeout=250 ms"])
+    check("cxx-i2c-read",
+          ["-i2c-read", "-slave", "0x49", "-register", "0x10", "-s", "2"],
+          {0}, ["00000000  01 02"])
+    check("i2c-write-nack",
+          ["i2c-write", "--slave", "0x21", "--register", "0x10", "--data", "01"],
+          {1}, ["i2c write failed", "I2C slave address was not acknowledged"])
+    check("i2c-invalid-slave",
+          ["i2c-read", "--slave", "0x80", "--length", "1"],
+          {1}, ["I2C slave address must be 0x00..0x7F"])
+    check("i2c-missing-file",
+          ["i2c-write", "--slave", "0x49", "-f", str(i2c_out) + ".missing"],
+          {1}, ["File not found"])
+
     server.stop()
     test_bin.unlink(missing_ok=True)
+    i2c_out.unlink(missing_ok=True)
     if failures:
         print("FAILED:", ", ".join(failures))
         return 1

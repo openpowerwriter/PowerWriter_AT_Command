@@ -6,13 +6,16 @@
 > [!IMPORTANT]
 > PowerWriter AT 功能默认关闭。使用本工具前，请先打开 PowerWriter 客户端软件，进入 **设置 → 设备首选项** 开启 AT 功能。未开启时，电脑可能无法发现设备，或无法建立 AT 串口连接。
 
+> [!WARNING]
+> I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
 ## 形态
 
 | 组件 | 文件 | 说明 |
 | --- | --- | --- |
-| CLI | `powerwriter_at_cli.py` | 子命令与 C++ 扁平参数两种风格 |
-| GUI | `powerwriter_at_gui.py` | 图形界面，含 48 种界面语言 |
-| bridge | `lib/<platform>/<arch>/` | 由 C 核心编译的动态库 |
+| CLI | `powerwriter_at_cli.py` | 子命令与 C++ 扁平参数两种风格（含 `i2c-write` / `i2c-read`） |
+| GUI | `powerwriter_at_gui.py` | 图形界面，含 48 种界面语言与 I2C 读写页 |
+| bridge | `lib/<platform>/<arch>/` | 由 C 核心编译的动态库（含 `powerwriter_at_bridge_i2c_*`） |
 
 协议层（组帧、CRC32、AES128-CBC、超时与响应校验）全部位于 `../powerwriter_at_core`；
 Python 侧仅负责参数、串口字节流与输出。
@@ -48,6 +51,11 @@ python powerwriter_at_cli.py list
 python powerwriter_at_cli.py --port COM23 info --config
 python powerwriter_at_cli.py --port COM23 read 0x08000000 64
 python powerwriter_at_cli.py --port COM23 -read -addr 0x08000000 -s 16
+
+# I2C 透传扩展命令（仅特定芯片/设备可用，使用前请与技术支持确认）
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4
+python powerwriter_at_cli.py --port COM23 -i2c-write -slave 0x50 -register 0x10 -data A5
 ```
 
 无硬件时连接设备模拟器：
@@ -64,6 +72,9 @@ python powerwriter_at_gui.py
 ```
 
 界面语言跟随系统，可在设置中切换。GUI 与 CLI 共用同一 bridge 与命令语义。
+GUI 提供统一的 **I2C 读写页**：页内带扩展命令警告条，共享从机地址/10 位地址/寄存器/时钟/超时/
+Repeated START 参数，支持十六进制或二进制文件写数据、读数据十六进制转储与二进制保存，
+未连接或忙时禁用操作；使用前请确认设备固件支持扩展命令 501/502。
 
 ## 打包独立可执行文件
 
@@ -78,6 +89,7 @@ python build_exe.py
 
 ```bash
 python -m unittest discover -s tests
+python -m unittest tests.test_i2c -v
 python tools/verify_sim_golden.py
 python tools/test_sim.py
 python tools/run_sim_cli_smoke.py
@@ -108,10 +120,13 @@ powerwriter_at_commander_python/
 - `--image` 条码解码依赖 OpenCV，仅 Python 版提供。
 - 加密会话需要设备启用加密，并提供 `--encrypt-key` / `--encrypt-iv`。
 - 破坏性命令需要 `-y`；非交互环境缺少该选项会直接拒绝执行。
+- I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，
+  使用前请与技术支持确认；单次读/写最多 256 字节，不自动分包；写入直接作用于总线并立即生效。
 
 ## 文档
 
 - [用户手册（中文）](docs/USER_MANUAL_zh-CN.md)
 - [用户手册（English）](docs/USER_MANUAL_en.md)
 - [CLI 参考](../../doc/CLI_REFERENCE.md)
+- [I2C 透传扩展设备端开发指南](../../doc/I2C_PASSTHROUGH_DEVICE.md)
 - [测试指南](../../doc/TESTING.md)

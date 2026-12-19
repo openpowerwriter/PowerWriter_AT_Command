@@ -136,6 +136,21 @@ extern "C"
 		ATErrorInitialFailed,							// ATcmd initial failed
 		ATErrorFWExceeded,							// Firmware quantity exceeds
 
+		/**
+		 * @brief I2C pass-through extension errors.
+		 * @details These are extension-command errors; I2C pass-through is
+		 * available only on specific devices/firmware (for example certain
+		 * Renesas custom targets). Detailed bus status is also returned in
+		 * E_ATI2cStatus by powerwriter_at_i2c_write/read.
+		 */
+		ATErrorI2cInvalidParameter, /**< I2C request parameter is out of range or inconsistent. */
+		ATErrorI2cAddressNack,		/**< I2C slave did not acknowledge its address. */
+		ATErrorI2cRegisterNack,		/**< I2C slave did not acknowledge the register prefix. */
+		ATErrorI2cDataNack,			/**< I2C slave did not acknowledge write data. */
+		ATErrorI2cBusError,			/**< I2C bus error (for example misplaced START/STOP). */
+		ATErrorI2cArbitrationLost,	/**< I2C arbitration lost. */
+		ATErrorI2cNotSupported,		/**< I2C pass-through or the requested mode/clock is unsupported. */
+
 		_ATErrorMAX = PW_ENUM_MAX
 	} E_ATCmdError;
 

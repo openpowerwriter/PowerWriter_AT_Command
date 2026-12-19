@@ -83,6 +83,18 @@ extern "C"
 							  //...
 		ATCmdSleep = 500,	  // Sleep
 
+		/**
+		 * @brief Extension command area (501+).
+		 * @details Extension commands provide chip/device-specific
+		 * capabilities and are not guaranteed to be available on every
+		 * PowerWriter device. I2C pass-through is currently provided only by
+		 * specific firmware (for example certain Renesas custom targets).
+		 * Confirm support with technical support before relying on these
+		 * commands.
+		 */
+		ATCmdI2cTransfer = 501,	/**< I2C pass-through transfer request (extension). */
+		ATCmdRspI2cTransfer,	/**< I2C pass-through transfer response (extension). */
+
 		// State instruction
 		ATCmdStatusOK = (PW_ENUM_MAX - 100), // Status Ok
 		ATCmdStatusError,					 // Status error with error code
@@ -366,6 +378,130 @@ extern "C"
 		uint8_t m_data[PW_PACKAGE_SIZE]; // data
 	} S_ATCmdBroadcast;
 
+	/**
+	 * @brief Flags for S_ATCmdI2cTransfer::m_flags.
+	 *
+	 * @details The flags are bit values combined with a bitwise OR. Unknown
+	 * flag bits are rejected by the host API and must be rejected by device
+	 * firmware with ATI2cStatusInvalidParameter.
+	 */
+	typedef enum E_ATI2cTransferFlag
+	{
+		ATI2cFlagNone = 0,				   /**< No flags. */
+		ATI2cFlagTenBitAddress = (1u << 0), /**< Slave address is a 10-bit address (0x000..0x3FF). */
+		ATI2cFlagRepeatedStart = (1u << 1), /**< Read phase uses Repeated START instead of STOP + START. */
+		_ATI2cFlagMax = PW_ENUM_MAX
+	} E_ATI2cTransferFlag;
+
+	/**
+	 * @brief Bus/protocol status returned by the I2C pass-through extension.
+	 *
+	 * @details Values 0..10 are wire values carried in
+	 * S_ATCmdRspI2cTransfer::m_status. ATI2cStatusTransportError and
+	 * ATI2cStatusInvalidParameter are also used by the host API when the
+	 * failure occurs before a valid device response is available.
+	 */
+	typedef enum E_ATI2cStatus
+	{
+		ATI2cStatusOk = 0,				 /**< Transfer completed successfully. */
+		ATI2cStatusInvalidParameter = 1, /**< Request fields are out of range or inconsistent. */
+		ATI2cStatusAddressNack = 2,		 /**< Slave did not acknowledge its address. */
+		ATI2cStatusRegisterNack = 3,	 /**< Slave did not acknowledge a register-prefix byte. */
+		ATI2cStatusDataNack = 4,		 /**< Slave did not acknowledge a write-data byte. */
+		ATI2cStatusTimeout = 5,			 /**< Bus, clock-stretch or host response timeout. */
+		ATI2cStatusBusError = 6,		 /**< Bus error (for example misplaced START/STOP). */
+		ATI2cStatusArbitrationLost = 7,	 /**< Multi-master arbitration was lost. */
+		ATI2cStatusNotSupported = 8,	 /**< I2C pass-through or requested mode/clock is unsupported. */
+		ATI2cStatusBusy = 9,			 /**< I2C peripheral or device is busy. */
+		ATI2cStatusTransportError = 10,	 /**< No valid AT response or malformed response. */
+		ATI2cStatusUnknown = PW_ENUM_MAX /**< Unrecognized or unavailable status. */
+	} E_ATI2cStatus;
+
+	/**
+	 * @brief Request payload for ATCmdI2cTransfer (501).
+	 *
+	 * @details Extension command: I2C pass-through is available only on
+	 * specific PowerWriter devices/firmware (for example certain Renesas
+	 * custom targets). Confirm support with technical support before use; the
+	 * command is not guaranteed to be available on every device.
+	 *
+	 * A transfer is executed as one I2C transaction:
+	 * 1. START and the slave address with write direction.
+	 * 2. `m_registerLength` register-prefix bytes (most significant byte
+	 *    first), followed by `m_writeLength` data bytes from `m_writeData`.
+	 * 3. If `m_readLength` is non-zero, either a Repeated START (when
+	 *    ATI2cFlagRepeatedStart is set) or a STOP followed by a new START.
+	 * 4. Slave address with read direction, then `m_readLength` read bytes.
+	 * 5. STOP.
+	 *
+	 * Field semantics:
+	 * - `m_slaveAddress` is the unsifted slave address: 7-bit 0x00..0x7F,
+	 *   or 10-bit 0x000..0x3FF when ATI2cFlagTenBitAddress is set. Device
+	 *   firmware adds the R/W bit and, for 10-bit addressing, uses the
+	 *   standard two-byte 11110xx address sequence.
+	 * - `m_registerAddress` is sent using its low `m_registerLength` bytes,
+	 *   most significant byte first. For example, length 2 with value
+	 *   0x1234 sends 0x12 then 0x34. Length 0 sends no register prefix and
+	 *   ignores `m_registerAddress`.
+	 * - `m_writeLength` is the number of bytes used from `m_writeData`
+	 *   (0..POWERWRITER_AT_I2C_PAGE_SIZE). The frame payload is
+	 *   `offsetof(S_ATCmdI2cTransfer, m_writeData) + m_writeLength` bytes;
+	 *   unused bytes at the end of `m_writeData` are not transmitted.
+	 * - `m_readLength` is the number of bytes to read
+	 *   (0..POWERWRITER_AT_I2C_PAGE_SIZE). A write-only request sets it to 0.
+	 * - `m_clockKhz` is the requested SCL frequency in kHz. 0 selects
+	 *   POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ (100 kHz). The maximum accepted
+	 *   value is POWERWRITER_AT_I2C_CLOCK_MAX_KHZ (3400 kHz).
+	 * - `m_timeoutMs` is the device bus timeout in milliseconds. 0 selects
+	 *   POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS (1000 ms). The maximum accepted
+	 *   value is POWERWRITER_AT_I2C_TIMEOUT_MAX_MS (60000 ms).
+	 * - ATI2cFlagRepeatedStart applies only when both a write phase and a
+	 *   read phase exist (for example a register read). It is ignored for a
+	 *   direct read with no write phase and for a write-only transfer.
+	 *
+	 * All multi-byte integer fields use the native little-endian layout of
+	 * the AT protocol.
+	 */
+	typedef struct S_ATCmdI2cTransfer
+	{
+		uint32_t m_flags;							  /**< E_ATI2cTransferFlag bit mask. */
+		uint32_t m_slaveAddress;					  /**< Unsifted 7-bit or 10-bit slave address. */
+		uint32_t m_registerLength;					  /**< Register-prefix byte count, 0..4. */
+		uint32_t m_registerAddress;					  /**< Register-prefix value, sent MSB first. */
+		uint32_t m_writeLength;						  /**< Number of valid bytes in m_writeData, 0..256. */
+		uint32_t m_readLength;						  /**< Number of bytes to read, 0..256. */
+		uint32_t m_clockKhz;						  /**< Requested SCL frequency in kHz, 0 = default. */
+		uint32_t m_timeoutMs;						  /**< Device bus timeout in ms, 0 = default. */
+		uint8_t m_writeData[POWERWRITER_AT_I2C_PAGE_SIZE]; /**< Write-phase data bytes. */
+	} S_ATCmdI2cTransfer;
+
+	/**
+	 * @brief Response payload for ATCmdRspI2cTransfer (502).
+	 *
+	 * @details Fixed-size payload of sizeof(S_ATCmdRspI2cTransfer) bytes.
+	 * - `m_status` is an E_ATI2cStatus wire value.
+	 * - `m_writeLength` is the number of request `m_writeData` bytes
+	 *   acknowledged by the slave. Register-prefix bytes are not counted.
+	 *   It equals request `m_writeLength` when `m_status` is
+	 *   ATI2cStatusOk; on failure it is the number of complete write-data
+	 *   bytes acknowledged before the error.
+	 * - `m_readLength` is the number of valid bytes in `m_readData`. It
+	 *   equals request `m_readLength` when `m_status` is ATI2cStatusOk; on
+	 *   failure it may contain fewer bytes (including 0). For a write
+	 *   request it is always 0.
+	 * - Bytes in `m_readData` at indexes >= `m_readLength` must be zero.
+	 */
+	typedef struct S_ATCmdRspI2cTransfer
+	{
+		uint32_t m_status;		 /**< E_ATI2cStatus wire value. */
+		uint32_t m_writeLength;	 /**< Actual write-data bytes acknowledged. */
+		uint32_t m_readLength;	 /**< Actual bytes valid in m_readData. */
+		uint8_t m_readData[POWERWRITER_AT_I2C_PAGE_SIZE]; /**< Read data bytes. */
+	} S_ATCmdRspI2cTransfer;
+
+	CHECK_STRUCT_SIZE(S_ATCmdI2cTransfer, 32 + POWERWRITER_AT_I2C_PAGE_SIZE);
+	CHECK_STRUCT_SIZE(S_ATCmdRspI2cTransfer, 12 + POWERWRITER_AT_I2C_PAGE_SIZE);
+
 	typedef struct S_ChipMemoryCfg
 	{
 		uint32_t m_s_addr;
@@ -416,6 +552,9 @@ extern "C"
 		S_ATCmdFactoryRunFlashFW m_ATCmdFactoryRunFlashFW;
 
 		S_ATCmdBroadcast m_ATCmdBroadcast;
+
+		S_ATCmdI2cTransfer m_ATCmdI2cTransfer;
+		S_ATCmdRspI2cTransfer m_ATCmdRspI2cTransfer;
 
 		S_ATCmdStatusOK m_ATCmdStatusOk;
 		S_ATCmdStatusError m_ATCmdStatusError;

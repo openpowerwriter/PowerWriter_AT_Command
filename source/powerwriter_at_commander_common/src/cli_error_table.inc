@@ -110,4 +110,11 @@ static const PowerWriterErrorEntry g_powerwriter_error_table[] = {
     {97, "ATErrorFactoryTestFailed", "Factory test failed"},
     {98, "ATErrorInitialFailed", "AT command initialization failed"},
     {99, "ATErrorFwExceeded", "Firmware count exceeds the limit"},
+    {100, "ATErrorI2cInvalidParameter", "Invalid I2C transfer parameter"},
+    {101, "ATErrorI2cAddressNack", "I2C slave address was not acknowledged (NACK)"},
+    {102, "ATErrorI2cRegisterNack", "I2C register address was not acknowledged (NACK)"},
+    {103, "ATErrorI2cDataNack", "I2C write data was not acknowledged (NACK)"},
+    {104, "ATErrorI2cBusError", "I2C bus error"},
+    {105, "ATErrorI2cArbitrationLost", "I2C arbitration lost"},
+    {106, "ATErrorI2cNotSupported", "I2C pass-through is not supported by this device/firmware or the requested mode/clock is unsupported"},
 };

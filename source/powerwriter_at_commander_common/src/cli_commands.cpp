@@ -1365,6 +1365,265 @@ static int command_broadcast(const CliOptions& options, PowerWriterDevice& devic
 }
 
 /** @brief Run factory SRAM or Flash firmware. */
+/** @brief Read one normalized I2C option as a signed 64-bit integer. */
+static bool powerwriter_i2c_read_number(const CliOptions& options, const char* key,
+                                        int64_t fallback, int64_t& value)
+{
+    auto found = options.values.find(key);
+    if (found == options.values.end() || found->second.empty()) {
+        value = fallback;
+        return true;
+    }
+    return powerwriter_parse_int64(found->second, value);
+}
+
+/**
+ * @brief Parse and validate the I2C options shared by write and read.
+ *
+ * Mirrors the Python reference validation order and messages. On success the
+ * parsed fields are stored in CliOptions::i2c and the state is left
+ * unprepared until the command-specific checks finish.
+ *
+ * @return -1 on success, or 1 after printing the error to stderr.
+ */
+static int powerwriter_i2c_prepare_common(CliOptions& options)
+{
+    int64_t slave = 0;
+    int64_t register_address = 0;
+    int64_t register_length = 1;
+    int64_t clock_khz = 0;
+    int64_t timeout_ms = 0;
+    if (!powerwriter_i2c_read_number(options, "slave", 0, slave) ||
+        !powerwriter_i2c_read_number(options, "register", 0, register_address) ||
+        !powerwriter_i2c_read_number(options, "register-length", 1, register_length) ||
+        !powerwriter_i2c_read_number(options, "clock", 0, clock_khz) ||
+        !powerwriter_i2c_read_number(options, "timeout", 0, timeout_ms)) {
+        fprintf(stderr, "Invalid I2C option value\n");
+        return 1;
+    }
+    bool ten_bit = options.values.find("ten-bit") != options.values.end();
+    int64_t slave_maximum = ten_bit ? 0x3FF : 0x7F;
+    if (slave < 0 || slave > slave_maximum) {
+        fprintf(stderr,
+                "I2C slave address must be 0x00..0x7F "
+                "(or 0x000..0x3FF with --ten-bit)\n");
+        return 1;
+    }
+    if (register_length < 0 ||
+        register_length > POWERWRITER_AT_I2C_REGISTER_MAX_BYTES) {
+        fprintf(stderr, "I2C register length must be 0..%d\n",
+                POWERWRITER_AT_I2C_REGISTER_MAX_BYTES);
+        return 1;
+    }
+    if (register_length > 0) {
+        uint64_t register_maximum =
+            (1ULL << (8U * (unsigned int)register_length)) - 1ULL;
+        if (register_address < 0 ||
+            (uint64_t)register_address > register_maximum) {
+            fprintf(stderr, "I2C register address does not fit in %d byte(s)\n",
+                    (int)register_length);
+            return 1;
+        }
+    }
+    if (clock_khz < 0 || clock_khz > POWERWRITER_AT_I2C_CLOCK_MAX_KHZ) {
+        fprintf(stderr, "I2C clock must be 0..%d kHz\n",
+                POWERWRITER_AT_I2C_CLOCK_MAX_KHZ);
+        return 1;
+    }
+    if (timeout_ms < 0 || timeout_ms > POWERWRITER_AT_I2C_TIMEOUT_MAX_MS) {
+        fprintf(stderr, "I2C timeout must be 0..%d ms\n",
+                POWERWRITER_AT_I2C_TIMEOUT_MAX_MS);
+        return 1;
+    }
+    options.i2c.slave_address = slave;
+    options.i2c.register_address = register_address;
+    options.i2c.register_length = register_length;
+    options.i2c.clock_khz = clock_khz;
+    options.i2c.timeout_ms = timeout_ms;
+    options.i2c.ten_bit = ten_bit;
+    return -1;
+}
+
+/**
+ * @brief Validate an i2c-write command and prepare its payload before opening.
+ *
+ * @return -1 on success, or 1 after printing the error to stderr.
+ */
+static int powerwriter_i2c_prepare_write(CliOptions& options)
+{
+    int result = powerwriter_i2c_prepare_common(options);
+    if (result >= 0) {
+        return result;
+    }
+    std::vector<uint8_t> input_data;
+    auto data_option = options.values.find("data");
+    if (data_option != options.values.end()) {
+        std::string error;
+        if (!powerwriter_parse_hex_bytes(data_option->second, input_data, error)) {
+            fprintf(stderr, "Invalid hexadecimal data format: %s\n", error.c_str());
+            return 1;
+        }
+    } else {
+        auto file_option = options.values.find("data-file");
+        if (file_option != options.values.end()) {
+            const std::string& path = file_option->second;
+            if (!powerwriter_is_regular_file(path)) {
+                fprintf(stderr, "File not found: %s\n", path.c_str());
+                return 1;
+            }
+            if (!powerwriter_read_file(path, input_data)) {
+                fprintf(stderr, "Cannot read %s\n", path.c_str());
+                return 1;
+            }
+        }
+    }
+    size_t write_length = 0;
+    auto length_option = options.values.find("length");
+    if (length_option != options.values.end()) {
+        int64_t length = 0;
+        if (!powerwriter_parse_int64(length_option->second, length) ||
+            length < 0 || length > POWERWRITER_AT_I2C_PAGE_SIZE) {
+            fprintf(stderr, "I2C write length must be 0..%d\n",
+                    POWERWRITER_AT_I2C_PAGE_SIZE);
+            return 1;
+        }
+        if ((uint64_t)length > input_data.size()) {
+            fprintf(stderr, "I2C write length exceeds input data length\n");
+            return 1;
+        }
+        write_length = (size_t)length;
+    } else {
+        if (input_data.size() > (size_t)POWERWRITER_AT_I2C_PAGE_SIZE) {
+            fprintf(stderr, "I2C write data must be at most %d bytes\n",
+                    POWERWRITER_AT_I2C_PAGE_SIZE);
+            return 1;
+        }
+        write_length = input_data.size();
+    }
+    input_data.resize(write_length);
+    options.i2c.write_data.swap(input_data);
+    options.i2c.length = (int64_t)options.i2c.write_data.size();
+    options.i2c.prepared = true;
+    return -1;
+}
+
+/**
+ * @brief Validate an i2c-read command before opening the device.
+ *
+ * @return -1 on success, or 1 after printing the error to stderr.
+ */
+static int powerwriter_i2c_prepare_read(CliOptions& options)
+{
+    int result = powerwriter_i2c_prepare_common(options);
+    if (result >= 0) {
+        return result;
+    }
+    int64_t length = 0;
+    if (!powerwriter_i2c_read_number(options, "length", 0, length) ||
+        length < 1 || length > POWERWRITER_AT_I2C_PAGE_SIZE) {
+        fprintf(stderr, "I2C read length must be 1..%d\n",
+                POWERWRITER_AT_I2C_PAGE_SIZE);
+        return 1;
+    }
+    options.i2c.length = length;
+    options.i2c.no_repeated_start =
+        options.values.find("no-repeated-start") != options.values.end();
+    options.i2c.prepared = true;
+    return -1;
+}
+
+/** @brief Write bytes to an I2C slave through the pass-through extension command. */
+static int command_i2c_write(const CliOptions& options, PowerWriterDevice& device)
+{
+    const PowerWriterI2cState& state = options.i2c;
+    uint32_t flags = state.ten_bit
+                         ? (uint32_t)ATI2cFlagTenBitAddress
+                         : (uint32_t)ATI2cFlagNone;
+    uint32_t effective_register = state.register_length > 0
+                                      ? (uint32_t)state.register_address
+                                      : 0u;
+    const void* write_pointer = state.write_data.empty()
+                                    ? nullptr
+                                    : static_cast<const void*>(state.write_data.data());
+    E_ATI2cStatus status = ATI2cStatusOk;
+    if (!powerwriter_at_i2c_write(&device.channel, flags,
+                                  (uint32_t)state.slave_address,
+                                  effective_register,
+                                  (uint32_t)state.register_length,
+                                  write_pointer, state.write_data.size(),
+                                  (uint32_t)state.clock_khz,
+                                  (uint32_t)state.timeout_ms, &status)) {
+        return powerwriter_fail(device, "i2c write");
+    }
+    char log_text[160];
+    snprintf(log_text, sizeof(log_text),
+             "I2C write: slave=0x%X register=0x%X (%d byte(s)) data=%d byte(s)",
+             (unsigned int)state.slave_address, (unsigned int)effective_register,
+             (int)state.register_length, (int)state.write_data.size());
+    powerwriter_log(options, "info", log_text);
+    uint32_t effective_clock =
+        state.clock_khz != 0 ? (uint32_t)state.clock_khz
+                             : (uint32_t)POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ;
+    uint32_t effective_timeout =
+        state.timeout_ms != 0 ? (uint32_t)state.timeout_ms
+                              : (uint32_t)POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS;
+    printf("I2C write complete: slave=0x%X, register=0x%X, register-length=%d, "
+           "data=%d byte(s), clock=%u kHz, timeout=%u ms\n",
+           (unsigned int)state.slave_address, (unsigned int)effective_register,
+           (int)state.register_length, (int)state.write_data.size(),
+           (unsigned int)effective_clock, (unsigned int)effective_timeout);
+    return 0;
+}
+
+/** @brief Read bytes from an I2C slave through the pass-through extension command. */
+static int command_i2c_read(const CliOptions& options, PowerWriterDevice& device)
+{
+    const PowerWriterI2cState& state = options.i2c;
+    uint32_t flags = 0u;
+    if (state.ten_bit) {
+        flags |= (uint32_t)ATI2cFlagTenBitAddress;
+    }
+    if (!state.no_repeated_start) {
+        flags |= (uint32_t)ATI2cFlagRepeatedStart;
+    }
+    uint32_t effective_register = state.register_length > 0
+                                      ? (uint32_t)state.register_address
+                                      : 0u;
+    uint32_t requested_length = (uint32_t)state.length;
+    std::vector<uint8_t> read_buffer((size_t)requested_length, 0);
+    size_t read_length = 0;
+    E_ATI2cStatus status = ATI2cStatusOk;
+    if (!powerwriter_at_i2c_read(&device.channel, flags,
+                                 (uint32_t)state.slave_address,
+                                 effective_register,
+                                 (uint32_t)state.register_length,
+                                 read_buffer.data(), read_buffer.size(),
+                                 requested_length, &read_length,
+                                 (uint32_t)state.clock_khz,
+                                 (uint32_t)state.timeout_ms, &status)) {
+        return powerwriter_fail(device, "i2c read");
+    }
+    size_t actual_length = std::min(read_length, read_buffer.size());
+    read_buffer.resize(actual_length);
+    char log_text[160];
+    snprintf(log_text, sizeof(log_text),
+             "I2C read: slave=0x%X register=0x%X (%d byte(s)) read=%d byte(s)",
+             (unsigned int)state.slave_address, (unsigned int)effective_register,
+             (int)state.register_length, (int)read_buffer.size());
+    powerwriter_log(options, "info", log_text);
+    std::string output = powerwriter_value(options, "output");
+    if (!output.empty()) {
+        if (!powerwriter_write_file(output, read_buffer.data(), read_buffer.size())) {
+            fprintf(stderr, "Cannot write %s\n", output.c_str());
+            return 1;
+        }
+        printf("Saved %d bytes to %s\n", (int)read_buffer.size(), output.c_str());
+    } else {
+        printf("%s\n", powerwriter_hexdump(read_buffer.data(), read_buffer.size()).c_str());
+    }
+    return 0;
+}
+
 static int command_factory(const CliOptions& options, PowerWriterDevice& device)
 {
     std::string which = powerwriter_value(options, "which", "sram");
@@ -2455,10 +2714,10 @@ static bool powerwriter_is_cpp_flag(const std::string& token)
 {
     static const char* flags[] = {
         "-info", "-cfg", "-setcfg", "-setbaud", "-connect", "-status", "-cid",
-        "-read", "-erase", "-write", "-read-ob", "-write-vob", "-write-uob",
-        "-reset", "-prj-info", "-prj-ld", "-prj-sw", "-prj-dis", "-start",
-        "-barcode-start", "-offline-status", "-factory-sram-fw",
-        "-factory-flash-fw", "-bcst", "-sleep", "-scan",
+        "-read", "-erase", "-write", "-i2c-write", "-i2c-read", "-read-ob",
+        "-write-vob", "-write-uob", "-reset", "-prj-info", "-prj-ld", "-prj-sw",
+        "-prj-dis", "-start", "-barcode-start", "-offline-status",
+        "-factory-sram-fw", "-factory-flash-fw", "-bcst", "-sleep", "-scan",
     };
     for (const char* flag : flags) {
         if (token == flag) {
@@ -2503,7 +2762,8 @@ struct PowerWriterCommandSpec {
     size_t option_count;
     const PowerWriterPositionalSpec* positionals;
     size_t positional_count;
-    bool barcode_source; /**< --code/--image form a required exclusive group. */
+    bool barcode_source;    /**< --code/--image form a required exclusive group. */
+    bool i2c_data_source;   /**< --data/-f/--data-file form an optional exclusive group. */
 };
 
 static const char* const g_powerwriter_choices_erase[] = {"chip", "none", "sector", nullptr};
@@ -2572,6 +2832,31 @@ static const PowerWriterOptionSpec g_powerwriter_write_options[] = {
     {"verify", nullptr, nullptr, nullptr, PowerWriterArgKind::Flag, nullptr, false},
     {"no-prepare", nullptr, nullptr, nullptr, PowerWriterArgKind::Flag, nullptr, false},
     {"yes", "-y", nullptr, nullptr, PowerWriterArgKind::Flag, nullptr, false},
+};
+static const PowerWriterOptionSpec g_powerwriter_i2c_write_options[] = {
+    {"slave", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, true},
+    {"register", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"register-length", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto,
+     nullptr, false},
+    {"ten-bit", nullptr, nullptr, nullptr, PowerWriterArgKind::Flag, nullptr, false},
+    {"data", nullptr, nullptr, nullptr, PowerWriterArgKind::Text, nullptr, false},
+    {"data-file", "-f", nullptr, nullptr, PowerWriterArgKind::Text, nullptr, false},
+    {"length", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"clock", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"timeout", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+};
+static const PowerWriterOptionSpec g_powerwriter_i2c_read_options[] = {
+    {"slave", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, true},
+    {"register", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"register-length", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto,
+     nullptr, false},
+    {"ten-bit", nullptr, nullptr, nullptr, PowerWriterArgKind::Flag, nullptr, false},
+    {"length", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, true},
+    {"no-repeated-start", nullptr, nullptr, nullptr, PowerWriterArgKind::Flag, nullptr,
+     false},
+    {"clock", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"timeout", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"output", "-o", nullptr, nullptr, PowerWriterArgKind::Text, nullptr, false},
 };
 static const PowerWriterOptionSpec g_powerwriter_erase_options[] = {
     {"timeout", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerBase10, nullptr, false},
@@ -2664,57 +2949,69 @@ static const PowerWriterPositionalSpec g_powerwriter_broadcast_positionals[] = {
 #define POWERWRITER_POSITIONALS(table) table, sizeof(table) / sizeof(table[0])
 
 static const PowerWriterCommandSpec g_powerwriter_command_specs[] = {
-    {"list", POWERWRITER_OPTIONS(g_powerwriter_list_options), nullptr, 0, false},
-    {"doctor", nullptr, 0, nullptr, 0, false},
-    {"about", nullptr, 0, nullptr, 0, false},
-    {"guide", nullptr, 0, nullptr, 0, false},
-    {"info", POWERWRITER_OPTIONS(g_powerwriter_info_options), nullptr, 0, false},
-    {"config-get", nullptr, 0, nullptr, 0, false},
-    {"config-set", POWERWRITER_OPTIONS(g_powerwriter_config_set_options), nullptr, 0, false},
+    {"list", POWERWRITER_OPTIONS(g_powerwriter_list_options), nullptr, 0, false, false},
+    {"doctor", nullptr, 0, nullptr, 0, false, false},
+    {"about", nullptr, 0, nullptr, 0, false, false},
+    {"guide", nullptr, 0, nullptr, 0, false, false},
+    {"info", POWERWRITER_OPTIONS(g_powerwriter_info_options), nullptr, 0, false, false},
+    {"config-get", nullptr, 0, nullptr, 0, false, false},
+    {"config-set", POWERWRITER_OPTIONS(g_powerwriter_config_set_options), nullptr, 0, false,
+     false},
     {"set-baud", nullptr, 0, POWERWRITER_POSITIONALS(g_powerwriter_baudrate_positionals),
-     false},
-    {"connect", nullptr, 0, nullptr, 0, false},
-    {"status", nullptr, 0, nullptr, 0, false},
-    {"id", nullptr, 0, nullptr, 0, false},
+     false, false},
+    {"connect", nullptr, 0, nullptr, 0, false, false},
+    {"status", nullptr, 0, nullptr, 0, false, false},
+    {"id", nullptr, 0, nullptr, 0, false, false},
     {"read", POWERWRITER_OPTIONS(g_powerwriter_read_options),
-     POWERWRITER_POSITIONALS(g_powerwriter_read_positionals), false},
+     POWERWRITER_POSITIONALS(g_powerwriter_read_positionals), false, false},
     {"write", POWERWRITER_OPTIONS(g_powerwriter_write_options),
-     POWERWRITER_POSITIONALS(g_powerwriter_write_positionals), false},
-    {"write-prepare", nullptr, 0,
-     POWERWRITER_POSITIONALS(g_powerwriter_write_prepare_positionals), false},
-    {"erase", POWERWRITER_OPTIONS(g_powerwriter_erase_options), nullptr, 0, false},
-    {"erase-sector", POWERWRITER_OPTIONS(g_powerwriter_erase_options),
-     POWERWRITER_POSITIONALS(g_powerwriter_erase_sector_positionals), false},
-    {"ob-read", POWERWRITER_OPTIONS(g_powerwriter_ob_read_options), nullptr, 0, false},
-    {"ob-write-vendor", POWERWRITER_OPTIONS(g_powerwriter_ob_write_options), nullptr, 0,
+     POWERWRITER_POSITIONALS(g_powerwriter_write_positionals), false, false},
+    {"i2c-write", POWERWRITER_OPTIONS(g_powerwriter_i2c_write_options), nullptr, 0, false,
+     true},
+    {"i2c-read", POWERWRITER_OPTIONS(g_powerwriter_i2c_read_options), nullptr, 0, false,
      false},
-    {"ob-write-user", POWERWRITER_OPTIONS(g_powerwriter_ob_write_options), nullptr, 0, false},
-    {"reset", POWERWRITER_OPTIONS(g_powerwriter_reset_options), nullptr, 0, false},
-    {"project-info", nullptr, 0, nullptr, 0, false},
+    {"write-prepare", nullptr, 0,
+     POWERWRITER_POSITIONALS(g_powerwriter_write_prepare_positionals), false, false},
+    {"erase", POWERWRITER_OPTIONS(g_powerwriter_erase_options), nullptr, 0, false, false},
+    {"erase-sector", POWERWRITER_OPTIONS(g_powerwriter_erase_options),
+     POWERWRITER_POSITIONALS(g_powerwriter_erase_sector_positionals), false, false},
+    {"ob-read", POWERWRITER_OPTIONS(g_powerwriter_ob_read_options), nullptr, 0, false,
+     false},
+    {"ob-write-vendor", POWERWRITER_OPTIONS(g_powerwriter_ob_write_options), nullptr, 0,
+     false, false},
+    {"ob-write-user", POWERWRITER_OPTIONS(g_powerwriter_ob_write_options), nullptr, 0, false,
+     false},
+    {"reset", POWERWRITER_OPTIONS(g_powerwriter_reset_options), nullptr, 0, false, false},
+    {"project-info", nullptr, 0, nullptr, 0, false, false},
     {"project-load", POWERWRITER_OPTIONS(g_powerwriter_project_load_options),
-     POWERWRITER_POSITIONALS(g_powerwriter_project_load_positionals), false},
-    {"project-disable", POWERWRITER_OPTIONS(g_powerwriter_yes_options), nullptr, 0, false},
-    {"offline-start", POWERWRITER_OPTIONS(g_powerwriter_yes_options), nullptr, 0, false},
+     POWERWRITER_POSITIONALS(g_powerwriter_project_load_positionals), false, false},
+    {"project-disable", POWERWRITER_OPTIONS(g_powerwriter_yes_options), nullptr, 0, false,
+     false},
+    {"offline-start", POWERWRITER_OPTIONS(g_powerwriter_yes_options), nullptr, 0, false,
+     false},
     {"offline-start-with-barcode", POWERWRITER_OPTIONS(g_powerwriter_barcode_options), nullptr,
-     0, true},
-    {"offline-status", nullptr, 0, nullptr, 0, false},
+     0, true, false},
+    {"offline-status", nullptr, 0, nullptr, 0, false, false},
     {"project-switch", POWERWRITER_OPTIONS(g_powerwriter_project_switch_options),
-     POWERWRITER_POSITIONALS(g_powerwriter_project_switch_positionals), false},
+     POWERWRITER_POSITIONALS(g_powerwriter_project_switch_positionals), false, false},
     {"broadcast", POWERWRITER_OPTIONS(g_powerwriter_broadcast_options),
-     POWERWRITER_POSITIONALS(g_powerwriter_broadcast_positionals), false},
-    {"factory-sram", POWERWRITER_OPTIONS(g_powerwriter_timeout_options), nullptr, 0, false},
-    {"factory-flash", POWERWRITER_OPTIONS(g_powerwriter_timeout_options), nullptr, 0, false},
-    {"benchmark", POWERWRITER_OPTIONS(g_powerwriter_benchmark_options), nullptr, 0, false},
+     POWERWRITER_POSITIONALS(g_powerwriter_broadcast_positionals), false, false},
+    {"factory-sram", POWERWRITER_OPTIONS(g_powerwriter_timeout_options), nullptr, 0, false,
+     false},
+    {"factory-flash", POWERWRITER_OPTIONS(g_powerwriter_timeout_options), nullptr, 0, false,
+     false},
+    {"benchmark", POWERWRITER_OPTIONS(g_powerwriter_benchmark_options), nullptr, 0, false,
+     false},
 };
 
 static const char* const g_powerwriter_command_choices[] = {
     "list", "doctor", "about", "guide", "info", "config-get", "config-set",
-    "set-baud", "connect", "status", "id", "read", "write", "write-prepare",
-    "erase", "erase-sector", "ob-read", "ob-write-vendor", "ob-write-user",
-    "reset", "project-info", "project-load", "project-disable", "offline-start",
-    "offline-start-with-barcode", "barcode-start", "offline-status",
-    "project-switch", "broadcast", "factory-sram", "factory-flash", "benchmark",
-    nullptr,
+    "set-baud", "connect", "status", "id", "read", "write", "i2c-write",
+    "i2c-read", "write-prepare", "erase", "erase-sector", "ob-read",
+    "ob-write-vendor", "ob-write-user", "reset", "project-info", "project-load",
+    "project-disable", "offline-start", "offline-start-with-barcode",
+    "barcode-start", "offline-status", "project-switch", "broadcast",
+    "factory-sram", "factory-flash", "benchmark", nullptr,
 };
 
 static const PowerWriterCommandSpec* powerwriter_command_spec(const std::string& name)
@@ -3140,9 +3437,21 @@ static int powerwriter_json_document(const std::string& text)
 }
 
 /** @brief Run the argument/file/confirmation checks Python performs before opening. */
-static int powerwriter_precheck_command(const CliOptions& options)
+static int powerwriter_precheck_command(CliOptions& options)
 {
     const std::string& command = options.command;
+    if (command == "i2c-write") {
+        int result = powerwriter_i2c_prepare_write(options);
+        if (result >= 0) {
+            return result;
+        }
+    }
+    if (command == "i2c-read") {
+        int result = powerwriter_i2c_prepare_read(options);
+        if (result >= 0) {
+            return result;
+        }
+    }
     if (command == "read") {
         int64_t size = 0;
         if (options.positional.size() >= 2) {
@@ -3473,6 +3782,8 @@ static int powerwriter_dispatch(CliOptions options)
     if (command == "id") return command_id(options, device);
     if (command == "read") return command_read(options, device);
     if (command == "write") return command_write(options, device);
+    if (command == "i2c-write") return command_i2c_write(options, device);
+    if (command == "i2c-read") return command_i2c_read(options, device);
     if (command == "write-prepare") return command_write_prepare(options, device);
     if (command == "erase") return command_erase(options, device);
     if (command == "erase-sector") return command_erase_sector(options, device);
@@ -3680,6 +3991,112 @@ static int powerwriter_run_cpp(const CliOptions& options)
         }
         adjusted.positional = {std::to_string(address), file};
         return powerwriter_dispatch(powerwriter_cpp_options(adjusted, "write"));
+    }
+    if (flag == "-i2c-write") {
+        auto slave_found = adjusted.values.find("slave");
+        if (slave_found == adjusted.values.end() || slave_found->second.empty()) {
+            fprintf(stderr, "-i2c-write requires -slave ADDRESS\n");
+            return 1;
+        }
+        if (adjusted.values.find("data") != adjusted.values.end() &&
+            adjusted.values.find("file") != adjusted.values.end()) {
+            fprintf(stderr, "-i2c-write accepts either -data or -f, not both\n");
+            return 1;
+        }
+        bool has_length = false;
+        int64_t length = 0;
+        auto len_found = adjusted.values.find("len");
+        if (len_found != adjusted.values.end() && !len_found->second.empty()) {
+            if (!powerwriter_cpp_int64(adjusted, "len", 0, length, "len")) {
+                return 1;
+            }
+            has_length = true;
+        }
+        int64_t slave = 0;
+        int64_t register_address = 0;
+        int64_t register_length = 1;
+        int64_t clock_khz = 0;
+        int64_t timeout_ms = 0;
+        if (!powerwriter_cpp_int64(adjusted, "slave", 0, slave, "slave") ||
+            !powerwriter_cpp_int64(adjusted, "register", 0, register_address,
+                                   "register") ||
+            !powerwriter_cpp_int64(adjusted, "reglen", 1, register_length, "reglen") ||
+            !powerwriter_cpp_int64(adjusted, "clock", 0, clock_khz, "clock") ||
+            !powerwriter_cpp_int64(adjusted, "timeout", 0, timeout_ms, "t")) {
+            return 1;
+        }
+        adjusted.values["slave"] = std::to_string(slave);
+        adjusted.values["register"] = std::to_string(register_address);
+        adjusted.values["register-length"] = std::to_string(register_length);
+        adjusted.values["clock"] = std::to_string(clock_khz);
+        adjusted.values["timeout"] = std::to_string(timeout_ms);
+        if (adjusted.values.find("tenbit") != adjusted.values.end()) {
+            adjusted.values["ten-bit"] = "true";
+        } else {
+            adjusted.values.erase("ten-bit");
+        }
+        if (has_length) {
+            adjusted.values["length"] = std::to_string(length);
+        } else {
+            adjusted.values.erase("length");
+        }
+        auto file_found = adjusted.values.find("file");
+        if (file_found != adjusted.values.end()) {
+            adjusted.values["data-file"] = file_found->second;
+        } else {
+            adjusted.values.erase("data-file");
+        }
+        return powerwriter_dispatch(powerwriter_cpp_options(adjusted, "i2c-write"));
+    }
+    if (flag == "-i2c-read") {
+        auto slave_found = adjusted.values.find("slave");
+        if (slave_found == adjusted.values.end() || slave_found->second.empty()) {
+            fprintf(stderr, "-i2c-read requires -slave ADDRESS\n");
+            return 1;
+        }
+        auto size_found = adjusted.values.find("size");
+        if (size_found == adjusted.values.end() || size_found->second.empty()) {
+            fprintf(stderr, "-i2c-read requires -s LENGTH\n");
+            return 1;
+        }
+        int64_t slave = 0;
+        int64_t register_address = 0;
+        int64_t register_length = 1;
+        int64_t length = 0;
+        int64_t clock_khz = 0;
+        int64_t timeout_ms = 0;
+        if (!powerwriter_cpp_int64(adjusted, "slave", 0, slave, "slave") ||
+            !powerwriter_cpp_int64(adjusted, "register", 0, register_address,
+                                   "register") ||
+            !powerwriter_cpp_int64(adjusted, "reglen", 1, register_length, "reglen") ||
+            !powerwriter_cpp_int64(adjusted, "size", 0, length, "s") ||
+            !powerwriter_cpp_int64(adjusted, "clock", 0, clock_khz, "clock") ||
+            !powerwriter_cpp_int64(adjusted, "timeout", 0, timeout_ms, "t")) {
+            return 1;
+        }
+        adjusted.values["slave"] = std::to_string(slave);
+        adjusted.values["register"] = std::to_string(register_address);
+        adjusted.values["register-length"] = std::to_string(register_length);
+        adjusted.values["length"] = std::to_string(length);
+        adjusted.values["clock"] = std::to_string(clock_khz);
+        adjusted.values["timeout"] = std::to_string(timeout_ms);
+        if (adjusted.values.find("tenbit") != adjusted.values.end()) {
+            adjusted.values["ten-bit"] = "true";
+        } else {
+            adjusted.values.erase("ten-bit");
+        }
+        if (adjusted.values.find("no-rs") != adjusted.values.end()) {
+            adjusted.values["no-repeated-start"] = "true";
+        } else {
+            adjusted.values.erase("no-repeated-start");
+        }
+        auto output_found = adjusted.values.find("o");
+        if (output_found != adjusted.values.end()) {
+            adjusted.values["output"] = output_found->second;
+        } else {
+            adjusted.values.erase("output");
+        }
+        return powerwriter_dispatch(powerwriter_cpp_options(adjusted, "i2c-read"));
     }
     if (flag == "-read-ob") {
         return powerwriter_dispatch(powerwriter_cpp_options(adjusted, "ob-read"));
@@ -3968,7 +4385,8 @@ static bool powerwriter_is_cpp_value_parameter(const std::string& token)
     static const char* values[] = {
         "-f", "-pwd", "-b", "-type", "-addr", "-s", "-t", "-data", "-dir",
         "-kf", "-wtrsp", "-fw-num", "-mode", "-code", "-image", "-barcode-type",
-        "-program", "-align-to", "-padding",
+        "-program", "-align-to", "-padding", "-slave", "-register", "-reglen",
+        "-len", "-clock", "-o",
     };
     for (const char* value : values) {
         if (token == value) {
@@ -3987,6 +4405,13 @@ static void powerwriter_cpp_params(const std::vector<std::string>& tokens,
         const std::string& token = tokens[index];
         if (token == "-y" || token == "--yes") {
             options.assume_yes = true;
+            ++index;
+            continue;
+        }
+        // Presence flags must be matched before attached-value prefix scans
+        // (for example -tenbit would otherwise match -t).
+        if (token == "-tenbit" || token == "-no-rs") {
+            options.values[token.substr(1)] = "true";
             ++index;
             continue;
         }
@@ -4021,7 +4446,8 @@ static void powerwriter_cpp_params(const std::vector<std::string>& tokens,
                                           "-t", "-data", "-dir", "-kf", "-wtrsp",
                                           "-fw-num", "-mode", "-code", "-image",
                                           "-barcode-type", "-program", "-align-to",
-                                          "-padding"}) {
+                                          "-padding", "-slave", "-register", "-reglen",
+                                          "-len", "-clock", "-o"}) {
                 size_t length = strlen(candidate);
                 if (token.rfind(candidate, 0) == 0 && token.size() > length &&
                     length > best_length) {
@@ -4298,6 +4724,30 @@ static int powerwriter_parse_subcommand(const PowerWriterCommandSpec& spec,
     bool after_double_dash = false;
     bool code_seen = false;
     bool image_seen = false;
+    bool data_seen = false;
+    bool data_file_seen = false;
+
+    auto check_i2c_source = [&](const PowerWriterOptionSpec& option) -> int {
+        if (!spec.i2c_data_source) {
+            return -1;
+        }
+        if (strcmp(option.name, "data") == 0) {
+            if (data_file_seen) {
+                return powerwriter_argument_error(
+                    spec.name,
+                    "argument --data: not allowed with argument -f/--data-file");
+            }
+            data_seen = true;
+        } else if (strcmp(option.name, "data-file") == 0) {
+            if (data_seen) {
+                return powerwriter_argument_error(
+                    spec.name,
+                    "argument -f/--data-file: not allowed with argument --data");
+            }
+            data_file_seen = true;
+        }
+        return -1;
+    };
 
     for (size_t index = 0; index < tokens.size(); ++index) {
         std::string token = tokens[index];
@@ -4343,6 +4793,10 @@ static int powerwriter_parse_subcommand(const PowerWriterCommandSpec& spec,
                                                         explicit_value, normalized,
                                                         error)) {
                             return powerwriter_argument_error(spec.name, error);
+                        }
+                        int source_conflict = check_i2c_source(*split_option);
+                        if (source_conflict >= 0) {
+                            return source_conflict;
                         }
                         if (strcmp(split_option->name, "code") == 0) {
                             if (image_seen) {
@@ -4435,6 +4889,10 @@ static int powerwriter_parse_subcommand(const PowerWriterCommandSpec& spec,
                                                     value, normalized, error)) {
                         return powerwriter_argument_error(spec.name, error);
                     }
+                    int source_conflict = check_i2c_source(*option);
+                    if (source_conflict >= 0) {
+                        return source_conflict;
+                    }
                     if (strcmp(option->name, "code") == 0) {
                         if (image_seen) {
                             return powerwriter_argument_error(
@@ -4526,6 +4984,10 @@ static int powerwriter_parse_subcommand(const PowerWriterCommandSpec& spec,
                 if (!powerwriter_validate_value(option, display, value, normalized,
                                                 error)) {
                     return powerwriter_argument_error(spec.name, error);
+                }
+                int source_conflict = check_i2c_source(option);
+                if (source_conflict >= 0) {
+                    return source_conflict;
                 }
                 if (strcmp(option.name, "code") == 0) {
                     if (image_seen) {

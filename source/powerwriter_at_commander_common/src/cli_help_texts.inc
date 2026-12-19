@@ -32,6 +32,8 @@ positional arguments:
     id                  Read target chip ID
     read                Read target memory
     write               Write target memory
+    i2c-write           Write data to an I2C slave (extension command)
+    i2c-read            Read data from an I2C slave (extension command)
     write-prepare       Send write prepare command
     erase               Full-chip erase the target chip
     erase-sector        Erase target sector
@@ -275,6 +277,75 @@ options:
   --verify           Verify after writing
   --no-prepare       Do not send the write prepare command
   -y, --yes          Skip confirmation
+)POWERWRITER_AT"},
+    {"i2c-write", R"POWERWRITER_AT(usage: powerwriter_at_commander i2c-write [-h] [--port PORT] [--baud BAUD]
+                                          [--encrypt] [--encrypt-key HEX]
+                                          [--encrypt-iv HEX] [--debug] [--quiet]
+                                          --slave ADDRESS [--register ADDRESS]
+                                          [--register-length N] [--ten-bit]
+                                          [--data HEX | -f FILE] [--length N]
+                                          [--clock KHZ] [--timeout MS]
+
+Write data to an I2C slave through the I2C pass-through extension command.
+Without --data or --data-file, only the register prefix or address probe is sent.
+
+Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+
+options:
+  -h, --help            show this help message and exit
+  --port PORT           Serial port, e.g. COM3 or /dev/ttyACM0
+  --baud BAUD           Baud rate (default 9600)
+  --encrypt             Enable AES128-CBC encrypted communication
+  --encrypt-key HEX     AES key: 32 hex digits (requires --encrypt)
+  --encrypt-iv HEX      AES IV: 32 hex digits (requires --encrypt)
+  --debug               Output communication debug logs
+  --quiet               Only output warnings and errors
+  --slave ADDRESS       I2C slave address (7-bit 0x00..0x7F, or 10-bit
+                        0x000..0x3FF with --ten-bit)
+  --register ADDRESS    I2C register address (default 0)
+  --register-length N   I2C register address length in bytes, 0..4 (default 1)
+  --ten-bit             Use a 10-bit slave address
+  --data HEX            Write data as hexadecimal text, e.g. "01 02 0A"
+  -f FILE, --data-file FILE
+                        Binary file containing the write data
+  --length N            Number of input bytes to write (default: all input
+                        bytes)
+  --clock KHZ           I2C clock in kHz, 0..3400 (0 = default 100)
+  --timeout MS          I2C bus timeout in ms, 0..60000 (0 = default 1000)
+)POWERWRITER_AT"},
+    {"i2c-read", R"POWERWRITER_AT(usage: powerwriter_at_commander i2c-read [-h] [--port PORT] [--baud BAUD]
+                                         [--encrypt] [--encrypt-key HEX]
+                                         [--encrypt-iv HEX] [--debug] [--quiet]
+                                         --slave ADDRESS [--register ADDRESS]
+                                         [--register-length N] [--ten-bit]
+                                         --length N [--no-repeated-start]
+                                         [--clock KHZ] [--timeout MS] [-o FILE]
+
+Read data from an I2C slave through the I2C pass-through extension command.
+The read phase uses Repeated START by default; --no-repeated-start uses STOP+START.
+
+Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+
+options:
+  -h, --help            show this help message and exit
+  --port PORT           Serial port, e.g. COM3 or /dev/ttyACM0
+  --baud BAUD           Baud rate (default 9600)
+  --encrypt             Enable AES128-CBC encrypted communication
+  --encrypt-key HEX     AES key: 32 hex digits (requires --encrypt)
+  --encrypt-iv HEX      AES IV: 32 hex digits (requires --encrypt)
+  --debug               Output communication debug logs
+  --quiet               Only output warnings and errors
+  --slave ADDRESS       I2C slave address (7-bit 0x00..0x7F, or 10-bit
+                        0x000..0x3FF with --ten-bit)
+  --register ADDRESS    I2C register address (default 0)
+  --register-length N   I2C register address length in bytes, 0..4 (default 1)
+  --ten-bit             Use a 10-bit slave address
+  --length N            Number of bytes to read, 1..256
+  --no-repeated-start   Use STOP+START instead of Repeated START
+  --clock KHZ           I2C clock in kHz, 0..3400 (0 = default 100)
+  --timeout MS          I2C bus timeout in ms, 0..60000 (0 = default 1000)
+  -o FILE, --output FILE
+                        Save the read data to a file (default: print hex dump)
 )POWERWRITER_AT"},
     {"write-prepare", R"POWERWRITER_AT(usage: powerwriter_at_commander write-prepare [-h] [--port PORT] [--baud BAUD]
                                               [--encrypt] [--encrypt-key HEX]
@@ -701,6 +772,12 @@ Commands:
                        Sector erase
   -write -addr ADDR -f FILE
                        Write target memory (only .bin is supported currently)
+  -i2c-write -slave ADDR [-register ADDR] [-reglen N] [-tenbit]
+            [-data HEX | -f FILE] [-len N] [-clock KHZ] [-t MS]
+                       Write to an I2C slave (extension command, chip-specific)
+  -i2c-read -slave ADDR -s LENGTH [-register ADDR] [-reglen N] [-tenbit]
+            [-no-rs] [-clock KHZ] [-t MS] [-o FILE]
+                       Read from an I2C slave (extension command, chip-specific)
   -read-ob             Read the target OptionByte
   -write-vob -t MS     Write the vendor default OptionByte
   -write-uob -t MS     Write the user OptionByte
@@ -729,6 +806,20 @@ Arguments:
   -dir S    broadcast direction   -kf B     forward full AT frame
   -wtrsp B  wait for response     -mode N   0=continue, 1=reload
   -fw-num N (ignored; only .bin firmware is supported)
+
+I2C extension arguments (-i2c-write / -i2c-read):
+  -slave ADDR   I2C slave address (7-bit 0x00..0x7F; 10-bit 0x000..0x3FF with -tenbit)
+  -register ADDR
+                I2C register address (default 0)
+  -reglen N     I2C register address length in bytes, 0..4 (default 1)
+  -len N        Number of input bytes to write (default: all input bytes)
+  -clock KHZ    I2C SCL clock in kHz, 0..3400 (0 = default 100)
+  -tenbit       Use a 10-bit I2C slave address
+  -no-rs        Use STOP+START instead of Repeated START for the read phase
+  -o FILE       Save the read data to a file (default: print hex dump)
+
+I2C extension warning:
+Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
 
 Barcode arguments (-barcode-start):
   -code S      Barcode text value
@@ -762,6 +853,8 @@ Examples:
   powerwriter_at_commander -barcode-start -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
   powerwriter_at_commander -barcode-start -image qr.png -addr 0x08001000 -y
   powerwriter_at_commander -offline-status
+  powerwriter_at_commander -i2c-write -slave 0x49 -register 0x10 -data "A5 5A 3C"
+  powerwriter_at_commander -i2c-read -slave 0x49 -register 0x10 -s 3
 
 Note: the original subcommands (info, read, write, etc.) are still available.
 )POWERWRITER_AT";

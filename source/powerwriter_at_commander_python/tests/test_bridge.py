@@ -25,10 +25,36 @@ import tempfile
 import threading
 import unittest
 import zlib
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+TOOLS_DIR = os.path.join(ROOT, "tools")
 sys.path.insert(0, ROOT)
+if TOOLS_DIR not in sys.path:
+    sys.path.insert(0, TOOLS_DIR)
+
+from renesas_i2c_sim import (  # noqa: E402
+    I2C_FLAG_REPEATED_START,
+    I2C_FLAG_TEN_BIT_ADDRESS,
+    I2C_STATUS_ADDRESS_NACK,
+    I2C_STATUS_ARBITRATION_LOST,
+    I2C_STATUS_BUS_ERROR,
+    I2C_STATUS_DATA_NACK,
+    I2C_STATUS_INVALID_PARAMETER,
+    I2C_STATUS_NOT_SUPPORTED,
+    I2C_STATUS_OK,
+    I2C_STATUS_REGISTER_NACK,
+    I2C_STATUS_TIMEOUT,
+    I2C_STATUS_TRANSPORT_ERROR,
+    I2cTransferResult,
+    RawI2cSlave,
+    RegisterI2cSlave,
+    RenesasRrw30100Slave,
+    VirtualI2cBus,
+    pack_i2c_response,
+    parse_i2c_request,
+)
 
 from powerwriter_at import (
     ATError,
@@ -90,6 +116,8 @@ CMD_GET_OFFLINE_STATUS = 206
 CMD_SWITCH_OFFLINE_PROJECT = 207
 CMD_START_OFFLINE_WITH_BARCODE = 208
 CMD_BROADCAST = 400
+CMD_I2C_TRANSFER = 501
+CMD_RSP_I2C_TRANSFER = 502
 
 
 def make_frame(cmd, prop=b""):
@@ -162,6 +190,21 @@ class FakeDevice:
         self.commands = []
         # Map command -> error code to simulate abnormal device responses.
         self.error_overrides = {}
+        # I2C pass-through simulator: Renesas RRW30100 at 0x49, a standard
+        # register slave at 0x50, a raw slave at 0x60 and a 10-bit slave at 0x2A5.
+        self.i2c_bus = VirtualI2cBus(max_clock_khz=1000)
+        self.renesas = RenesasRrw30100Slave(address=0x49)
+        self.i2c_bus.add_slave(self.renesas)
+        self.register_slave = RegisterI2cSlave(address=0x50, memory_size=256)
+        self.i2c_bus.add_slave(self.register_slave)
+        self.raw_slave = RawI2cSlave(address=0x60, read_data=bytes(range(16)))
+        self.i2c_bus.add_slave(self.raw_slave)
+        self.ten_bit_slave = RegisterI2cSlave(
+            address=0x2A5, memory_size=256, ten_bit=True)
+        self.i2c_bus.add_slave(self.ten_bit_slave)
+        self.i2c_response_hook = None
+        self.last_i2c_result = None
+        self.last_i2c_request = None
 
     def handle(self, frame):
         cmd, prop = parse_request(frame)
@@ -263,6 +306,29 @@ class FakeDevice:
         if cmd == CMD_BROADCAST:
             keep, direction, size = struct.unpack_from("<BiI", prop, 0)
             return make_frame(CMD_BROADCAST, prop[:9 + size])
+        if cmd == CMD_I2C_TRANSFER:
+            self.last_i2c_request = bytes(prop)
+            try:
+                request = parse_i2c_request(prop)
+            except ValueError:
+                result = I2cTransferResult(status=I2C_STATUS_INVALID_PARAMETER)
+            else:
+                result = self.i2c_bus.execute(
+                    flags=request["flags"],
+                    slave_address=request["slave_address"],
+                    register_address=request["register_address"],
+                    register_length=request["register_length"],
+                    write_data=request["write_data"],
+                    write_length=request["write_length"],
+                    read_length=request["read_length"],
+                    clock_khz=request["clock_khz"],
+                    timeout_ms=request["timeout_ms"],
+                )
+            self.last_i2c_result = result
+            payload = pack_i2c_response(result)
+            if self.i2c_response_hook is not None:
+                return self.i2c_response_hook(result, payload)
+            return make_frame(CMD_RSP_I2C_TRANSFER, payload)
         return err_frame(ATError.CMD)
 
 
@@ -917,6 +983,325 @@ class CliSimulationTests(_CliTestBase):
         self.run_cli("guide")
         self.run_cli("doctor")
 
+    def run_cli_exit(self, *args):
+        argv = ["--port", "FAKE", "--quiet"] + list(args)
+        with self.assertRaises(SystemExit) as ctx:
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                cli.main(argv)
+        return str(ctx.exception)
+
+    def i2c_request_fields(self):
+        raw = self.device.last_i2c_request
+        self.assertIsNotNone(raw)
+        return struct.unpack_from("<8I", raw, 0)
+
+    def test_i2c_write_hex_and_read_back(self):
+        self.device.commands.clear()
+        out, _err = self.run_cli(
+            "i2c-write", "--slave", "0x49", "--register", "0x10",
+            "--data", "A5 5A 3C")
+        self.assertIn(
+            "I2C write complete: slave=0x49, register=0x10, register-length=1, "
+            "data=3 byte(s), clock=100 kHz, timeout=1000 ms", out)
+        self.assertEqual(self.device.commands, [CMD_I2C_TRANSFER])
+        self.assertEqual(bytes(self.device.renesas.registers[0x10:0x13]),
+                         b"\xA5\x5A\x3C")
+        self.assertEqual(self.i2c_request_fields(), (0, 0x49, 1, 0x10, 3, 0, 0, 0))
+
+        self.device.commands.clear()
+        out, _err = self.run_cli(
+            "i2c-read", "--slave", "0x49", "--register", "0x10",
+            "--length", "3")
+        self.assertEqual(self.device.commands, [CMD_I2C_TRANSFER])
+        self.assertTrue(out.startswith("00000000  A5 5A 3C"), out)
+        self.assertEqual(self.i2c_request_fields(),
+                         (I2C_FLAG_REPEATED_START, 0x49, 1, 0x10, 0, 3, 0, 0))
+        self.assertIn(("repeated_start",), self.device.last_i2c_result.trace)
+
+    def test_i2c_read_no_repeated_start(self):
+        self.device.renesas.registers[0x10:0x12] = b"\x11\x22"
+        out, _err = self.run_cli(
+            "i2c-read", "--slave", "0x49", "--register", "0x10",
+            "--length", "2", "--no-repeated-start")
+        self.assertTrue(out.startswith("00000000  11 22"), out)
+        self.assertEqual(self.i2c_request_fields()[0], 0)
+        self.assertNotIn(("repeated_start",), self.device.last_i2c_result.trace)
+
+    def test_i2c_file_input_length_and_empty_file(self):
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as fp:
+            fp.write(b"\x11\x22\x33\x44")
+            path = fp.name
+        try:
+            out, _err = self.run_cli(
+                "i2c-write", "--slave", "0x49", "--register", "0x20",
+                "-f", path, "--length", "2")
+            self.assertIn("data=2 byte(s)", out)
+            self.assertEqual(bytes(self.device.renesas.registers[0x20:0x22]),
+                             b"\x11\x22")
+            self.assertEqual(self.device.renesas.registers[0x22], 0)
+            self.assertEqual(self.i2c_request_fields()[4], 2)
+
+            out, _err = self.run_cli(
+                "i2c-write", "--slave", "0x49", "--register", "0x20",
+                "--data-file", path)
+            self.assertIn("data=4 byte(s)", out)
+            self.assertEqual(bytes(self.device.renesas.registers[0x20:0x24]),
+                             b"\x11\x22\x33\x44")
+        finally:
+            os.unlink(path)
+
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as fp:
+            empty_path = fp.name
+        try:
+            out, _err = self.run_cli(
+                "i2c-write", "--slave", "0x49", "--register", "0x30",
+                "-f", empty_path)
+            self.assertIn("data=0 byte(s)", out)
+            self.assertEqual(self.i2c_request_fields()[4], 0)
+        finally:
+            os.unlink(empty_path)
+
+    def test_i2c_write_without_data_and_register_length_zero(self):
+        out, _err = self.run_cli(
+            "i2c-write", "--slave", "0x49", "--register", "0x10")
+        self.assertIn("register=0x10, register-length=1, data=0 byte(s)", out)
+        self.assertEqual(self.i2c_request_fields(), (0, 0x49, 1, 0x10, 0, 0, 0, 0))
+
+        out, _err = self.run_cli(
+            "i2c-write", "--slave", "0x49", "--register", "0x55",
+            "--register-length", "0", "--data", "10 A5")
+        self.assertIn("register=0x0, register-length=0, data=2 byte(s)", out)
+        self.assertEqual(self.i2c_request_fields(), (0, 0x49, 0, 0, 2, 0, 0, 0))
+        self.assertEqual(self.device.renesas.registers[0x10], 0xA5)
+
+        out, _err = self.run_cli("i2c-write", "--slave", "0x49", "--data", "")
+        self.assertIn("data=0 byte(s)", out)
+
+    def test_i2c_output_file_and_direct_read(self):
+        self.device.renesas.registers[0x10:0x13] = b"\xDE\xAD\xBE"
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as fp:
+            out_path = fp.name
+        try:
+            out, _err = self.run_cli(
+                "i2c-read", "--slave", "0x49", "--register", "0x10",
+                "--length", "3", "-o", out_path)
+            self.assertEqual(out.strip(), "Saved 3 bytes to %s" % out_path)
+            with open(out_path, "rb") as fp:
+                self.assertEqual(fp.read(), b"\xDE\xAD\xBE")
+        finally:
+            os.unlink(out_path)
+
+        out, _err = self.run_cli(
+            "i2c-read", "--slave", "0x60", "--register", "0x77",
+            "--register-length", "0", "--length", "4")
+        self.assertTrue(out.startswith("00000000  00 01 02 03"), out)
+        self.assertEqual(self.i2c_request_fields(),
+                         (I2C_FLAG_REPEATED_START, 0x60, 0, 0, 0, 4, 0, 0))
+
+    def test_i2c_clock_timeout_effective_output(self):
+        out, _err = self.run_cli(
+            "i2c-write", "--slave", "0x49", "--register", "0x10",
+            "--data", "01", "--clock", "400", "--timeout", "250")
+        self.assertIn("clock=400 kHz, timeout=250 ms", out)
+        self.assertEqual(self.i2c_request_fields(),
+                         (0, 0x49, 1, 0x10, 1, 0, 400, 250))
+
+    def test_i2c_ten_bit_addressing(self):
+        out, _err = self.run_cli(
+            "i2c-write", "--slave", "0x2A5", "--ten-bit", "--register", "0x10",
+            "--data", "DE AD")
+        self.assertIn("slave=0x2A5", out)
+        self.assertEqual(self.i2c_request_fields()[:2],
+                         (I2C_FLAG_TEN_BIT_ADDRESS, 0x2A5))
+        self.assertEqual(bytes(self.device.ten_bit_slave.memory[0x10:0x12]),
+                         b"\xDE\xAD")
+        out, _err = self.run_cli(
+            "i2c-read", "--slave", "0x2A5", "--ten-bit", "--register", "0x10",
+            "--length", "2")
+        self.assertTrue(out.startswith("00000000  DE AD"), out)
+        self.assertEqual(
+            self.i2c_request_fields()[0],
+            I2C_FLAG_TEN_BIT_ADDRESS | I2C_FLAG_REPEATED_START)
+
+    def test_i2c_flat_commands(self):
+        out, _err = self.run_cli(
+            "-i2c-write", "-slave", "0x49", "-register", "0x10",
+            "-data", "A5 5A 3C")
+        self.assertIn(
+            "I2C write complete: slave=0x49, register=0x10, register-length=1, "
+            "data=3 byte(s), clock=100 kHz, timeout=1000 ms", out)
+        out, _err = self.run_cli(
+            "-i2c-read", "-slave", "0x49", "-register", "0x10", "-s", "3")
+        self.assertTrue(out.startswith("00000000  A5 5A 3C"), out)
+
+        out, _err = self.run_cli(
+            "-i2c-write", "-slave", "0x49", "-register", "0x20",
+            "-reglen", "2", "-data", "12 34", "-len", "1",
+            "-clock", "400", "-t", "250")
+        self.assertIn("register-length=2", out)
+        self.assertIn("data=1 byte(s)", out)
+        self.assertIn("clock=400 kHz, timeout=250 ms", out)
+        self.assertEqual(self.i2c_request_fields(),
+                         (0, 0x49, 2, 0x20, 1, 0, 400, 250))
+
+        out, _err = self.run_cli(
+            "-i2c-read", "-slave", "0x60", "-register", "0x1234", "-reglen", "2",
+            "-s", "4", "-clock", "400", "-t", "250")
+        self.assertTrue(out.startswith("00000000  00 01 02 03"), out)
+        self.assertEqual(self.i2c_request_fields(),
+                         (I2C_FLAG_REPEATED_START, 0x60, 2, 0x1234, 0, 4, 400, 250))
+
+        out, _err = self.run_cli(
+            "-i2c-read", "-slave", "0x49", "-register", "0x10", "-s", "2", "-no-rs")
+        self.assertTrue(out.startswith("00000000  A5 5A"), out)
+        self.assertEqual(self.i2c_request_fields()[0], 0)
+
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as fp:
+            out_path = fp.name
+        try:
+            out, _err = self.run_cli(
+                "-i2c-read", "-slave", "0x49", "-register", "0x10", "-s", "2",
+                "-o", out_path)
+            self.assertEqual(out.strip(), "Saved 2 bytes to %s" % out_path)
+            with open(out_path, "rb") as fp:
+                self.assertEqual(fp.read(), b"\xA5\x5A")
+        finally:
+            os.unlink(out_path)
+
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as fp:
+            fp.write(b"\x01\x02\x03\x04")
+            path = fp.name
+        try:
+            out, _err = self.run_cli(
+                "-i2c-write", "-slave", "0x49", "-register", "0x24",
+                "-f", path, "-len", "2")
+            self.assertIn("data=2 byte(s)", out)
+            self.assertEqual(bytes(self.device.renesas.registers[0x24:0x26]),
+                             b"\x01\x02")
+        finally:
+            os.unlink(path)
+
+        out, _err = self.run_cli(
+            "-i2c-write", "-slave", "0x2A5", "-tenbit", "-register", "0x14",
+            "-data", "BE EF")
+        self.assertIn("slave=0x2A5", out)
+        self.assertEqual(self.i2c_request_fields()[0], I2C_FLAG_TEN_BIT_ADDRESS)
+        out, _err = self.run_cli(
+            "-i2c-read", "-slave", "0x2A5", "-tenbit", "-register", "0x14",
+            "-s", "2")
+        self.assertTrue(out.startswith("00000000  BE EF"), out)
+
+    def test_i2c_flat_parameter_errors(self):
+        self.assertEqual(
+            self.run_cli_exit("-i2c-write", "-data", "01"),
+            "-i2c-write requires -slave ADDRESS")
+        self.assertEqual(
+            self.run_cli_exit(
+                "-i2c-write", "-slave", "0x49", "-data", "01", "-f", "data.bin"),
+            "-i2c-write accepts either -data or -f, not both")
+        self.assertEqual(
+            self.run_cli_exit("-i2c-read", "-s", "1"),
+            "-i2c-read requires -slave ADDRESS")
+        self.assertEqual(
+            self.run_cli_exit("-i2c-read", "-slave", "0x49"),
+            "-i2c-read requires -s LENGTH")
+        self.assertEqual(
+            self.run_cli_exit("-i2c-read", "-slave", "0x49", "-s", "zz"),
+            "Parameter -s is not a valid number: zz")
+        self.assertEqual(
+            self.run_cli_exit("-i2c-write", "-slave", "0x80", "-data", "01"),
+            "I2C slave address must be 0x00..0x7F "
+            "(or 0x000..0x3FF with --ten-bit)")
+        self.assertEqual(
+            self.run_cli_exit(
+                "-i2c-write", "-slave", "0x49", "-register", "0x100", "-data", "01"),
+            "I2C register address does not fit in 1 byte(s)")
+        self.assertEqual(
+            self.run_cli_exit("-i2c-read", "-slave", "0x49", "-s", "0"),
+            "I2C read length must be 1..256")
+        self.assertEqual(self.device.commands, [])
+
+    def test_i2c_parameter_validation_messages(self):
+        missing = os.path.join(
+            tempfile.gettempdir(), "powerwriter_at_missing_i2c_data.bin")
+        if os.path.exists(missing):
+            os.unlink(missing)
+        cases = [
+            (("i2c-write", "--slave", "0x80", "--data", "01"),
+             "I2C slave address must be 0x00..0x7F "
+             "(or 0x000..0x3FF with --ten-bit)"),
+            (("i2c-write", "--slave", "0x400", "--ten-bit"),
+             "I2C slave address must be 0x00..0x7F "
+             "(or 0x000..0x3FF with --ten-bit)"),
+            (("i2c-write", "--slave", "0x80", "-f", missing),
+             "I2C slave address must be 0x00..0x7F "
+             "(or 0x000..0x3FF with --ten-bit)"),
+            (("i2c-write", "--slave", "0x49", "--register-length", "5"),
+             "I2C register length must be 0..4"),
+            (("i2c-write", "--slave", "0x49", "--register", "0x10000",
+              "--register-length", "2"),
+             "I2C register address does not fit in 2 byte(s)"),
+            (("i2c-write", "--slave", "0x49", "--clock", "3401"),
+             "I2C clock must be 0..3400 kHz"),
+            (("i2c-read", "--slave", "0x49", "--length", "1",
+              "--timeout", "60001"),
+             "I2C timeout must be 0..60000 ms"),
+            (("i2c-write", "--slave", "0x49", "--data", "01",
+              "--length", "257"),
+             "I2C write length must be 0..256"),
+            (("i2c-write", "--slave", "0x49", "--data", "01",
+              "--length", "2"),
+             "I2C write length exceeds input data length"),
+            (("i2c-write", "--slave", "0x49", "--data", " ".join(["00"] * 257)),
+             "I2C write data must be at most 256 bytes"),
+            (("i2c-write", "--slave", "0x49", "--data", "ABC"),
+             "Invalid hexadecimal data format: "
+             "hexadecimal data has an odd number of digits"),
+            (("i2c-write", "--slave", "0x49", "--data", "zz"),
+             "Invalid hexadecimal data format: "
+             "hexadecimal data contains invalid characters"),
+            (("i2c-write", "--slave", "0x49", "-f", missing),
+             "File not found: %s" % missing),
+            (("i2c-read", "--slave", "0x49", "--length", "0"),
+             "I2C read length must be 1..256"),
+            (("i2c-read", "--slave", "0x49", "--length", "257"),
+             "I2C read length must be 1..256"),
+        ]
+        for args, expected in cases:
+            message = self.run_cli_exit(*args)
+            self.assertEqual(message, expected, args)
+        self.assertEqual(self.device.commands, [])
+
+        with self.assertRaises(SystemExit) as ctx:
+            with contextlib.redirect_stderr(io.StringIO()):
+                cli.main(["--port", "FAKE", "--quiet", "i2c-write",
+                          "--slave", "0x49", "--data", "01", "-f", "data.bin"])
+        self.assertEqual(ctx.exception.code, 2)
+
+    def test_i2c_data_file_read_error(self):
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as fp:
+            fp.write(b"\x01")
+            path = fp.name
+        try:
+            with mock.patch.object(cli.Path, "read_bytes",
+                                   side_effect=OSError("boom")):
+                message = self.run_cli_exit(
+                    "i2c-write", "--slave", "0x49", "-f", path)
+            self.assertEqual(message, "Cannot read %s" % path)
+        finally:
+            os.unlink(path)
+
+    def test_i2c_read_output_write_failure(self):
+        directory = tempfile.mkdtemp()
+        try:
+            message = self.run_cli_exit(
+                "i2c-read", "--slave", "0x49", "--register", "0x10",
+                "--length", "1", "-o", directory)
+            self.assertEqual(message, "Cannot write %s" % directory)
+        finally:
+            os.rmdir(directory)
+
     def test_cpp_style_commands(self):
         self.run_cli("-info")
         self.run_cli("-cfg")
@@ -924,6 +1309,9 @@ class CliSimulationTests(_CliTestBase):
         self.run_cli("-status")
         self.run_cli("-cid")
         self.run_cli("-read", "-addr", "0x0000", "-s", "16")
+        self.run_cli("-i2c-write", "-slave", "0x49", "-register", "0x10",
+                     "-data", "01 02")
+        self.run_cli("-i2c-read", "-slave", "0x49", "-register", "0x10", "-s", "2")
         self.run_cli("-erase", "-t", "1000")
         self.run_cli("-erase", "-t", "1000", "-addr", "0x0000", "-s", "0x100")
         self.run_cli("-read-ob")
@@ -1005,6 +1393,18 @@ class CliSimulationTests(_CliTestBase):
         self.device.commands.clear()
         self.run_cli("offline-status")
         self.assertEqual(self.device.commands, [CMD_GET_OFFLINE_STATUS])
+
+        self.device.commands.clear()
+        self.run_cli("i2c-write", "--slave", "0x49", "--data", "01")
+        self.assertEqual(self.device.commands, [CMD_I2C_TRANSFER])
+
+        self.device.commands.clear()
+        self.run_cli("i2c-read", "--slave", "0x49", "--length", "1")
+        self.assertEqual(self.device.commands, [CMD_I2C_TRANSFER])
+
+        self.device.commands.clear()
+        self.run_cli("-i2c-write", "-slave", "0x49", "-data", "01")
+        self.assertEqual(self.device.commands, [CMD_I2C_TRANSFER])
         self.run_cli("list")
 
 
@@ -1068,6 +1468,13 @@ class CliErrorTests(_CliTestBase):
         self.run_error(("factory-flash",), CMD_FACTORY_RUN_FLASH_FW,
                        ATError.FACTORY_TEST_FLASH_FW_NONE,
                        "FACTORY_TEST_FLASH_FW_NONE")
+        self.run_error(("i2c-write", "--slave", "0x49", "--register", "0x10",
+                        "--data", "01"),
+                       CMD_I2C_TRANSFER, ATError.I2C_ADDRESS_NACK,
+                       "i2c write failed")
+        self.run_error(("i2c-read", "--slave", "0x49", "--length", "1"),
+                       CMD_I2C_TRANSFER, ATError.I2C_NOT_SUPPORTED,
+                       "i2c read failed")
 
         with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as fp:
             fp.write(b"\xAA" * 16)
@@ -1078,6 +1485,44 @@ class CliErrorTests(_CliTestBase):
                            ATError.TARGET_WRITE, "Target chip write failed")
         finally:
             os.unlink(temp_path)
+
+    def test_i2c_error_output_format(self):
+        self.device.error_overrides = {
+            CMD_I2C_TRANSFER: int(ATError.I2C_ADDRESS_NACK)}
+        try:
+            out, err = self.run_cli(
+                "i2c-write", "--slave", "0x49", "--register", "0x10",
+                "--data", "01", expected=1)
+            self.assertEqual(out, "")
+            self.assertEqual(
+                err.strip(),
+                "[Error] ATErrorI2cAddressNack: i2c write failed: "
+                "I2C slave address was not acknowledged (NACK) (0x00000065)")
+            out, err = self.run_cli(
+                "i2c-read", "--slave", "0x49", "--length", "1", expected=1)
+            self.assertEqual(out, "")
+            self.assertEqual(
+                err.strip(),
+                "[Error] ATErrorI2cAddressNack: i2c read failed: "
+                "I2C slave address was not acknowledged (NACK) (0x00000065)")
+            out, err = self.run_cli(
+                "-i2c-read", "-slave", "0x49", "-s", "1", expected=1)
+            self.assertEqual(
+                err.strip(),
+                "[Error] ATErrorI2cAddressNack: i2c read failed: "
+                "I2C slave address was not acknowledged (NACK) (0x00000065)")
+        finally:
+            self.device.error_overrides = {}
+
+    def test_i2c_bus_nack_error_output(self):
+        out, err = self.run_cli(
+            "i2c-write", "--slave", "0x21", "--register", "0x10",
+            "--data", "01", expected=1)
+        self.assertEqual(out, "")
+        self.assertEqual(
+            err.strip(),
+            "[Error] ATErrorI2cAddressNack: i2c write failed: "
+            "I2C slave address was not acknowledged (NACK) (0x00000065)")
 
 
 if __name__ == "__main__":

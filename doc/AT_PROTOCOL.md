@@ -15,6 +15,9 @@ keywords: [powerwriter®,PowerWriter AT,AT command,icworkshop,docs]
 >
 > **PWLINK2(含Lite)、PW400** 不支持当前页面所描述的功能，请留意。
 
+> [!WARNING]
+> I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
 ## 1.1 概览{#base}
 
 AT命令端口，支持从PowerWriter® 两端控制输入和输出，即 USB端口和扩展通用RX/TX 口输入和输入命令:
@@ -88,71 +91,84 @@ PowerWriter AT 默认关闭。请打开 PowerWriter 客户端软件，进入 **�
 当前PowerWriter® AT 接口提供的操作接口如下：
 
 ```c
- // PowerWriter AT command type
-    typedef enum E_ATcmdType
+ // PowerWriter AT command type (与 powerwriter_at_type.h 一致)
+    typedef enum E_ATCmdType
     {
         // Null command for reserved
         ATCmdNull = 0,
 
         // Query and configuration
         ATCmdGetWriterInfo = 1, // Get writer information
-        ATCmdRspWriterInfo,     // Respone writer information
+        ATCmdRspWriterInfo,     // Response writer information
 
         ATCmdGetWriterCfg, // Get writer configuration
-        ATCmdRspWriterCfg, // Respone writer configuration
-        ATCmdSetWriterCfg, // Update writer confuguration
-        ATCmdSetBaudrate,  // Set AT hardware commander baudrate
+        ATCmdRspWriterCfg, // Response writer configuration
+        ATCmdSetWriterCfg, // Update writer configuration
+        ATCmdSetBaudRate,  // Set AT hardware commander baudRate
 
         // Online mode target chip operation
-        ATCmdConnectTarget = 100, // Connnect target chip (manual operation)
+        ATCmdConnectTarget = 100, // Connect target chip (manual operation)
         ATCmdGetTargetStatus,     // Get target chip status
 
         ATCmdGetTargetChipID, // Get target chip id
-        ATCmdRspTargetChipID, // Respone target chip id
+        ATCmdRspTargetChipID, // Response target chip id
 
         ATCmdReadTargetMemory, // Read target memory
-        ATCmdRspTargetMemory,  // Respone target memory content
+        ATCmdRspTargetMemory,  // Response target memory content
 
         ATCmdEraseTarget,        // Erase target chip (full)
         ATCmdEraseTargetSectors, // Erase target sectors
 
-        ATCmdWriteTargetMemory, // Write target memory
+        ATCmdWriteTargetMemoryPrepare, // Prepare to write target memory
+        ATCmdWriteTargetMemory,        // Write target memory
 
         ATCmdReadTargetOptionByte,        // Read target option byte
-        ATCmdRspTargetOptionByte,         // Respone target option byte
+        ATCmdRspTargetOptionByte,         // Response target option byte
         ATCmdWriteTargetVendorOptionByte, // Write vendor's default option byte to target
         ATCmdWriteTargetUserOptionByte,   // Write user's option byte to target
-        ATCmdResetTarget,	//Reset target
+        ATCmdTargetReset,                 // Reset target
 
         // Offline mode target chip operation
         ATCmdGetProjectInfo = 200, // Get project info from PowerWriter
         ATCmdRspProjectInfo,
 
-        ATCmdLoadProject,   // Load project to PowerWriter
-		ATCmdLoadProjectSend,	//Load project to PowerWriter send package
-        ATCmdDisableProject, // Delete project from PowerWriter (Mark as invalid)
+        ATCmdLoadProject,     // Load project to PowerWriter
+        ATCmdLoadProjectSend, // Load project to PowerWriter send package
+        ATCmdDisableProject,  // Delete project from PowerWriter (Mark as invalid)
 
         ATCmdStartOffline,     // Start offline programming
         ATCmdGetOfflineStatus, // Get offline programming status
 
-	ATCmdSwitchOfflineProject, // Switch offline project
+        ATCmdSwitchOfflineProject,          // Switch offline project
+        ATCmdStartOfflineWithBarcode = 208, // Start offline programming with barcode
+
         // Benchmark instruction
         ATCmdFactoryRunSRAMFW = 300, // Load & run factory SRAM firmware
         ATCmdFactoryRunFlashFW,      // Load & run factory Flash firmware
 
         // Other command fields
         ATCmdBroadcast = 400, // Broadcast data
-                              //...
+        ATCmdSleep = 500,     // Sleep (unchanged)
+
+        // Extension command area (501+): chip/device-specific, not guaranteed
+        // on all PowerWriter devices/firmware. Confirm support with technical
+        // support before use.
+        ATCmdI2cTransfer = 501, // I2C pass-through transfer request (extension)
+        ATCmdRspI2cTransfer,    // I2C pass-through transfer response (extension)
 
         // State instruction
-        ATCmdStatusOK = (UINT32_MAX - 100), // Status Ok
-        ATCmdStatusError,                   // Status error with error code
-        ATCmdStatusProgress,                // Status busy (progress)
+        ATCmdStatusOK = (PW_ENUM_MAX - 100), // Status Ok
+        ATCmdStatusError,                    // Status error with error code
+        ATCmdStatusProgress,                 // Status busy (progress)
 
         // Align to 4 bytes, compiler independent
-        _ATCmdTypeMax = UINT32_MAX
-    } E_ATcmdType;
+        _ATCmdTypeMax = PW_ENUM_MAX
+    } E_ATCmdType;
 ```
+
+其中 `PW_ENUM_MAX = INT32_MAX`；`ATCmdI2cTransfer = 501` 与 `ATCmdRspI2cTransfer = 502`
+为扩展命令，`ATCmdSleep = 500` 保持不变。具体协议字段与设备端实现见 1.4.5.2 节及
+[I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
 
 > [!NOTE]
 >
@@ -797,6 +813,116 @@ m_data：数据缓冲区
 > [!IMPORTANT]
 >
 > 为何要指定传输路径：部分产品上只有USB 和 UART 两个端口，但是其他产品上可能有多个转发端口，这是为了兼容考虑。
+
+#### 1.4.5.2 I2C 透传 {#ATCmdI2cTransfer}
+
+> [!WARNING]
+> I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+`ATCmdI2cTransfer = 501`（请求）与 `ATCmdRspI2cTransfer = 502`（响应）用于把一次标准 I2C 事务
+（7/10 位地址、0..4 字节寄存器前缀、最多 256 字节写、最多 256 字节读、Repeated START 或 STOP+START）
+透传到设备侧 I2C 总线。未实现该扩展的设备可能返回 `ATCmdStatusError`（`ATErrorCmd = 43`），主机将其识别为
+不支持。设备固件实现细节、状态码返回规则与示例见
+[I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)；主机侧调用见
+[CLI 参考](CLI_REFERENCE.md) 与 [集成指南](INTEGRATION.md)。
+
+**调用参数**：`S_ATCmdI2cTransfer`（变长属性，`m_cmdSize = 32 + m_writeLength`，结构体固定 288 字节，小端，打包）：
+
+```c
+/* Flags for S_ATCmdI2cTransfer::m_flags */
+typedef enum E_ATI2cTransferFlag
+{
+    ATI2cFlagNone = 0,
+    ATI2cFlagTenBitAddress = (1u << 0), /* m_slaveAddress is a 10-bit address (0x000..0x3FF) */
+    ATI2cFlagRepeatedStart = (1u << 1), /* Read phase uses Repeated START instead of STOP + START */
+    _ATI2cFlagMax = PW_ENUM_MAX
+} E_ATI2cTransferFlag;
+
+typedef struct S_ATCmdI2cTransfer
+{
+    uint32_t m_flags;              /* E_ATI2cTransferFlag bit mask */
+    uint32_t m_slaveAddress;       /* Unshifted 7-bit (0x00..0x7F) or 10-bit (0x000..0x3FF) address */
+    uint32_t m_registerLength;     /* Register-prefix byte count, 0..4 */
+    uint32_t m_registerAddress;    /* Register-prefix value, low registerLength bytes sent MSB first */
+    uint32_t m_writeLength;        /* Valid bytes in m_writeData, 0..256 */
+    uint32_t m_readLength;         /* Bytes to read, 0..256 */
+    uint32_t m_clockKhz;           /* Requested SCL in kHz, 0 = default 100 kHz, max 3400 */
+    uint32_t m_timeoutMs;          /* Device bus timeout in ms, 0 = default 1000 ms, max 60000 */
+    uint8_t  m_writeData[256];     /* Write-phase data bytes (only first m_writeLength in frame) */
+} S_ATCmdI2cTransfer;              /* sizeof = 288 */
+```
+
+字段语义与边界：
+
+- `m_slaveAddress` 为**未左移**的从机地址；7 位范围 0x00..0x7F，10 位范围 0x000..0x3FF（需置 `ATI2cFlagTenBitAddress`）。
+- `m_registerLength` 为 0..4；`m_registerAddress` 的低 `m_registerLength` 字节按**高位在前**发送
+  （例如长度 2、值 0x1234 发送 `0x12, 0x34`）；长度为 0 时不发送寄存器前缀并忽略该字段，
+  长度 1..3 时值不得超出该长度可表示范围。
+- `m_writeLength` / `m_readLength` 为 0..256；写阶段在总线上最多 4 + 256 = 260 字节（单页，不自动分包）。
+  帧属性长度只包含 `m_writeLength` 个写数据字节（`m_cmdSize = 32 + m_writeLength`）。
+- `m_clockKhz` 为 0 时使用默认 100 kHz，最大 3400 kHz；`m_timeoutMs` 为 0 时使用默认 1000 ms，最大 60000 ms。
+- `ATI2cFlagRepeatedStart` 只在写阶段与读阶段同时存在时生效；对直接读（无写阶段）与只写事务忽略。
+- 未定义标志位、越界字段等非法请求由设备返回 `ATI2cStatusInvalidParameter`（1），且不发起总线时序。
+- 事务顺序：START + 地址(W) + [寄存器前缀] + [写数据]；若 `m_readLength > 0`，则按标志位发
+  Repeated START 或 STOP + 新 START，接着 地址(R) + 读 `m_readLength` 字节 + STOP；否则直接 STOP。
+  无寄存器前缀、无写数据且 `m_readLength == 0` 时为地址探测（START + 地址(W) + STOP）。
+  仅有寄存器前缀、`m_writeLength == 0` 时为写寄存器指针操作。
+
+**命令返回**：`S_ATCmdRspI2cTransfer`（固定 268 字节属性，`m_cmdSize = 268`）：
+
+```c
+typedef struct S_ATCmdRspI2cTransfer
+{
+    uint32_t m_status;          /* E_ATI2cStatus wire value */
+    uint32_t m_writeLength;     /* Acknowledged m_writeData bytes (register prefix excluded) */
+    uint32_t m_readLength;      /* Valid bytes in m_readData */
+    uint8_t  m_readData[256];   /* Read data; bytes at index >= m_readLength must be zero */
+} S_ATCmdRspI2cTransfer;        /* sizeof = 268 */
+```
+
+- `m_status == 0`（OK）时：`m_writeLength` 等于请求 `m_writeLength`，`m_readLength` 等于请求 `m_readLength`；
+- 失败时：`m_writeLength` 为出错前完整被 ACK 的写数据字节数（不含寄存器前缀），`m_readLength` 为
+  已完整读到的字节数（0..请求值），尾部 `m_readData` 必须清零；只写请求的 `m_readLength` 恒为 0；
+- 对格式合法的 501 请求，设备**始终**以 502 响应（包括总线错误），不使用 `ATCmdStatusError` 表示总线错误。
+
+状态码 `E_ATI2cStatus`（`m_status` 线值）：
+
+| 数值 | 枚举名 | 含义 |
+| --- | --- | --- |
+| 0 | `ATI2cStatusOk` | 传输完整成功 |
+| 1 | `ATI2cStatusInvalidParameter` | 请求字段越界或不一致（设备不接触总线） |
+| 2 | `ATI2cStatusAddressNack` | 从机未应答地址（写/读地址、10 位地址字节） |
+| 3 | `ATI2cStatusRegisterNack` | 从机未应答寄存器前缀字节 |
+| 4 | `ATI2cStatusDataNack` | 从机未应答写数据字节 |
+| 5 | `ATI2cStatusTimeout` | 总线/时钟拉伸/等待超时 |
+| 6 | `ATI2cStatusBusError` | 总线错误（如误 START/STOP） |
+| 7 | `ATI2cStatusArbitrationLost` | 多主机仲裁丢失 |
+| 8 | `ATI2cStatusNotSupported` | 透传未启用或请求的模式/时钟不支持 |
+| 9 | `ATI2cStatusBusy` | I2C 外设或设备忙 |
+| 10 | `ATI2cStatusTransportError` | 仅主机使用（无有效响应/畸形响应），设备不得返回 |
+| 2147483647 | `ATI2cStatusUnknown` | 仅主机使用（未知状态值），设备不得返回 |
+
+NACK 归类：地址阶段（写或读地址）ACK 失败 → `AddressNack`；前 `m_registerLength` 个寄存器前缀字节中的
+ACK 失败 → `RegisterNack`；其后的写数据 ACK 失败 → `DataNack`。
+
+主机 `E_ATCmdError` 在 `powerwriter_at_error.h` 末尾追加以下错误码（原有值不变）：
+
+| 数值 | 枚举名 | 含义 |
+| --- | --- | --- |
+| 100 | `ATErrorI2cInvalidParameter` | I2C 请求参数越界或不一致 |
+| 101 | `ATErrorI2cAddressNack` | 从机未应答地址 |
+| 102 | `ATErrorI2cRegisterNack` | 从机未应答寄存器前缀 |
+| 103 | `ATErrorI2cDataNack` | 从机未应答写数据 |
+| 104 | `ATErrorI2cBusError` | I2C 总线错误 |
+| 105 | `ATErrorI2cArbitrationLost` | I2C 仲裁丢失 |
+| 106 | `ATErrorI2cNotSupported` | I2C 透传或请求模式/时钟不支持 |
+
+主机将设备 `m_status` 映射为 `ATI2cStatus` 输出与 `powerwriter_at_last_error()`：
+0→`ATErrorNone(0)`、1→100、2→101、3→102、4→103、5→`ATErrorTimeout(13)`、6→104、7→105、8→106、
+9→`ATErrorBusy(3)`、10 或未知/畸形响应→`ATErrorPacket(39)`；本地校验失败→100，长度超限→`ATErrorSize(37)`，
+空指针→`ATErrorNullValue(44)`；设备不支持命令回复 `ATCmdStatusError(ATErrorCmd=43)` 时输出状态
+`ATI2cStatusNotSupported` 并保留 `lastError = 43`。详细映射与响应负载示例见
+[I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
 
 ### 1.4.6 调试指令{#debug}
 

@@ -32,6 +32,16 @@ namespace PowerWriterAT.Cli
         public string Command = "";
         public Dictionary<string, string> Values = new();
         public List<string> Positional = new();
+        public bool I2cPrepared;
+        public long I2cSlave;
+        public long I2cRegister;
+        public long I2cRegisterLength = 1;
+        public long I2cClock;
+        public long I2cTimeout;
+        public long I2cLength;
+        public bool I2cTenBit;
+        public bool I2cNoRepeatedStart;
+        public byte[] I2cWriteData = Array.Empty<byte>();
     }
 
     internal sealed class AtDevice : IDisposable
@@ -256,7 +266,8 @@ namespace PowerWriterAT.Cli
             string Name,
             OptionSpec[] Options,
             PositionalSpec[] Positionals,
-            bool BarcodeSource = false);
+            bool BarcodeSource = false,
+            bool I2cDataSource = false);
 
         private static readonly string[] EraseChoices = { "chip", "none", "sector" };
         private static readonly string[] VextChoices = { "1.8", "3.3", "5.0", "external" };
@@ -330,6 +341,30 @@ namespace PowerWriterAT.Cli
                 new PositionalSpec("address", ArgKind.IntegerAuto),
                 new PositionalSpec("file", ArgKind.Text),
             }),
+            new("i2c-write", new[]
+            {
+                new OptionSpec("slave", null, null, null, ArgKind.IntegerAuto, null, true),
+                new OptionSpec("register", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("register-length", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("ten-bit", null, null, null, ArgKind.Flag),
+                new OptionSpec("data", null, null, null, ArgKind.Text),
+                new OptionSpec("data-file", "-f", null, null, ArgKind.Text),
+                new OptionSpec("length", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("clock", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("timeout", null, null, null, ArgKind.IntegerAuto),
+            }, Array.Empty<PositionalSpec>(), false, true),
+            new("i2c-read", new[]
+            {
+                new OptionSpec("slave", null, null, null, ArgKind.IntegerAuto, null, true),
+                new OptionSpec("register", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("register-length", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("ten-bit", null, null, null, ArgKind.Flag),
+                new OptionSpec("length", null, null, null, ArgKind.IntegerAuto, null, true),
+                new OptionSpec("no-repeated-start", null, null, null, ArgKind.Flag),
+                new OptionSpec("clock", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("timeout", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("output", "-o", null, null, ArgKind.Text),
+            }, Array.Empty<PositionalSpec>()),
             new("write-prepare", Array.Empty<OptionSpec>(), new[] { new PositionalSpec("total", ArgKind.IntegerAuto) }),
             new("erase", new[]
             {
@@ -408,9 +443,10 @@ namespace PowerWriterAT.Cli
         private static readonly string[] CommandChoices =
         {
             "list", "doctor", "about", "guide", "info", "config-get", "config-set",
-            "set-baud", "connect", "status", "id", "read", "write", "write-prepare",
-            "erase", "erase-sector", "ob-read", "ob-write-vendor", "ob-write-user",
-            "reset", "project-info", "project-load", "project-disable", "offline-start",
+            "set-baud", "connect", "status", "id", "read", "write", "i2c-write",
+            "i2c-read", "write-prepare", "erase", "erase-sector", "ob-read",
+            "ob-write-vendor", "ob-write-user", "reset", "project-info",
+            "project-load", "project-disable", "offline-start",
             "offline-start-with-barcode", "barcode-start", "offline-status",
             "project-switch", "broadcast", "factory-sram", "factory-flash", "benchmark",
         };
@@ -1050,6 +1086,35 @@ namespace PowerWriterAT.Cli
             bool afterDoubleDash = false;
             bool codeSeen = false;
             bool imageSeen = false;
+            bool dataSeen = false;
+            bool dataFileSeen = false;
+
+            int? CheckI2cSource(OptionSpec option)
+            {
+                if (!spec.I2cDataSource)
+                {
+                    return null;
+                }
+                if (option.Name == "data")
+                {
+                    if (dataFileSeen)
+                    {
+                        return ArgumentError(spec.Name,
+                            "argument --data: not allowed with argument -f/--data-file");
+                    }
+                    dataSeen = true;
+                }
+                else if (option.Name == "data-file")
+                {
+                    if (dataSeen)
+                    {
+                        return ArgumentError(spec.Name,
+                            "argument -f/--data-file: not allowed with argument --data");
+                    }
+                    dataFileSeen = true;
+                }
+                return null;
+            }
 
             for (int index = 0; index < tokens.Count; index++)
             {
@@ -1101,6 +1166,11 @@ namespace PowerWriterAT.Cli
                                                    out string normalized, out string error))
                                 {
                                     return ArgumentError(spec.Name, error);
+                                }
+                                int? sourceConflict = CheckI2cSource(splitOption);
+                                if (sourceConflict.HasValue)
+                                {
+                                    return sourceConflict.Value;
                                 }
                                 if (splitOption.Name == "code")
                                 {
@@ -1199,6 +1269,11 @@ namespace PowerWriterAT.Cli
                             {
                                 return ArgumentError(spec.Name, errorText);
                             }
+                            int? sourceConflict = CheckI2cSource(option);
+                            if (sourceConflict.HasValue)
+                            {
+                                return sourceConflict.Value;
+                            }
                             if (option.Name == "code")
                             {
                                 if (imageSeen)
@@ -1287,6 +1362,11 @@ namespace PowerWriterAT.Cli
                                            out string errorText))
                         {
                             return ArgumentError(spec.Name, errorText);
+                        }
+                        int? sourceConflict = CheckI2cSource(option);
+                        if (sourceConflict.HasValue)
+                        {
+                            return sourceConflict.Value;
                         }
                         if (option.Name == "code")
                         {
@@ -1491,7 +1571,8 @@ namespace PowerWriterAT.Cli
         {
             "-f", "-pwd", "-b", "-type", "-addr", "-s", "-t", "-data", "-dir",
             "-kf", "-wtrsp", "-fw-num", "-mode", "-code", "-image", "-barcode-type",
-            "-program", "-align-to", "-padding",
+            "-program", "-align-to", "-padding", "-slave", "-register", "-reglen",
+            "-len", "-clock", "-o",
         };
 
         private static bool IsCppValueParameter(string token) =>
@@ -1506,6 +1587,13 @@ namespace PowerWriterAT.Cli
                 if (token is "-y" or "--yes")
                 {
                     options.AssumeYes = true;
+                    continue;
+                }
+                // Presence flags must be matched before attached-value prefix
+                // scans (for example -tenbit would otherwise match -t).
+                if (token is "-tenbit" or "-no-rs")
+                {
+                    options.Values[token[1..]] = "true";
                     continue;
                 }
                 if (token.Length == 0 || token[0] != '-')
@@ -1568,10 +1656,10 @@ namespace PowerWriterAT.Cli
         private static readonly HashSet<string> CppCommands = new()
         {
             "-info", "-cfg", "-setcfg", "-setbaud", "-connect", "-status", "-cid",
-            "-read", "-erase", "-write", "-read-ob", "-write-vob", "-write-uob",
-            "-reset", "-prj-info", "-prj-ld", "-prj-sw", "-prj-dis", "-start",
-            "-barcode-start", "-offline-status", "-factory-sram-fw",
-            "-factory-flash-fw", "-bcst", "-sleep", "-scan",
+            "-read", "-erase", "-write", "-i2c-write", "-i2c-read", "-read-ob",
+            "-write-vob", "-write-uob", "-reset", "-prj-info", "-prj-ld", "-prj-sw",
+            "-prj-dis", "-start", "-barcode-start", "-offline-status",
+            "-factory-sram-fw", "-factory-flash-fw", "-bcst", "-sleep", "-scan",
         };
 
         /// <summary>Parse the complete command line; null means dispatch.</summary>
@@ -1765,6 +1853,14 @@ namespace PowerWriterAT.Cli
         private static int PrecheckCommand(CliOptions options)
         {
             string command = options.Command;
+            if (command == "i2c-write")
+            {
+                PrepareI2cWrite(options);
+            }
+            if (command == "i2c-read")
+            {
+                PrepareI2cRead(options);
+            }
             if (command == "read")
             {
                 long size = 0;
@@ -2052,6 +2148,8 @@ namespace PowerWriterAT.Cli
                 "id" => CommandId(options, device),
                 "read" => CommandRead(options, device),
                 "write" => CommandWrite(options, device),
+                "i2c-write" => CommandI2cWrite(options, device),
+                "i2c-read" => CommandI2cRead(options, device),
                 "write-prepare" => CommandWritePrepare(options, device),
                 "erase" => CommandErase(options, device),
                 "erase-sector" => CommandEraseSector(options, device),
@@ -2203,6 +2301,49 @@ namespace PowerWriterAT.Cli
                 }
             }
             data = result.ToArray();
+            return true;
+        }
+
+        /// <summary>Parse hexadecimal byte text with the Python reference rules.</summary>
+        private static bool TryParseHexBytes(string text, out byte[] data, out string error)
+        {
+            data = Array.Empty<byte>();
+            error = "";
+            var cleaned = new StringBuilder();
+            for (int index = 0; index < text.Length;)
+            {
+                if (index + 1 < text.Length && text[index] == '0' &&
+                    (text[index + 1] == 'x' || text[index + 1] == 'X'))
+                {
+                    index += 2;
+                    continue;
+                }
+                char ch = text[index++];
+                if (ch is ',' or ':' or '-' || char.IsWhiteSpace(ch))
+                {
+                    continue;
+                }
+                cleaned.Append(ch);
+            }
+            if (cleaned.Length % 2 != 0)
+            {
+                error = "hexadecimal data has an odd number of digits";
+                return false;
+            }
+            for (int index = 0; index < cleaned.Length; index++)
+            {
+                if (!Uri.IsHexDigit(cleaned[index]))
+                {
+                    error = "hexadecimal data contains invalid characters";
+                    return false;
+                }
+            }
+            var result = new byte[cleaned.Length / 2];
+            for (int index = 0; index < result.Length; index++)
+            {
+                result[index] = Convert.ToByte(cleaned.ToString(index * 2, 2), 16);
+            }
+            data = result;
             return true;
         }
 

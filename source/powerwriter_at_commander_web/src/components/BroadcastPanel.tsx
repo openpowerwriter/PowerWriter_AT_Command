@@ -1,22 +1,13 @@
 import { useState } from "react";
 import { BroadcastDir, BroadcastDirLabels } from "../core/constants";
+import { parseHexSequence } from "../core/hex";
 import type { WriterState } from "../usePowerWriter";
 import { useI18n } from "../i18n-react";
 import { Button, Card, Field } from "./Common";
 import { Select } from "./Select";
 
 function parseBroadcast(text: string, hex: boolean): Uint8Array {
-  if (hex) {
-    const normalized = text.replace(/0x/gi, "").replace(/[\s,:-]/g, "");
-    if (!/^[0-9a-fA-F]*$/.test(normalized) || normalized.length % 2 !== 0) {
-      throw new Error("Invalid hexadecimal data");
-    }
-    const result = new Uint8Array(normalized.length / 2);
-    for (let i = 0; i < result.length; i += 1) {
-      result[i] = Number.parseInt(normalized.slice(i * 2, i * 2 + 2), 16);
-    }
-    return result;
-  }
+  if (hex) return parseHexSequence(text);
   return new TextEncoder().encode(text);
 }
 

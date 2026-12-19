@@ -535,3 +535,73 @@ POWERWRITER_AT_API int powerwriter_at_bridge_factory_run_flash_fw(void *handle, 
     }
     return powerwriter_at_run_factory_flash_fw(&CTX(handle)->ch, timeout_ms) ? 1 : 0;
 }
+
+/* ------------------------------------------------------------------ */
+/* I2C pass-through extension                                           */
+/* ------------------------------------------------------------------ */
+POWERWRITER_AT_API int powerwriter_at_bridge_i2c_write(
+    void *handle, uint32_t flags, uint32_t slave_address,
+    uint32_t register_address, uint32_t register_length,
+    const uint8_t *data, uint32_t data_length,
+    uint32_t clock_khz, uint32_t timeout_ms, uint32_t *status)
+{
+    E_ATI2cStatus value = ATI2cStatusOk;
+    int result;
+
+    if (!handle)
+    {
+        if (status)
+        {
+            *status = (uint32_t)ATI2cStatusInvalidParameter;
+        }
+        return 0;
+    }
+    result = powerwriter_at_i2c_write(&CTX(handle)->ch, flags, slave_address,
+                                      register_address, register_length,
+                                      data, (size_t)data_length,
+                                      clock_khz, timeout_ms, &value) ? 1 : 0;
+    if (status)
+    {
+        *status = (uint32_t)value;
+    }
+    return result;
+}
+
+POWERWRITER_AT_API int powerwriter_at_bridge_i2c_read(
+    void *handle, uint32_t flags, uint32_t slave_address,
+    uint32_t register_address, uint32_t register_length,
+    uint8_t *buffer, uint32_t buffer_size, uint32_t requested_length,
+    uint32_t *actual_length, uint32_t clock_khz, uint32_t timeout_ms,
+    uint32_t *status)
+{
+    E_ATI2cStatus value = ATI2cStatusOk;
+    size_t actual = 0;
+    int result;
+
+    if (actual_length)
+    {
+        *actual_length = 0;
+    }
+    if (status)
+    {
+        *status = (uint32_t)ATI2cStatusInvalidParameter;
+    }
+    if (!handle)
+    {
+        return 0;
+    }
+    result = powerwriter_at_i2c_read(&CTX(handle)->ch, flags, slave_address,
+                                     register_address, register_length,
+                                     buffer, (size_t)buffer_size,
+                                     requested_length, &actual,
+                                     clock_khz, timeout_ms, &value) ? 1 : 0;
+    if (actual_length)
+    {
+        *actual_length = (uint32_t)actual;
+    }
+    if (status)
+    {
+        *status = (uint32_t)value;
+    }
+    return result;
+}

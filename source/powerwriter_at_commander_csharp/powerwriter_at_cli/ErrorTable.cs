@@ -115,6 +115,13 @@ namespace PowerWriterAT.Cli
             [97] = new ErrorEntry("ATErrorFactoryTestFailed", "Factory test failed"),
             [98] = new ErrorEntry("ATErrorInitialFailed", "AT command initialization failed"),
             [99] = new ErrorEntry("ATErrorFwExceeded", "Firmware count exceeds the limit"),
+            [100] = new ErrorEntry("ATErrorI2cInvalidParameter", "Invalid I2C transfer parameter"),
+            [101] = new ErrorEntry("ATErrorI2cAddressNack", "I2C slave address was not acknowledged (NACK)"),
+            [102] = new ErrorEntry("ATErrorI2cRegisterNack", "I2C register address was not acknowledged (NACK)"),
+            [103] = new ErrorEntry("ATErrorI2cDataNack", "I2C write data was not acknowledged (NACK)"),
+            [104] = new ErrorEntry("ATErrorI2cBusError", "I2C bus error"),
+            [105] = new ErrorEntry("ATErrorI2cArbitrationLost", "I2C arbitration lost"),
+            [106] = new ErrorEntry("ATErrorI2cNotSupported", "I2C pass-through is not supported by this device/firmware or the requested mode/clock is unsupported"),
         };
     }
 }

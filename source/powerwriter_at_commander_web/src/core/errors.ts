@@ -1,5 +1,7 @@
 /** Error codes and helpers mirroring powerwriter_at_error.h. */
 
+import { I2cStatus } from "./constants";
+
 export const ATError = {
   None: 0,
   Crc: 1,
@@ -101,6 +103,13 @@ export const ATError = {
   FactoryTestFailed: 97,
   InitialFailed: 98,
   FwExceeded: 99,
+  I2cInvalidParameter: 100,
+  I2cAddressNack: 101,
+  I2cRegisterNack: 102,
+  I2cDataNack: 103,
+  I2cBusError: 104,
+  I2cArbitrationLost: 105,
+  I2cNotSupported: 106,
 } as const;
 
 const messages: Record<number, string> = {
@@ -171,11 +180,92 @@ const messages: Record<number, string> = {
   97: "AT factory test failed",
   98: "AT command initialization failed",
   99: "Firmware count exceeds the limit",
+  100: "Invalid I2C transfer parameter",
+  101: "I2C slave address was not acknowledged (NACK)",
+  102: "I2C register address was not acknowledged (NACK)",
+  103: "I2C write data was not acknowledged (NACK)",
+  104: "I2C bus error",
+  105: "I2C arbitration lost",
+  106: "I2C pass-through is not supported by this device/firmware or the requested mode/clock is unsupported",
 };
 
 export function describeError(code: number): string {
   const value = code >>> 0;
   return messages[value] ?? `Unknown error (0x${value.toString(16).toUpperCase().padStart(8, "0")})`;
+}
+
+const i2cStatusMessages: Record<number, string> = {
+  0: "OK",
+  1: "invalid parameter",
+  2: "slave address not acknowledged (NACK)",
+  3: "register address not acknowledged (NACK)",
+  4: "write data not acknowledged (NACK)",
+  5: "timeout",
+  6: "bus error",
+  7: "arbitration lost",
+  8: "not supported",
+  9: "busy",
+  10: "transport error",
+  2147483647: "unknown status",
+};
+
+/** Return a short English description for an I2C bus status wire value. */
+export function describeI2cStatus(status: number): string {
+  const value = status >>> 0;
+  return i2cStatusMessages[value]
+    ?? `unknown status (0x${value.toString(16).toUpperCase().padStart(8, "0")})`;
+}
+
+/**
+ * Map a device-reported I2C status to the host ATError code.
+ * Mirrors `_i2cStatusToError` in powerwriter_at_api.c.
+ */
+export function i2cStatusToError(status: number): number {
+  switch (status) {
+    case I2cStatus.Ok:
+      return ATError.None;
+    case I2cStatus.InvalidParameter:
+      return ATError.I2cInvalidParameter;
+    case I2cStatus.AddressNack:
+      return ATError.I2cAddressNack;
+    case I2cStatus.RegisterNack:
+      return ATError.I2cRegisterNack;
+    case I2cStatus.DataNack:
+      return ATError.I2cDataNack;
+    case I2cStatus.Timeout:
+      return ATError.Timeout;
+    case I2cStatus.BusError:
+      return ATError.I2cBusError;
+    case I2cStatus.ArbitrationLost:
+      return ATError.I2cArbitrationLost;
+    case I2cStatus.NotSupported:
+      return ATError.I2cNotSupported;
+    case I2cStatus.Busy:
+      return ATError.Busy;
+    case I2cStatus.TransportError:
+      return ATError.Packet;
+    default:
+      return ATError.Packet;
+  }
+}
+
+/**
+ * Map a host-side ATError code to an I2C status when no valid 502 response
+ * is available. Mirrors `_i2cTransportStatus` in powerwriter_at_api.c.
+ */
+export function i2cStatusForHostError(code: number): number {
+  switch (code) {
+    case ATError.Timeout:
+      return I2cStatus.Timeout;
+    case ATError.Cmd:
+    case ATError.Type:
+    case ATError.I2cNotSupported:
+      return I2cStatus.NotSupported;
+    case ATError.Busy:
+      return I2cStatus.Busy;
+    default:
+      return I2cStatus.TransportError;
+  }
 }
 
 export class PowerWriterError extends Error {
@@ -187,6 +277,24 @@ export class PowerWriterError extends Error {
     this.name = "PowerWriterError";
     this.code = code;
     this.bytes = bytes;
+  }
+}
+
+/**
+ * I2C pass-through failure carrying both the mapped host ATError code and the
+ * detailed E_ATI2cStatus wire/transport status.
+ */
+export class PowerWriterI2cError extends PowerWriterError {
+  readonly i2cStatus: number;
+
+  constructor(code: number, i2cStatus: number, message?: string, bytes?: Uint8Array) {
+    super(
+      code,
+      message ?? `${describeError(code)} [I2C status ${i2cStatus}: ${describeI2cStatus(i2cStatus)}]`,
+      bytes,
+    );
+    this.name = "PowerWriterI2cError";
+    this.i2cStatus = i2cStatus;
   }
 }
 

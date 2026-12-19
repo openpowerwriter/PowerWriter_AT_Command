@@ -75,6 +75,20 @@ Transport* powerwriter_open_tcp_transport(const std::string& endpoint,
 /** @brief Enumerate serial ports on the current platform. */
 std::vector<SerialPortItem> powerwriter_list_ports();
 
+/** @brief Validated I2C command parameters prepared by the precheck phase. */
+struct PowerWriterI2cState {
+    bool prepared = false;           /**< Whether precheck populated this state. */
+    int64_t slave_address = 0;       /**< Unshifted 7-bit or 10-bit slave address. */
+    int64_t register_address = 0;    /**< Register-prefix value. */
+    int64_t register_length = 1;     /**< Register-prefix byte count, 0..4. */
+    int64_t clock_khz = 0;           /**< Requested SCL clock in kHz (0 = default). */
+    int64_t timeout_ms = 0;          /**< Requested bus timeout in ms (0 = default). */
+    int64_t length = 0;              /**< Requested read length or effective write length. */
+    bool ten_bit = false;            /**< Whether 10-bit slave addressing is selected. */
+    bool no_repeated_start = false;  /**< Whether reads use STOP+START instead of Repeated START. */
+    std::vector<uint8_t> write_data; /**< Validated I2C write payload. */
+};
+
 /** @brief Parsed command-line options shared by all commands. */
 struct CliOptions {
     std::string port;                    /**< Serial port or tcp:// endpoint. */
@@ -89,6 +103,7 @@ struct CliOptions {
     std::string command;                 /**< Command or flat flag. */
     std::map<std::string, std::string> values; /**< Named option values. */
     std::vector<std::string> positional; /**< Positional arguments. */
+    PowerWriterI2cState i2c;             /**< Validated I2C state prepared by precheck. */
 };
 
 /** @brief Open AT channel plus its byte-stream transport. */
@@ -128,3 +143,20 @@ bool powerwriter_parse_aes_material(const std::string& text, uint8_t output[16])
 bool powerwriter_read_file(const std::string& path, std::vector<uint8_t>& data);
 /** @brief Write bytes to a file. */
 bool powerwriter_write_file(const std::string& path, const uint8_t* data, size_t size);
+/** @brief Whether the path exists and refers to a regular file. */
+bool powerwriter_is_regular_file(const std::string& path);
+
+/**
+ * @brief Parse hexadecimal byte text with the Python reference rules.
+ *
+ * Whitespace, commas, colons, hyphens and case-insensitive "0x" prefixes are
+ * ignored. An empty or separator-only string yields an empty byte vector.
+ *
+ * @param[in]  text  Hexadecimal byte text.
+ * @param[out] data  Parsed bytes; cleared before parsing.
+ * @param[out] error Human-readable reason on failure.
+ * @return true on success; false when the digit count is odd or a character
+ *         is not a hexadecimal digit.
+ */
+bool powerwriter_parse_hex_bytes(const std::string& text, std::vector<uint8_t>& data,
+                                 std::string& error);

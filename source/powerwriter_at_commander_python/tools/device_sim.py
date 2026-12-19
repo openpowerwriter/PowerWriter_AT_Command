@@ -54,6 +54,18 @@ import time
 import zlib
 from pathlib import Path
 
+from renesas_i2c_sim import (
+    CMD_I2C_TRANSFER,
+    CMD_RSP_I2C_TRANSFER,
+    I2C_STATUS_INVALID_PARAMETER,
+    I2cTransferResult,
+    RegisterI2cSlave,
+    RenesasRrw30100Slave,
+    VirtualI2cBus,
+    pack_i2c_response,
+    parse_i2c_request,
+)
+
 STATUS_OK = 0x7FFFFFFF - 100
 STATUS_ERROR = STATUS_OK + 1
 STATUS_PROGRESS = STATUS_OK + 2
@@ -283,6 +295,44 @@ class Device:
             self.aes = AesCbc(key, iv)
         self.lock = threading.Lock()
         self.command_log = []
+
+        # I2C pass-through extension. Default scenario models a device that
+        # supports the extension with a Renesas RRW30100 slave at 0x49.
+        i2c_scenario = scenario.get("i2c", {})
+        self.i2c_bus = VirtualI2cBus(
+            max_clock_khz=int(i2c_scenario.get("max_clock_khz", 1000)),
+            support_ten_bit=bool(i2c_scenario.get("support_ten_bit", True)),
+            support_repeated_start=bool(i2c_scenario.get("support_repeated_start", True)),
+            enabled=bool(i2c_scenario.get("enabled", True)),
+        )
+        renesas_scenario = i2c_scenario.get("renesas", {})
+        if renesas_scenario.get("enabled", True):
+            otp_hex = renesas_scenario.get("otp_image_hex")
+            otp_image = bytes.fromhex(otp_hex) if otp_hex else None
+            address = renesas_scenario.get("address", "0x49")
+            if isinstance(address, str):
+                address = int(address, 0)
+            self.i2c_bus.add_slave(RenesasRrw30100Slave(
+                address=int(address), ten_bit=bool(renesas_scenario.get("ten_bit", False)),
+                otp_image=otp_image,
+            ))
+        for slave_spec in i2c_scenario.get("register_slaves", []):
+            address = slave_spec.get("address", 0x50)
+            if isinstance(address, str):
+                address = int(address, 0)
+            slave = RegisterI2cSlave(
+                address=int(address),
+                memory_size=int(slave_spec.get("memory_size", 256)),
+                address_width=int(slave_spec.get("address_width", 1)),
+                initial=int(slave_spec.get("initial", 0), 0) if isinstance(slave_spec.get("initial", 0), str)
+                else int(slave_spec.get("initial", 0)),
+                ten_bit=bool(slave_spec.get("ten_bit", False)),
+            )
+            memory_hex = slave_spec.get("memory_hex")
+            if memory_hex:
+                raw = bytes.fromhex(memory_hex)
+                slave.memory[:len(raw)] = raw[:slave.memory_size]
+            self.i2c_bus.add_slave(slave)
 
     # ------------------------------------------------------------------
     # Command handling
@@ -557,6 +607,28 @@ class Device:
                 return [status_error(ERROR_BROADCAST_DIR)]
             # CDC to UART broadcast has no immediate response from the device.
             return []
+
+        if command == CMD_I2C_TRANSFER:
+            # Extension command (chip-specific I2C pass-through). The response
+            # always uses ATCmdRspI2cTransfer, including parameter errors and
+            # unsupported-status reporting.
+            try:
+                request = parse_i2c_request(argument)
+            except ValueError:
+                result = I2cTransferResult(status=I2C_STATUS_INVALID_PARAMETER)
+            else:
+                result = self.i2c_bus.execute(
+                    flags=request["flags"],
+                    slave_address=request["slave_address"],
+                    register_address=request["register_address"],
+                    register_length=request["register_length"],
+                    write_data=request["write_data"],
+                    write_length=request["write_length"],
+                    read_length=request["read_length"],
+                    clock_khz=request["clock_khz"],
+                    timeout_ms=request["timeout_ms"],
+                )
+            return [make_frame(CMD_RSP_I2C_TRANSFER, pack_i2c_response(result))]
 
         return [status_error(ERROR_CMD)]
 

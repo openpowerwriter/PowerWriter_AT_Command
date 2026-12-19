@@ -6,6 +6,9 @@ Windows / Linux / macOS 原生 CLI 的共享实现。三个平台目录只保留
 > [!IMPORTANT]
 > PowerWriter AT 功能默认关闭。使用本工具前，请先打开 PowerWriter 客户端软件，进入 **设置 → 设备首选项** 开启 AT 功能。未开启时，电脑可能无法发现设备，或无法建立 AT 串口连接。
 
+> [!WARNING]
+> I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
 ## 源码结构
 
 ```text
@@ -31,6 +34,8 @@ powerwriter_at_commander_common/
   `powerwriter_at_datain`。
 - 错误名称、描述、帮助文本与版本均由统一契约生成，保证跨平台、跨语言实现一致。
 - 启用 `POWERWRITER_AT_ENCRYPT_ENABLE`，与 bridge 动态库的加密能力一致。
+- 提供统一命令契约中的 I2C 透传扩展命令 `i2c-write` / `i2c-read` 及扁平参数
+  `-i2c-write` / `-i2c-read`（仅特定芯片/设备固件支持，使用前请与技术支持确认）。
 
 ## 新增或修改命令
 
@@ -52,5 +57,6 @@ python tools/compare_cli.py --candidate <平台可执行文件>
 ## 相关文档
 
 - [CLI 参考](../../doc/CLI_REFERENCE.md)
+- [I2C 透传扩展设备端开发指南](../../doc/I2C_PASSTHROUGH_DEVICE.md)
 - [构建指南](../../doc/BUILDING.md)
 - [测试指南](../../doc/TESTING.md)

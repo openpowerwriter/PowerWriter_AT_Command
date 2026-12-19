@@ -55,6 +55,8 @@ ORDER = [
     "id",
     "read",
     "write",
+    "i2c-write",
+    "i2c-read",
     "write-prepare",
     "erase",
     "erase-sector",

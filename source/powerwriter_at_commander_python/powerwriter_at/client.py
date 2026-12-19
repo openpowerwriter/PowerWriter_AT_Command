@@ -30,6 +30,10 @@ from typing import Callable, List, Optional, Union
 from .constants import (
     ATError,
     BARCODE_MAX_STRING_SIZE,
+    POWERWRITER_AT_I2C_CLOCK_MAX_KHZ,
+    POWERWRITER_AT_I2C_PAGE_SIZE,
+    POWERWRITER_AT_I2C_REGISTER_MAX_BYTES,
+    POWERWRITER_AT_I2C_TIMEOUT_MAX_MS,
     PW_AT_DEFAULT_BAUDRATE,
     PW_MAX_FILE_NAME,
     PW_PACKAGE_SIZE,
@@ -37,11 +41,12 @@ from .constants import (
     BarcodeProgramType,
     BarcodeValueType,
     BroadcastDir,
+    I2cFlag,
     ResetType,
     SwitchReloadType,
     describe_error,
 )
-from .errors import PowerWriterATError
+from .errors import PowerWriterATError, PowerWriterI2cError
 from .ffi import Bridge, load_library
 from .utils import parse_aes_material
 from .models import (
@@ -624,3 +629,147 @@ class PowerWriterAT:
             self._require_open()
             self._bridge.factory_run_flash_fw(timeout_ms)
             self._log("info", "Ran factory Flash firmware")
+
+    # ------------------------------------------------------------------
+    # I2C pass-through extension (ATCmdI2cTransfer = 501)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _validate_i2c_options(
+        flags: int,
+        slave_address: int,
+        register_address: int,
+        register_length: int,
+        clock_khz: int,
+        timeout_ms: int,
+        read_transfer: bool,
+    ) -> None:
+        """Validate I2C parameters using the same limits as the C core."""
+        flags = int(flags)
+        slave_address = int(slave_address)
+        register_address = int(register_address)
+        register_length = int(register_length)
+        clock_khz = int(clock_khz)
+        timeout_ms = int(timeout_ms)
+        allowed_flags = int(I2cFlag.TEN_BIT_ADDRESS)
+        if read_transfer:
+            allowed_flags |= int(I2cFlag.REPEATED_START)
+        if flags & ~allowed_flags:
+            raise PowerWriterATError(
+                ATError.SIZE, "Invalid I2C transfer flags: 0x%X" % flags)
+        if flags & int(I2cFlag.TEN_BIT_ADDRESS):
+            if not 0 <= slave_address <= 0x3FF:
+                raise PowerWriterATError(
+                    ATError.SIZE, "10-bit I2C slave address must be 0x000..0x3FF")
+        elif not 0 <= slave_address <= 0x7F:
+            raise PowerWriterATError(
+                ATError.SIZE, "7-bit I2C slave address must be 0x00..0x7F")
+        if not 0 <= register_length <= POWERWRITER_AT_I2C_REGISTER_MAX_BYTES:
+            raise PowerWriterATError(
+                ATError.SIZE, "I2C register length must be 0..%d"
+                % POWERWRITER_AT_I2C_REGISTER_MAX_BYTES)
+        if register_length > 0:
+            maximum = (1 << (register_length * 8)) - 1
+            if not 0 <= register_address <= maximum:
+                raise PowerWriterATError(
+                    ATError.SIZE, "I2C register address does not fit in %d byte(s)"
+                    % register_length)
+        if not 0 <= clock_khz <= POWERWRITER_AT_I2C_CLOCK_MAX_KHZ:
+            raise PowerWriterATError(
+                ATError.SIZE, "I2C clock must be 0..%d kHz"
+                % POWERWRITER_AT_I2C_CLOCK_MAX_KHZ)
+        if not 0 <= timeout_ms <= POWERWRITER_AT_I2C_TIMEOUT_MAX_MS:
+            raise PowerWriterATError(
+                ATError.SIZE, "I2C timeout must be 0..%d ms"
+                % POWERWRITER_AT_I2C_TIMEOUT_MAX_MS)
+
+    def i2c_write(
+        self,
+        slave_address: int,
+        data: bytes = b"",
+        register_address: int = 0,
+        register_length: int = 0,
+        flags: int = 0,
+        clock_khz: int = 0,
+        timeout_ms: int = 0,
+    ) -> None:
+        """Write bytes to an I2C slave (extension command, chip-specific).
+
+        Sends START, the slave address with write direction, the optional
+        register prefix (``register_length`` low bytes of ``register_address``
+        most significant byte first), then ``data`` and STOP. An empty
+        ``data`` with ``register_length == 0`` performs an address-only probe.
+
+        Raises PowerWriterI2cError with the detailed I2C status on failure.
+        """
+        if not isinstance(data, (bytes, bytearray, memoryview)):
+            raise PowerWriterATError(ATError.SIZE, "I2C write data must be bytes")
+        payload = bytes(data)
+        if len(payload) > POWERWRITER_AT_I2C_PAGE_SIZE:
+            raise PowerWriterATError(
+                ATError.SIZE, "I2C write data must be at most %d bytes"
+                % POWERWRITER_AT_I2C_PAGE_SIZE)
+        self._validate_i2c_options(
+            flags, slave_address, register_address, register_length,
+            clock_khz, timeout_ms, False)
+        with self._op_lock:
+            self._require_open()
+            try:
+                self._bridge.i2c_write(
+                    int(flags), int(slave_address), int(register_address),
+                    int(register_length), payload, int(clock_khz), int(timeout_ms))
+            except PowerWriterI2cError as exc:
+                raise PowerWriterI2cError(
+                    exc.code, exc.i2c_status,
+                    "i2c write failed: %s" % describe_error(exc.code)) from exc
+            self._log(
+                "info",
+                "I2C write: slave=0x%X register=0x%X (%d byte(s)) data=%d byte(s)"
+                % (int(slave_address), int(register_address),
+                   int(register_length), len(payload)))
+
+    def i2c_read(
+        self,
+        slave_address: int,
+        length: int,
+        register_address: int = 0,
+        register_length: int = 0,
+        flags: Optional[int] = None,
+        clock_khz: int = 0,
+        timeout_ms: int = 0,
+    ) -> bytes:
+        """Read bytes from an I2C slave (extension command, chip-specific).
+
+        ``flags=None`` selects Repeated START when a register prefix is used
+        (``register_length > 0``) and no flag for a direct read. Pass an
+        explicit ``I2cFlag`` value to override.
+
+        Returns the read bytes. Raises PowerWriterI2cError with the detailed
+        I2C status on failure.
+        """
+        length = int(length)
+        if not 1 <= length <= POWERWRITER_AT_I2C_PAGE_SIZE:
+            raise PowerWriterATError(
+                ATError.SIZE, "I2C read length must be 1..%d"
+                % POWERWRITER_AT_I2C_PAGE_SIZE)
+        if flags is None:
+            flags = (int(I2cFlag.REPEATED_START)
+                     if int(register_length) > 0 else 0)
+        self._validate_i2c_options(
+            flags, slave_address, register_address, register_length,
+            clock_khz, timeout_ms, True)
+        with self._op_lock:
+            self._require_open()
+            try:
+                result = self._bridge.i2c_read(
+                    int(flags), int(slave_address), int(register_address),
+                    int(register_length), length, int(clock_khz), int(timeout_ms))
+            except PowerWriterI2cError as exc:
+                raise PowerWriterI2cError(
+                    exc.code, exc.i2c_status,
+                    "i2c read failed: %s" % describe_error(exc.code)) from exc
+            self._log(
+                "info",
+                "I2C read: slave=0x%X register=0x%X (%d byte(s)) read=%d byte(s)"
+                % (int(slave_address), int(register_address),
+                   int(register_length), len(result.data)))
+            return result.data

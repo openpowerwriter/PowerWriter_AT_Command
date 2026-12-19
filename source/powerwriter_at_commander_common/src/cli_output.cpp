@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <sys/stat.h>
 
 #include "cli_error_table.inc"
 
@@ -282,4 +283,75 @@ bool powerwriter_write_file(const std::string& path, const uint8_t* data, size_t
         stream.write(reinterpret_cast<const char*>(data), (std::streamsize)size);
     }
     return stream.good();
+}
+
+bool powerwriter_is_regular_file(const std::string& path)
+{
+#if defined(_WIN32)
+    std::wstring wide = powerwriter_utf8_path(path);
+    if (wide.empty()) {
+        return false;
+    }
+    struct _stat64 information;
+    return _wstat64(wide.c_str(), &information) == 0 &&
+           (information.st_mode & _S_IFMT) == _S_IFREG;
+#else
+    struct stat information;
+    return stat(path.c_str(), &information) == 0 &&
+           S_ISREG(information.st_mode);
+#endif
+}
+
+/** @brief Return the value of one ASCII hexadecimal digit, or -1. */
+static int powerwriter_hex_value(char ch)
+{
+    if (ch >= '0' && ch <= '9') {
+        return ch - '0';
+    }
+    if (ch >= 'a' && ch <= 'f') {
+        return ch - 'a' + 10;
+    }
+    if (ch >= 'A' && ch <= 'F') {
+        return ch - 'A' + 10;
+    }
+    return -1;
+}
+
+bool powerwriter_parse_hex_bytes(const std::string& text, std::vector<uint8_t>& data,
+                                 std::string& error)
+{
+    data.clear();
+    error.clear();
+    std::string cleaned;
+    cleaned.reserve(text.size());
+    for (size_t index = 0; index < text.size();) {
+        if (index + 1 < text.size() && text[index] == '0' &&
+            (text[index + 1] == 'x' || text[index + 1] == 'X')) {
+            index += 2;
+            continue;
+        }
+        char ch = text[index++];
+        if (ch == ',' || ch == ':' || ch == '-' ||
+            isspace((unsigned char)ch)) {
+            continue;
+        }
+        cleaned += ch;
+    }
+    if (cleaned.size() % 2 != 0) {
+        error = "hexadecimal data has an odd number of digits";
+        return false;
+    }
+    for (char ch : cleaned) {
+        if (powerwriter_hex_value(ch) < 0) {
+            error = "hexadecimal data contains invalid characters";
+            return false;
+        }
+    }
+    data.reserve(cleaned.size() / 2);
+    for (size_t index = 0; index < cleaned.size(); index += 2) {
+        int high = powerwriter_hex_value(cleaned[index]);
+        int low = powerwriter_hex_value(cleaned[index + 1]);
+        data.push_back((uint8_t)((high << 4) | low));
+    }
+    return true;
 }

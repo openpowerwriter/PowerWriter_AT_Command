@@ -182,6 +182,59 @@ POWERWRITER_AT_API int powerwriter_at_bridge_broadcast(void *handle, const uint8
 POWERWRITER_AT_API int powerwriter_at_bridge_factory_run_sram_fw(void *handle, int timeout_ms);
 POWERWRITER_AT_API int powerwriter_at_bridge_factory_run_flash_fw(void *handle, int timeout_ms);
 
+/* ------------------------------------------------------------------ */
+/* I2C pass-through extension (ATCmdI2cTransfer = 501)                  */
+/*                                                                      */
+/* Extension command: available only on specific devices/firmware       */
+/* (for example certain Renesas custom targets). Not guaranteed on all  */
+/* PowerWriter devices; confirm support with technical support.         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * @brief Write bytes to an I2C slave.
+ *
+ * @param handle Bridge handle.
+ * @param flags E_ATI2cTransferFlag bit mask.
+ * @param slave_address Unshifted 7-bit/10-bit slave address.
+ * @param register_address Register-prefix value (low register_length bytes sent MSB first).
+ * @param register_length Register-prefix length, 0..4.
+ * @param data Write payload bytes; may be NULL when data_length is 0.
+ * @param data_length Write payload length, 0..256.
+ * @param clock_khz Requested SCL frequency in kHz, 0 = default (100 kHz).
+ * @param timeout_ms Device bus timeout in ms, 0 = default (1000 ms).
+ * @param status Optional output receiving the E_ATI2cStatus value.
+ * @return 1 when the transfer completed with ATI2cStatusOk, 0 otherwise.
+ */
+POWERWRITER_AT_API int powerwriter_at_bridge_i2c_write(
+    void *handle, uint32_t flags, uint32_t slave_address,
+    uint32_t register_address, uint32_t register_length,
+    const uint8_t *data, uint32_t data_length,
+    uint32_t clock_khz, uint32_t timeout_ms, uint32_t *status);
+
+/**
+ * @brief Read bytes from an I2C slave.
+ *
+ * @param handle Bridge handle.
+ * @param flags E_ATI2cTransferFlag bit mask.
+ * @param slave_address Unshifted 7-bit/10-bit slave address.
+ * @param register_address Register-prefix value (low register_length bytes sent MSB first).
+ * @param register_length Register-prefix length, 0..4.
+ * @param buffer Caller buffer receiving read bytes.
+ * @param buffer_size Size of buffer in bytes; must be >= requested_length.
+ * @param requested_length Number of bytes to read, 1..256.
+ * @param actual_length Receives the number of valid bytes in buffer.
+ * @param clock_khz Requested SCL frequency in kHz, 0 = default (100 kHz).
+ * @param timeout_ms Device bus timeout in ms, 0 = default (1000 ms).
+ * @param status Optional output receiving the E_ATI2cStatus value.
+ * @return 1 when the transfer completed with ATI2cStatusOk, 0 otherwise.
+ */
+POWERWRITER_AT_API int powerwriter_at_bridge_i2c_read(
+    void *handle, uint32_t flags, uint32_t slave_address,
+    uint32_t register_address, uint32_t register_length,
+    uint8_t *buffer, uint32_t buffer_size, uint32_t requested_length,
+    uint32_t *actual_length, uint32_t clock_khz, uint32_t timeout_ms,
+    uint32_t *status);
+
 #ifdef __cplusplus
 }
 #endif
