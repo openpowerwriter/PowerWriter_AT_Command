@@ -627,6 +627,7 @@ class Device:
                     read_length=request["read_length"],
                     clock_khz=request["clock_khz"],
                     timeout_ms=request["timeout_ms"],
+                    index=request["index"],
                 )
             return [make_frame(CMD_RSP_I2C_TRANSFER, pack_i2c_response(result))]
 

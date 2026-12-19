@@ -38,6 +38,7 @@ namespace PowerWriterAT.Cli
         public long I2cRegisterLength = 1;
         public long I2cClock;
         public long I2cTimeout;
+        public long I2cIndex;
         public long I2cLength;
         public bool I2cTenBit;
         public bool I2cNoRepeatedStart;
@@ -352,6 +353,7 @@ namespace PowerWriterAT.Cli
                 new OptionSpec("length", null, null, null, ArgKind.IntegerAuto),
                 new OptionSpec("clock", null, null, null, ArgKind.IntegerAuto),
                 new OptionSpec("timeout", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("index", null, null, null, ArgKind.IntegerAuto),
             }, Array.Empty<PositionalSpec>(), false, true),
             new("i2c-read", new[]
             {
@@ -363,6 +365,7 @@ namespace PowerWriterAT.Cli
                 new OptionSpec("no-repeated-start", null, null, null, ArgKind.Flag),
                 new OptionSpec("clock", null, null, null, ArgKind.IntegerAuto),
                 new OptionSpec("timeout", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("index", null, null, null, ArgKind.IntegerAuto),
                 new OptionSpec("output", "-o", null, null, ArgKind.Text),
             }, Array.Empty<PositionalSpec>()),
             new("write-prepare", Array.Empty<OptionSpec>(), new[] { new PositionalSpec("total", ArgKind.IntegerAuto) }),
@@ -1572,7 +1575,7 @@ namespace PowerWriterAT.Cli
             "-f", "-pwd", "-b", "-type", "-addr", "-s", "-t", "-data", "-dir",
             "-kf", "-wtrsp", "-fw-num", "-mode", "-code", "-image", "-barcode-type",
             "-program", "-align-to", "-padding", "-slave", "-register", "-reglen",
-            "-len", "-clock", "-o",
+            "-len", "-clock", "-o", "-index",
         };
 
         private static bool IsCppValueParameter(string token) =>

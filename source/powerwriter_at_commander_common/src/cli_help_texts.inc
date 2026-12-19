@@ -285,6 +285,7 @@ options:
                                           [--register-length N] [--ten-bit]
                                           [--data HEX | -f FILE] [--length N]
                                           [--clock KHZ] [--timeout MS]
+                                          [--index N]
 
 Write data to an I2C slave through the I2C pass-through extension command.
 Without --data or --data-file, only the register prefix or address probe is sent.
@@ -312,6 +313,9 @@ options:
                         bytes)
   --clock KHZ           I2C clock in kHz, 0..3400 (0 = default 100)
   --timeout MS          I2C bus timeout in ms, 0..60000 (0 = default 1000)
+  --index N             Device-side auxiliary index 0..0xFFFFFFFF (default 0;
+                        e.g. channel index for one-to-many programmers; passed
+                        to PowerWriter only, never to the I2C slave)
 )POWERWRITER_AT"},
     {"i2c-read", R"POWERWRITER_AT(usage: powerwriter_at_commander i2c-read [-h] [--port PORT] [--baud BAUD]
                                          [--encrypt] [--encrypt-key HEX]
@@ -319,7 +323,8 @@ options:
                                          --slave ADDRESS [--register ADDRESS]
                                          [--register-length N] [--ten-bit]
                                          --length N [--no-repeated-start]
-                                         [--clock KHZ] [--timeout MS] [-o FILE]
+                                         [--clock KHZ] [--timeout MS]
+                                         [--index N] [-o FILE]
 
 Read data from an I2C slave through the I2C pass-through extension command.
 The read phase uses Repeated START by default; --no-repeated-start uses STOP+START.
@@ -344,6 +349,9 @@ options:
   --no-repeated-start   Use STOP+START instead of Repeated START
   --clock KHZ           I2C clock in kHz, 0..3400 (0 = default 100)
   --timeout MS          I2C bus timeout in ms, 0..60000 (0 = default 1000)
+  --index N             Device-side auxiliary index 0..0xFFFFFFFF (default 0;
+                        e.g. channel index for one-to-many programmers; passed
+                        to PowerWriter only, never to the I2C slave)
   -o FILE, --output FILE
                         Save the read data to a file (default: print hex dump)
 )POWERWRITER_AT"},
@@ -773,10 +781,10 @@ Commands:
   -write -addr ADDR -f FILE
                        Write target memory (only .bin is supported currently)
   -i2c-write -slave ADDR [-register ADDR] [-reglen N] [-tenbit]
-            [-data HEX | -f FILE] [-len N] [-clock KHZ] [-t MS]
+            [-data HEX | -f FILE] [-len N] [-clock KHZ] [-t MS] [-index N]
                        Write to an I2C slave (extension command, chip-specific)
   -i2c-read -slave ADDR -s LENGTH [-register ADDR] [-reglen N] [-tenbit]
-            [-no-rs] [-clock KHZ] [-t MS] [-o FILE]
+            [-no-rs] [-clock KHZ] [-t MS] [-index N] [-o FILE]
                        Read from an I2C slave (extension command, chip-specific)
   -read-ob             Read the target OptionByte
   -write-vob -t MS     Write the vendor default OptionByte
@@ -816,6 +824,8 @@ I2C extension arguments (-i2c-write / -i2c-read):
   -clock KHZ    I2C SCL clock in kHz, 0..3400 (0 = default 100)
   -tenbit       Use a 10-bit I2C slave address
   -no-rs        Use STOP+START instead of Repeated START for the read phase
+  -index N      Device-side auxiliary index 0..0xFFFFFFFF (default 0);
+                passed to PowerWriter only, not to the I2C slave
   -o FILE       Save the read data to a file (default: print hex dump)
 
 I2C extension warning:

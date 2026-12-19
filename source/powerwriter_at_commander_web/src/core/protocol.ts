@@ -17,6 +17,7 @@ import {
   I2C_10BIT_ADDRESS_MAX,
   I2C_7BIT_ADDRESS_MAX,
   I2C_CLOCK_MAX_KHZ,
+  I2C_INDEX_MAX,
   I2C_PAGE_SIZE,
   I2C_REGISTER_MAX_BYTES,
   I2C_REQUEST_HEADER_SIZE,
@@ -104,8 +105,11 @@ export interface BroadcastResponse {
 /**
  * Request payload for ATCmdI2cTransfer (501).
  *
- * The wire layout is eight little-endian uint32 fields (32 bytes) followed by
+ * The wire layout is nine little-endian uint32 fields (36 bytes) followed by
  * `writeLength` data bytes; `writeData.length` must equal `writeLength`.
+ * `index` is a device-side auxiliary value (for example a channel index on a
+ * multi-channel programmer) passed to PowerWriter firmware only; it is never
+ * sent to the I2C slave.
  */
 export interface I2cTransferRequest {
   flags: number;
@@ -116,6 +120,7 @@ export interface I2cTransferRequest {
   readLength: number;
   clockKhz: number;
   timeoutMs: number;
+  index: number;
   writeData: Uint8Array;
 }
 
@@ -356,10 +361,14 @@ function validateI2cRequest(request: I2cTransferRequest): void {
   if (timeoutMs > I2C_TIMEOUT_MAX_MS) {
     throw new ProtocolError(`I2C timeout must be 0..${I2C_TIMEOUT_MAX_MS} ms`);
   }
+  const index = requireUint32(request.index, "I2C index");
+  if (index > I2C_INDEX_MAX) {
+    throw new ProtocolError(`I2C index must be 0..0x${I2C_INDEX_MAX.toString(16).toUpperCase()}`);
+  }
 }
 
 /**
- * Encode the ATCmdI2cTransfer request property (32-byte header + write data).
+ * Encode the ATCmdI2cTransfer request property (36-byte header + write data).
  * @throws ProtocolError when a field is out of range or inconsistent.
  */
 export function encodePropertyI2cTransfer(request: I2cTransferRequest): Uint8Array {
@@ -375,6 +384,7 @@ export function encodePropertyI2cTransfer(request: I2cTransferRequest): Uint8Arr
   view.setUint32(20, request.readLength >>> 0, true);
   view.setUint32(24, request.clockKhz >>> 0, true);
   view.setUint32(28, request.timeoutMs >>> 0, true);
+  view.setUint32(32, request.index >>> 0, true);
   if (request.writeLength > 0) {
     result.set(request.writeData, I2C_REQUEST_HEADER_SIZE);
   }
@@ -406,6 +416,7 @@ export function decodeI2cTransferRequest(property: Uint8Array): I2cTransferReque
     readLength: view.getUint32(20, true),
     clockKhz: view.getUint32(24, true),
     timeoutMs: view.getUint32(28, true),
+    index: view.getUint32(32, true),
     writeData: property.slice(I2C_REQUEST_HEADER_SIZE, I2C_REQUEST_HEADER_SIZE + writeLength),
   };
   validateI2cRequest(request);

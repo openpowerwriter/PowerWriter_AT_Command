@@ -34,7 +34,7 @@ The web client implements the PowerWriter AT wire protocol in TypeScript instead
 | Switch project | 275 | Reload + password + 255-byte name |
 | Barcode | 16 + NUL-terminated string | Type, alignment, program type, address, string |
 | Broadcast | 9 + data | Keep-frame + direction + size + data |
-| I2C request (501) | 32 + `m_writeLength` (max 288) | Variable payload: 8 little-endian uint32 fields + `m_writeData` |
+| I2C request (501) | 36 + `m_writeLength` (max 292) | Variable payload: 9 little-endian uint32 fields (including device-side `m_index`) + `m_writeData` |
 | I2C response (502) | 268 | `m_status` + `m_writeLength` + `m_readLength` + 256-byte `m_readData` |
 
 ## I2C pass-through extension commands
@@ -42,11 +42,19 @@ The web client implements the PowerWriter AT wire protocol in TypeScript instead
 `ATCmdI2cTransfer = 501` (request, extension) and `ATCmdRspI2cTransfer = 502` (response, extension) forward
 one standard I2C transaction. `ATCmdSleep = 500` is unchanged.
 
-- Request property (`S_ATCmdI2cTransfer`, packed little-endian, `cmdSize = 32 + m_writeLength`,
-  fixed struct size 288): `m_flags`, `m_slaveAddress` (unshifted 7-bit 0x00..0x7F or 10-bit 0x000..0x3FF),
-  `m_registerLength` (0..4), `m_registerAddress` (low `registerLength` bytes sent MSB first),
-  `m_writeLength` (0..256), `m_readLength` (0..256), `m_clockKhz` (0 = 100 kHz default, max 3400),
-  `m_timeoutMs` (0 = 1000 ms default, max 60000), `m_writeData[256]`.
+- Request property (`S_ATCmdI2cTransfer`, packed little-endian, 9 uint32 header = 36 bytes,
+  `cmdSize = 36 + m_writeLength`, fixed struct size 292): `m_flags` (offset 0), `m_slaveAddress` (4,
+  unshifted 7-bit 0x00..0x7F or 10-bit 0x000..0x3FF), `m_registerLength` (8, 0..4),
+  `m_registerAddress` (12, low `registerLength` bytes sent MSB first), `m_writeLength` (16, 0..256),
+  `m_readLength` (20, 0..256), `m_clockKhz` (24, 0 = 100 kHz default, max 3400), `m_timeoutMs`
+  (28, 0 = 1000 ms default, max 60000), `m_index` (32, device-side auxiliary index 0..0xFFFFFFFF,
+  default 0), `m_writeData[256]` (36).
+- `m_index` is passed to PowerWriter firmware only and is never transmitted to the I2C slave. It is a
+  device-side auxiliary parameter (for example a channel index on a multi-channel / one-to-many
+  programmer; other devices may define their own semantics). Firmware that does not use the index must
+  accept and ignore it. The web client validates the full unsigned 32-bit range locally and rejects
+  out-of-range values with `ATErrorI2cInvalidParameter` (100) before sending; the mock bus records it as
+  device-side trace config and never forwards it to a simulated slave.
 - Flags: bit0 `ATI2cFlagTenBitAddress` (0x01), bit1 `ATI2cFlagRepeatedStart` (0x02). Repeated START applies
   only when both a write phase and a read phase exist; it is ignored for direct reads with no write phase and
   for write-only transfers.
@@ -97,10 +105,12 @@ host wait timeout is 5000 ms + effective bus timeout. A device that does not imp
 `ATCmdStatusError(ATErrorCmd=43)`, which maps to NotSupported with `ATErrorCmd`(43).
 
 The web UI exposes this as the **I2C** sidebar tab (`?tab=i2c` deep link): a warning banner, shared
-parameters (slave address, 10-bit, register address, register length, clock kHz, timeout ms, Repeated START),
-hex write-data input / binary file load / optional write length / Write, read length / Read, hex dump buffer
-(address/hex/ASCII), and save read data binary. Operations are disabled while disconnected or busy; errors
-appear in the UI and log. Demo mode (`?demo=1`) only verifies UI/protocol flow, not real hardware behavior.
+parameters (slave address, 10-bit, register address, register length, clock kHz, timeout ms, device-side
+index, Repeated START), hex write-data input / binary file load / optional write length / Write, read length /
+Read, hex dump buffer (address/hex/ASCII), and save read data binary. Index accepts the full unsigned
+32-bit range 0..0xFFFFFFFF (decimal or `0x` hex) and is passed to both write and read requests; it is
+shown in logs/status without affecting the I2C transaction. Operations are disabled while disconnected or busy; errors appear in the UI
+and log. Demo mode (`?demo=1`) only verifies UI/protocol flow, not real hardware behavior.
 The device-side firmware contract, complete status/error tables, response examples and test guidance are in
 [doc/I2C_PASSTHROUGH_DEVICE.md](../../../doc/I2C_PASSTHROUGH_DEVICE.md).
 
@@ -115,7 +125,9 @@ The device-side firmware contract, complete status/error tables, response exampl
 - golden frames captured from a real device for write-prepare, erase-sector, OptionByte write, reset, and broadcast.
 
 `tests/client.test.ts` runs the high-level client against an in-memory device for information, online operations, project loading, broadcast, and encrypted sessions.
-The I2C extension layer should be covered by tests for the 501/502 request/response codecs, parameter
-validation, status/error mapping and mock-device I2C transfers (plaintext and encrypted).
+`tests/i2c.test.ts` covers the 501/502 request/response codecs (including the 36-byte header and
+`m_index` at offset 32), `index` range validation and defaulting, status/error mapping, mock-device I2C
+transfers (plaintext and encrypted), Renesas OTP flows, and checks that the device-side index is traced
+but never forwarded to simulated slaves. `tests/i2cPanel.test.ts` smoke-tests the I2C page rendering.
 
 The remaining hardware-dependent operations still require validation on each supported PowerWriter model and firmware version.

@@ -1393,11 +1393,13 @@ static int powerwriter_i2c_prepare_common(CliOptions& options)
     int64_t register_length = 1;
     int64_t clock_khz = 0;
     int64_t timeout_ms = 0;
+    int64_t index = 0;
     if (!powerwriter_i2c_read_number(options, "slave", 0, slave) ||
         !powerwriter_i2c_read_number(options, "register", 0, register_address) ||
         !powerwriter_i2c_read_number(options, "register-length", 1, register_length) ||
         !powerwriter_i2c_read_number(options, "clock", 0, clock_khz) ||
-        !powerwriter_i2c_read_number(options, "timeout", 0, timeout_ms)) {
+        !powerwriter_i2c_read_number(options, "timeout", 0, timeout_ms) ||
+        !powerwriter_i2c_read_number(options, "index", 0, index)) {
         fprintf(stderr, "Invalid I2C option value\n");
         return 1;
     }
@@ -1435,11 +1437,16 @@ static int powerwriter_i2c_prepare_common(CliOptions& options)
                 POWERWRITER_AT_I2C_TIMEOUT_MAX_MS);
         return 1;
     }
+    if (index < 0 || index > 0xFFFFFFFFLL) {
+        fprintf(stderr, "I2C index must be 0..0xFFFFFFFF\n");
+        return 1;
+    }
     options.i2c.slave_address = slave;
     options.i2c.register_address = register_address;
     options.i2c.register_length = register_length;
     options.i2c.clock_khz = clock_khz;
     options.i2c.timeout_ms = timeout_ms;
+    options.i2c.index = index;
     options.i2c.ten_bit = ten_bit;
     return -1;
 }
@@ -1552,14 +1559,17 @@ static int command_i2c_write(const CliOptions& options, PowerWriterDevice& devic
                                   (uint32_t)state.register_length,
                                   write_pointer, state.write_data.size(),
                                   (uint32_t)state.clock_khz,
-                                  (uint32_t)state.timeout_ms, &status)) {
+                                  (uint32_t)state.timeout_ms,
+                                  (uint32_t)state.index, &status)) {
         return powerwriter_fail(device, "i2c write");
     }
-    char log_text[160];
+    char log_text[192];
     snprintf(log_text, sizeof(log_text),
-             "I2C write: slave=0x%X register=0x%X (%d byte(s)) data=%d byte(s)",
+             "I2C write: slave=0x%X register=0x%X (%d byte(s)) data=%d byte(s) "
+             "index=0x%X",
              (unsigned int)state.slave_address, (unsigned int)effective_register,
-             (int)state.register_length, (int)state.write_data.size());
+             (int)state.register_length, (int)state.write_data.size(),
+             (unsigned int)state.index);
     powerwriter_log(options, "info", log_text);
     uint32_t effective_clock =
         state.clock_khz != 0 ? (uint32_t)state.clock_khz
@@ -1568,10 +1578,11 @@ static int command_i2c_write(const CliOptions& options, PowerWriterDevice& devic
         state.timeout_ms != 0 ? (uint32_t)state.timeout_ms
                               : (uint32_t)POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS;
     printf("I2C write complete: slave=0x%X, register=0x%X, register-length=%d, "
-           "data=%d byte(s), clock=%u kHz, timeout=%u ms\n",
+           "data=%d byte(s), clock=%u kHz, timeout=%u ms, index=%u\n",
            (unsigned int)state.slave_address, (unsigned int)effective_register,
            (int)state.register_length, (int)state.write_data.size(),
-           (unsigned int)effective_clock, (unsigned int)effective_timeout);
+           (unsigned int)effective_clock, (unsigned int)effective_timeout,
+           (unsigned int)state.index);
     return 0;
 }
 
@@ -1600,16 +1611,19 @@ static int command_i2c_read(const CliOptions& options, PowerWriterDevice& device
                                  read_buffer.data(), read_buffer.size(),
                                  requested_length, &read_length,
                                  (uint32_t)state.clock_khz,
-                                 (uint32_t)state.timeout_ms, &status)) {
+                                 (uint32_t)state.timeout_ms,
+                                 (uint32_t)state.index, &status)) {
         return powerwriter_fail(device, "i2c read");
     }
     size_t actual_length = std::min(read_length, read_buffer.size());
     read_buffer.resize(actual_length);
-    char log_text[160];
+    char log_text[192];
     snprintf(log_text, sizeof(log_text),
-             "I2C read: slave=0x%X register=0x%X (%d byte(s)) read=%d byte(s)",
+             "I2C read: slave=0x%X register=0x%X (%d byte(s)) read=%d byte(s) "
+             "index=0x%X",
              (unsigned int)state.slave_address, (unsigned int)effective_register,
-             (int)state.register_length, (int)read_buffer.size());
+             (int)state.register_length, (int)read_buffer.size(),
+             (unsigned int)state.index);
     powerwriter_log(options, "info", log_text);
     std::string output = powerwriter_value(options, "output");
     if (!output.empty()) {
@@ -2844,6 +2858,7 @@ static const PowerWriterOptionSpec g_powerwriter_i2c_write_options[] = {
     {"length", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
     {"clock", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
     {"timeout", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"index", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
 };
 static const PowerWriterOptionSpec g_powerwriter_i2c_read_options[] = {
     {"slave", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, true},
@@ -2856,6 +2871,7 @@ static const PowerWriterOptionSpec g_powerwriter_i2c_read_options[] = {
      false},
     {"clock", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
     {"timeout", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"index", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
     {"output", "-o", nullptr, nullptr, PowerWriterArgKind::Text, nullptr, false},
 };
 static const PowerWriterOptionSpec g_powerwriter_erase_options[] = {
@@ -4017,12 +4033,14 @@ static int powerwriter_run_cpp(const CliOptions& options)
         int64_t register_length = 1;
         int64_t clock_khz = 0;
         int64_t timeout_ms = 0;
+        int64_t index = 0;
         if (!powerwriter_cpp_int64(adjusted, "slave", 0, slave, "slave") ||
             !powerwriter_cpp_int64(adjusted, "register", 0, register_address,
                                    "register") ||
             !powerwriter_cpp_int64(adjusted, "reglen", 1, register_length, "reglen") ||
             !powerwriter_cpp_int64(adjusted, "clock", 0, clock_khz, "clock") ||
-            !powerwriter_cpp_int64(adjusted, "timeout", 0, timeout_ms, "t")) {
+            !powerwriter_cpp_int64(adjusted, "timeout", 0, timeout_ms, "t") ||
+            !powerwriter_cpp_int64(adjusted, "index", 0, index, "index")) {
             return 1;
         }
         adjusted.values["slave"] = std::to_string(slave);
@@ -4030,6 +4048,7 @@ static int powerwriter_run_cpp(const CliOptions& options)
         adjusted.values["register-length"] = std::to_string(register_length);
         adjusted.values["clock"] = std::to_string(clock_khz);
         adjusted.values["timeout"] = std::to_string(timeout_ms);
+        adjusted.values["index"] = std::to_string(index);
         if (adjusted.values.find("tenbit") != adjusted.values.end()) {
             adjusted.values["ten-bit"] = "true";
         } else {
@@ -4065,13 +4084,15 @@ static int powerwriter_run_cpp(const CliOptions& options)
         int64_t length = 0;
         int64_t clock_khz = 0;
         int64_t timeout_ms = 0;
+        int64_t index = 0;
         if (!powerwriter_cpp_int64(adjusted, "slave", 0, slave, "slave") ||
             !powerwriter_cpp_int64(adjusted, "register", 0, register_address,
                                    "register") ||
             !powerwriter_cpp_int64(adjusted, "reglen", 1, register_length, "reglen") ||
             !powerwriter_cpp_int64(adjusted, "size", 0, length, "s") ||
             !powerwriter_cpp_int64(adjusted, "clock", 0, clock_khz, "clock") ||
-            !powerwriter_cpp_int64(adjusted, "timeout", 0, timeout_ms, "t")) {
+            !powerwriter_cpp_int64(adjusted, "timeout", 0, timeout_ms, "t") ||
+            !powerwriter_cpp_int64(adjusted, "index", 0, index, "index")) {
             return 1;
         }
         adjusted.values["slave"] = std::to_string(slave);
@@ -4080,6 +4101,7 @@ static int powerwriter_run_cpp(const CliOptions& options)
         adjusted.values["length"] = std::to_string(length);
         adjusted.values["clock"] = std::to_string(clock_khz);
         adjusted.values["timeout"] = std::to_string(timeout_ms);
+        adjusted.values["index"] = std::to_string(index);
         if (adjusted.values.find("tenbit") != adjusted.values.end()) {
             adjusted.values["ten-bit"] = "true";
         } else {
@@ -4386,7 +4408,7 @@ static bool powerwriter_is_cpp_value_parameter(const std::string& token)
         "-f", "-pwd", "-b", "-type", "-addr", "-s", "-t", "-data", "-dir",
         "-kf", "-wtrsp", "-fw-num", "-mode", "-code", "-image", "-barcode-type",
         "-program", "-align-to", "-padding", "-slave", "-register", "-reglen",
-        "-len", "-clock", "-o",
+        "-len", "-clock", "-o", "-index",
     };
     for (const char* value : values) {
         if (token == value) {
@@ -4447,7 +4469,7 @@ static void powerwriter_cpp_params(const std::vector<std::string>& tokens,
                                           "-fw-num", "-mode", "-code", "-image",
                                           "-barcode-type", "-program", "-align-to",
                                           "-padding", "-slave", "-register", "-reglen",
-                                          "-len", "-clock", "-o"}) {
+                                          "-len", "-clock", "-o", "-index"}) {
                 size_t length = strlen(candidate);
                 if (token.rfind(candidate, 0) == 0 && token.size() > length &&
                     length > best_length) {

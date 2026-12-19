@@ -34,7 +34,7 @@ PowerWriter AT 的浏览器客户端。它使用 **Web Serial API** 直接连接
 - 顶部连接栏常见波特率下拉，支持从默认 9600 建立通信后切换到目标波特率
 - 在线连接、状态、芯片 ID、读写、擦除、OptionByte、复位
 - I2C 透传（扩展命令）：左侧 **I2C** 页（深链 `?tab=i2c`），统一读写界面、十六进制数据输入与转储、
-  二进制文件加载/保存；仅特定芯片/设备固件支持，页面带扩展警告条
+  二进制文件加载/保存、设备侧索引（Index，仅传给 PowerWriter 固件，不发送到 I2C 从机）；仅特定芯片/设备固件支持，页面带扩展警告条
 - 离线工程加载、禁用、切换、启动、状态轮询
 - 条码启动与图片解码（BarcodeDetector 或 ZXing）
 - 广播、工厂 SRAM/Flash 固件测试
@@ -80,7 +80,7 @@ npm run typecheck
 - AES-128-CBC（与 C 核心相同的零填充/16 字节对齐）
 - 命令属性结构、状态响应、流式解析、超时与串行命令队列
 - 256 字节读写/工程分块
-- I2C 透传扩展命令 501/502 结构（`S_ATCmdI2cTransfer` 变长 32+N 字节，`S_ATCmdRspI2cTransfer` 固定 268 字节）、
+- I2C 透传扩展命令 501/502 结构（`S_ATCmdI2cTransfer` 变长 36+N 字节：9 个 uint32 头共 36 字节，含设备侧 `m_index`，固定结构 292 字节；`S_ATCmdRspI2cTransfer` 固定 268 字节）、
   `E_ATI2cStatus` 状态与 `E_ATCmdError` I2C 错误码；详见 [PROTOCOL_PORT.md](docs/PROTOCOL_PORT.md) 与
   [I2C 透传扩展设备端开发指南](../../doc/I2C_PASSTHROUGH_DEVICE.md)
 

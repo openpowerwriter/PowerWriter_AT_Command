@@ -67,11 +67,12 @@ I2C_STATUS_TRANSPORT_ERROR = 10
 CMD_I2C_TRANSFER = 501
 CMD_RSP_I2C_TRANSFER = 502
 
-# Fixed request header is 8 uint32 fields = 32 bytes; response is 12 + 256 = 268 bytes.
-I2C_REQUEST_HEADER = struct.Struct("<8I")
+# Fixed request header is 9 uint32 fields = 36 bytes; response is 12 + 256 = 268 bytes.
+I2C_REQUEST_HEADER = struct.Struct("<9I")
 I2C_RESPONSE_HEADER = struct.Struct("<3I")
 I2C_REQUEST_HEADER_SIZE = I2C_REQUEST_HEADER.size
 I2C_RESPONSE_SIZE = I2C_RESPONSE_HEADER.size + I2C_PAGE_SIZE
+I2C_INDEX_MAX = 0xFFFFFFFF
 
 # Renesas RRW30100 / Stanford HV constants
 RENESAS_SLAVE_ADDRESS = 0x49
@@ -125,7 +126,7 @@ def parse_i2c_request(argument: bytes) -> Dict[str, object]:
     unsupported flag/length combination.
     """
     if len(argument) < I2C_REQUEST_HEADER_SIZE:
-        raise ValueError("I2C request payload is shorter than 32 bytes")
+        raise ValueError("I2C request payload is shorter than 36 bytes")
     (
         flags,
         slave_address,
@@ -135,6 +136,7 @@ def parse_i2c_request(argument: bytes) -> Dict[str, object]:
         read_length,
         clock_khz,
         timeout_ms,
+        index,
     ) = I2C_REQUEST_HEADER.unpack_from(argument, 0)
     if write_length > I2C_PAGE_SIZE:
         raise ValueError("I2C write length exceeds 256 bytes")
@@ -149,6 +151,7 @@ def parse_i2c_request(argument: bytes) -> Dict[str, object]:
         "read_length": read_length,
         "clock_khz": clock_khz,
         "timeout_ms": timeout_ms,
+        "index": index,
         "write_data": bytes(argument[I2C_REQUEST_HEADER_SIZE:
                                      I2C_REQUEST_HEADER_SIZE + write_length]),
     }
@@ -575,8 +578,14 @@ class VirtualI2cBus:
         read_length: int = 0,
         clock_khz: int = 0,
         timeout_ms: int = 0,
+        index: int = 0,
     ) -> I2cTransferResult:
-        """Execute one I2C transfer request and return the response fields."""
+        """Execute one I2C transfer request and return the response fields.
+
+        ``index`` is the device-side auxiliary index from the request. It is
+        recorded in the trace as device-side metadata and is never forwarded
+        to the virtual I2C slave.
+        """
         trace: List[tuple] = []
         self.last_trace = trace
         self.trace_log.append(trace)
@@ -601,9 +610,12 @@ class VirtualI2cBus:
             register_length = int(register_length)
             clock_khz = int(clock_khz)
             timeout_ms = int(timeout_ms)
+            index = int(index)
         except (TypeError, ValueError):
             return finish(I2C_STATUS_INVALID_PARAMETER)
 
+        if not 0 <= index <= I2C_INDEX_MAX:
+            return finish(I2C_STATUS_INVALID_PARAMETER)
         if not self.enabled:
             return finish(I2C_STATUS_NOT_SUPPORTED)
         if flags & ~(I2C_FLAG_TEN_BIT_ADDRESS | I2C_FLAG_REPEATED_START):
@@ -650,7 +662,8 @@ class VirtualI2cBus:
 
         slave = self.find_slave(slave_address, ten_bit)
         trace.append(("config", {"clock_khz": effective_clock,
-                                 "timeout_ms": effective_timeout}))
+                                 "timeout_ms": effective_timeout,
+                                 "index": index}))
         if slave is None:
             trace.append(("start", slave_address, "W" if write_phase else "R",
                           ten_bit, False))

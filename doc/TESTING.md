@@ -32,10 +32,10 @@ python -m unittest discover -s tests
 
 | 测试/工具 | 覆盖内容 |
 | --- | --- |
-| `tests/test_i2c.py` | C 核心请求帧布局、参数校验、响应校验与错误码映射；标准 I2C 事务（单次/连续读写、1/2 字节寄存器前缀、原始读写、仅写寄存器指针后直接读、地址探测、Repeated START 与 STOP+START）；7/10 位寻址；地址/寄存器/数据 NACK、超时、总线错误、仲裁丢失、不支持；畸形响应与未知状态；设备非 OK 响应携带部分读数据的 C bridge 语义；AES128-CBC 加密会话（含 256 字节全页）；`device_sim.py` 默认场景联调 |
-| `tools/renesas_i2c_sim.py` | 软件 I2C 总线 `VirtualI2cBus`（校验规则与设备固件要求一致并记录 START/写字节角色/Repeated START/STOP/读 ACK-NACK trace）、标准寄存器从机 `RegisterI2cSlave`、瑞萨 RRW30100 从机模拟（解锁 0x31=0x3E/0x32=0x59、字节模式 0x46=0x10、RAM 模式 0x46=0xE0 与 2048 字节分块边界、OTP 读 0x46=0x20、CRC 0x46=0xA0 → 0xA6/0xA4 与 0x52..0x55、OTP 16324 字节含 CRC32 + 19 字节 FUSE） |
-| `tools/device_sim.py` | 处理 501/502（参数错误也返回 502）；默认场景启用 I2C 扩展并挂载 0x49 瑞萨从机，可通过场景 JSON 配置 `i2c.enabled`、`max_clock_khz`、`support_ten_bit`、`support_repeated_start`、`renesas` 与 `register_slaves` |
-| `tools/compare_cli.py` | 四端 CLI 对拍用例包含 `i2c-write` / `i2c-read` 的子命令与 C++ 扁平参数、成功/错误状态、帮助文本与加密会话场景 |
+| `tests/test_i2c.py` | C 核心请求帧布局（36 字节请求头 / 9 个 uint32、`m_cmdSize = 36 + writeLength`、`m_index` 位于偏移 32，测试包含 `index=0x12345678` 等值）、参数校验、响应校验与错误码映射；设备侧 index 不透传（`test_index_is_device_side_only`：`0xFFFFFFFF`/`0x80000001` 传给设备模拟层但不进入 I2C 从机写/读数据流，总线字节与 index=0 一致）、Python 客户端 index 范围校验（`<0`/`>0xFFFFFFFF` 不发送任何帧）；标准 I2C 事务（单次/连续读写、1/2 字节寄存器前缀、原始读写、仅写寄存器指针后直接读、地址探测、Repeated START 与 STOP+START）；7/10 位寻址；地址/寄存器/数据 NACK、超时、总线错误、仲裁丢失、不支持；畸形响应与未知状态；设备非 OK 响应携带部分读数据的 C bridge 语义；AES128-CBC 加密会话（含 256 字节全页）；`device_sim.py` 默认场景联调 |
+| `tools/renesas_i2c_sim.py` | 软件 I2C 总线 `VirtualI2cBus`（请求解析为 9 个 uint32 / 36 字节请求头，index 只记录到 trace 的配置项，不进入总线写/读字节；校验规则与设备固件要求一致并记录 START/写字节角色/Repeated START/STOP/读 ACK-NACK trace）、标准寄存器从机 `RegisterI2cSlave`、瑞萨 RRW30100 从机模拟（解锁 0x31=0x3E/0x32=0x59、字节模式 0x46=0x10、RAM 模式 0x46=0xE0 与 2048 字节分块边界、OTP 读 0x46=0x20、CRC 0x46=0xA0 → 0xA6/0xA4 与 0x52..0x55、OTP 16324 字节含 CRC32 + 19 字节 FUSE） |
+| `tools/device_sim.py` | 处理 501/502（参数错误也返回 502）；接收 `m_index` 并原样传给虚拟总线、记录于设备侧 trace 配置（不写入 I2C 从机数据）；默认场景启用 I2C 扩展并挂载 0x49 瑞萨从机，可通过场景 JSON 配置 `i2c.enabled`、`max_clock_khz`、`support_ten_bit`、`support_repeated_start`、`renesas` 与 `register_slaves` |
+| `tools/compare_cli.py` | 四端 CLI 对拍用例包含 `i2c-write` / `i2c-read` 的子命令与 C++ 扁平参数、成功/错误状态、帮助文本与加密会话场景；包含 `--index` / `-index` 成功用例（`i2c-write-index`、`i2c-read-index` 等）以及 index 越界错误用例（负值、`0x100000000`，校验消息 `I2C index must be 0..0xFFFFFFFF`） |
 
 模拟器只建模数字协议与寄存器行为，不建模 OTP 高压/CC 供电、电气特性和真实时钟时序；
 设备固件真机验收场景与清单见 [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
@@ -90,6 +90,9 @@ python powerwriter_at_cli.py --port tcp://127.0.0.1:19000 \
   i2c-write --slave 0x50 --register 0x10 --data DEADBEEF
 python powerwriter_at_cli.py --port tcp://127.0.0.1:19000 \
   i2c-read --slave 0x50 --register 0x10 --length 4
+# 带设备侧索引（仅记录在模拟器 trace/config 中，不进入 I2C 从机写数据流）
+python powerwriter_at_cli.py --port tcp://127.0.0.1:19000 \
+  i2c-write --slave 0x50 --register 0x10 --data DEADBEEF --index 2
 ```
 
 自检：
@@ -115,7 +118,8 @@ python tools/compare_cli.py --candidate <C++ 或 C# 可执行文件>
 对拍用例覆盖：在线读写擦除、OptionByte、复位、广播、工程加载/禁用/切换、
 离线启动/状态、条码启动、`config-set`、`set-baud`、工厂测试、`benchmark`
 （安全与破坏性）、`i2c-write`/`i2c-read`（子命令与扁平参数、成功与 NACK/参数错误等状态、
-`--no-repeated-start`、10 位地址、读输出文件）、帮助文本、版本、参数错误，以及错误注入与加密会话
+`--no-repeated-start`、10 位地址、`--index`/`-index` 成功与越界校验、读输出文件）、帮助文本、版本、
+参数错误，以及错误注入与加密会话
 （默认密钥、自定义密钥、错误密钥）。
 
 参数契约回归用例单独覆盖 argparse 行为：未知子命令与未知选项、多余位置参数、

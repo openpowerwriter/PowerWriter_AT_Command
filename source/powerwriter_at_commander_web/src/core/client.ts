@@ -14,6 +14,8 @@ import {
   I2C_7BIT_ADDRESS_MAX,
   I2C_CLOCK_MAX_KHZ,
   I2C_DEFAULT_TIMEOUT_MS,
+  I2C_INDEX_DEFAULT,
+  I2C_INDEX_MAX,
   I2C_PAGE_SIZE,
   I2C_REGISTER_MAX_BYTES,
   I2C_TIMEOUT_MAX_MS,
@@ -124,6 +126,12 @@ export interface I2cWriteOptions {
   clockKhz?: number;
   /** Device bus timeout in ms, 0 selects the default 1000 ms. */
   timeoutMs?: number;
+  /**
+   * Device-side auxiliary index passed to PowerWriter firmware only (for
+   * example a channel index on a multi-channel programmer), 0..0xFFFFFFFF.
+   * Defaults to 0. It is never sent to the I2C slave.
+   */
+  index?: number;
 }
 
 export interface I2cReadOptions {
@@ -146,6 +154,12 @@ export interface I2cReadOptions {
   clockKhz?: number;
   /** Device bus timeout in ms, 0 selects the default 1000 ms. */
   timeoutMs?: number;
+  /**
+   * Device-side auxiliary index passed to PowerWriter firmware only (for
+   * example a channel index on a multi-channel programmer), 0..0xFFFFFFFF.
+   * Defaults to 0. It is never sent to the I2C slave.
+   */
+  index?: number;
 }
 
 interface I2cTransferLimits {
@@ -157,6 +171,7 @@ interface I2cTransferLimits {
   readLength: number;
   clockKhz: number;
   timeoutMs: number;
+  index: number;
 }
 
 function i2cInvalidParameter(message: string): PowerWriterI2cError {
@@ -175,6 +190,9 @@ function requireI2cUnsignedInteger(value: number, label: string): number {
  * @throws PowerWriterI2cError with ATError.I2cInvalidParameter on failure.
  */
 function validateI2cLimits(limits: I2cTransferLimits): void {
+  if (!Number.isInteger(limits.index) || limits.index < 0 || limits.index > I2C_INDEX_MAX) {
+    throw i2cInvalidParameter(`I2C index must be 0..0x${I2C_INDEX_MAX.toString(16).toUpperCase()}`);
+  }
   const flags = requireI2cUnsignedInteger(limits.flags, "I2C transfer flags");
   const allowedFlags = I2cFlag.TenBitAddress | I2cFlag.RepeatedStart;
   if ((flags & ~allowedFlags) !== 0) {
@@ -760,6 +778,7 @@ export class PowerWriterClient {
     const registerLength = options.registerLength ?? 0;
     const clockKhz = options.clockKhz ?? 0;
     const timeoutMs = options.timeoutMs ?? 0;
+    const index = options.index ?? I2C_INDEX_DEFAULT;
     const flags = options.tenBit ? I2cFlag.TenBitAddress : I2cFlag.None;
     validateI2cLimits({
       flags,
@@ -770,6 +789,7 @@ export class PowerWriterClient {
       readLength: 0,
       clockKhz,
       timeoutMs,
+      index,
     });
     const response = await this.i2cTransfer({
       flags,
@@ -780,11 +800,12 @@ export class PowerWriterClient {
       readLength: 0,
       clockKhz,
       timeoutMs,
+      index,
       writeData: data,
     });
     this.info(
       `I2C write: slave=${hexValue(options.slaveAddress)} register=${hexValue(registerAddress)} ` +
-      `(${registerLength} byte(s)) data=${response.writeLength} byte(s)`,
+      `(${registerLength} byte(s)) data=${response.writeLength} byte(s) index=${hexValue(index)}`,
     );
     return response.writeLength;
   }
@@ -799,6 +820,7 @@ export class PowerWriterClient {
     const registerLength = options.registerLength ?? 0;
     const clockKhz = options.clockKhz ?? 0;
     const timeoutMs = options.timeoutMs ?? 0;
+    const index = options.index ?? I2C_INDEX_DEFAULT;
     const readLength = options.readLength;
     if (!Number.isInteger(readLength) || readLength < 1 || readLength > I2C_PAGE_SIZE) {
       throw i2cInvalidParameter(`I2C read length must be 1..${I2C_PAGE_SIZE}`);
@@ -815,6 +837,7 @@ export class PowerWriterClient {
       readLength,
       clockKhz,
       timeoutMs,
+      index,
     });
     const response = await this.i2cTransfer({
       flags,
@@ -825,11 +848,12 @@ export class PowerWriterClient {
       readLength,
       clockKhz,
       timeoutMs,
+      index,
       writeData: new Uint8Array(0),
     });
     this.info(
       `I2C read: slave=${hexValue(options.slaveAddress)} register=${hexValue(registerAddress)} ` +
-      `(${registerLength} byte(s)) read=${response.readLength} byte(s)`,
+      `(${registerLength} byte(s)) read=${response.readLength} byte(s) index=${hexValue(index)}`,
     );
     return response.readData;
   }

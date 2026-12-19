@@ -488,6 +488,7 @@ class GuiSimulationTests(unittest.TestCase):
         app.i2c_register_length_var.set("1")
         app.i2c_clock_var.set("0")
         app.i2c_timeout_var.set("0")
+        app.i2c_index_var.set("0")
         app.i2c_repeated_start_var.set(True)
         app.i2c_write_length_var.set("")
         app.i2c_read_length_var.set("1")
@@ -513,12 +514,17 @@ class GuiSimulationTests(unittest.TestCase):
                 pass
         self.assertIn(I2C_EXTENSION_NOTICE, texts)
         self.assertIn("technical support", I2C_EXTENSION_NOTICE)
+        self.assertIn(
+            "0..0xFFFFFFFF; passed to PowerWriter only "
+            "(e.g. channel index), not sent to the I2C slave",
+            texts)
 
         self.assertEqual(app.i2c_slave_var.get(), "0x49")
         self.assertEqual(app.i2c_register_var.get(), "0x00")
         self.assertEqual(app.i2c_register_length_var.get(), "1")
         self.assertEqual(app.i2c_clock_var.get(), "0")
         self.assertEqual(app.i2c_timeout_var.get(), "0")
+        self.assertEqual(app.i2c_index_var.get(), "0")
         self.assertFalse(app.i2c_ten_bit_var.get())
         self.assertTrue(app.i2c_repeated_start_var.get())
         self.assertEqual(app.i2c_write_length_var.get(), "")
@@ -561,8 +567,9 @@ class GuiSimulationTests(unittest.TestCase):
         self.assertEqual(app.i2c_write_status_var.get(),
                          app._t("I2C write completed (%d bytes)", 3))
         result = self.device.last_i2c_result
-        self.assertEqual(result.trace[0],
-                         ("config", {"clock_khz": 400, "timeout_ms": 250}))
+        self.assertEqual(
+            result.trace[0],
+            ("config", {"clock_khz": 400, "timeout_ms": 250, "index": 0}))
 
         app.i2c_read_length_var.set("3")
         app.i2c_repeated_start_var.set(True)
@@ -576,10 +583,71 @@ class GuiSimulationTests(unittest.TestCase):
         self.assertEqual(app.i2c_read_info_var.get(),
                          app._t("I2C read completed (%d bytes)", 3))
         self.assertIn(("repeated_start",), self.device.last_i2c_result.trace)
+        self.assertEqual(
+            self.device.last_i2c_result.trace[0][1]["index"], 0)
         self.assertEqual(str(app.i2c_save_button.cget("state")), "normal")
         log_text = app.log_text.get("1.0", "end")
         self.assertIn("I2C write completed (3 bytes)", log_text)
         self.assertIn("I2C read completed (3 bytes)", log_text)
+
+    def test_i2c_device_index_passed_without_altering_slave_data(self):
+        app = self.app
+        self.reset_i2c_form("10 20 30")
+        app.i2c_register_var.set("0x30")
+        app.i2c_index_var.set("0")
+        app._i2c_write()
+        self.wait_idle()
+        trace = self.device.last_i2c_result.trace
+        self.assertEqual(trace[0][1]["index"], 0)
+        base_entries = [entry for entry in trace if entry[0] != "config"]
+        payload = b"\x10\x20\x30"
+        self.assertEqual(
+            bytes(self.device.register_slave.memory[0x30:0x33]), payload)
+
+        # A nonzero device index changes only the config trace entry; the
+        # I2C slave sees exactly the same transaction and data bytes.
+        app.i2c_index_var.set("0x2A")
+        app._i2c_write()
+        self.wait_idle()
+        trace = self.device.last_i2c_result.trace
+        self.assertEqual(trace[0][1]["index"], 0x2A)
+        self.assertEqual(
+            [entry for entry in trace if entry[0] != "config"], base_entries)
+        self.assertEqual(
+            bytes(self.device.register_slave.memory[0x30:0x33]), payload)
+
+        app.i2c_read_length_var.set("3")
+        app._i2c_read()
+        self.wait_idle()
+        self.assertEqual(
+            self.device.last_i2c_result.trace[0][1]["index"], 0x2A)
+        self.assertEqual(app._last_i2c_read, payload)
+
+        # 0xFFFFFFFF is the inclusive upper bound and is parsed as hex.
+        self.reset_i2c_form("A5")
+        app.i2c_register_var.set("0x40")
+        app.i2c_index_var.set("0xFFFFFFFF")
+        app._i2c_write()
+        self.wait_idle()
+        trace = self.device.last_i2c_result.trace
+        self.assertEqual(trace[0][1]["index"], 0xFFFFFFFF)
+        self.assertEqual(self.device.register_slave.memory[0x40], 0xA5)
+        app.i2c_read_length_var.set("1")
+        app._i2c_read()
+        self.wait_idle()
+        self.assertEqual(
+            self.device.last_i2c_result.trace[0][1]["index"], 0xFFFFFFFF)
+        self.assertEqual(app._last_i2c_read, b"\xA5")
+
+        # Decimal input is also accepted.
+        self.reset_i2c_form("5A")
+        app.i2c_register_var.set("0x41")
+        app.i2c_index_var.set("123")
+        app._i2c_write()
+        self.wait_idle()
+        self.assertEqual(
+            self.device.last_i2c_result.trace[0][1]["index"], 123)
+        self.assertEqual(self.device.register_slave.memory[0x41], 0x5A)
 
     def test_i2c_renesas_scratch_and_repeated_start_flag(self):
         app = self.app
@@ -724,6 +792,16 @@ class GuiSimulationTests(unittest.TestCase):
              "I2C clock must be 0..3400 kHz"),
             ("write", lambda: app.i2c_timeout_var.set("60001"),
              "I2C timeout must be 0..60000 ms"),
+            ("write", lambda: app.i2c_index_var.set("-1"),
+             "I2C index must be 0..0xFFFFFFFF"),
+            ("write", lambda: app.i2c_index_var.set("0x100000000"),
+             "I2C index must be 0..0xFFFFFFFF"),
+            ("read", lambda: app.i2c_index_var.set("-1"),
+             "I2C index must be 0..0xFFFFFFFF"),
+            ("read", lambda: app.i2c_index_var.set("0x100000000"),
+             "I2C index must be 0..0xFFFFFFFF"),
+            ("write", lambda: app.i2c_index_var.set("xyz"),
+             "Device index must be an integer"),
             ("write", lambda: app.i2c_write_text.insert("1.0", "0G"),
              "Invalid hex format"),
             ("write", lambda: (app.i2c_write_text.delete("1.0", "end"),

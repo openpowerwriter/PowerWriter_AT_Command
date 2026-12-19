@@ -164,14 +164,17 @@ Extension command for specific chips only. I2C pass-through is available only on
 | `--length N` | 全部输入 | 实际写入字节数 `0`..`256`，默认写入全部输入，且不得大于输入长度 |
 | `--clock KHZ` | `0` | 请求 SCL 频率（kHz）；`0` 表示默认 100 kHz，最大 3400 |
 | `--timeout MS` | `0` | 设备总线超时（ms）；`0` 表示默认 1000 ms，最大 60000 |
+| `--index N` | `0` | 设备侧辅助索引，取值 `0`..`0xFFFFFFFF`；仅传给 PowerWriter 设备固件（例如一对多烧录器的通道号），**不发送到 I2C 从机**；其它固件可自用或忽略 |
 
 - `--data` 与 `-f/--data-file` 均未提供时：写数据为空。配合默认 `--register-length 1` 是**仅写寄存器指针**；
   配合 `--register-length 0` 是**地址探测**（只检查从机是否应答地址）。
 - `i2c-write` 不需要 `-y` 确认（写操作直接作用于 I2C 总线并立即生效，无额外提示）。
+- `--index` 是设备侧不透明参数（默认 0），不会出现在 I2C 总线数据中，也不影响耗时/错误计数；具体设备固件可把它
+  用作通道索引或其它用途，也可忽略；若固件按其策略拒绝该 index 取值，会返回 `InvalidParameter` 或 `NotSupported`。
 - 成功输出（`clock`、`timeout` 为生效值：0 会替换为默认值 100/1000；`register-length 0` 时 `register=0x0`）：
 
 ```text
-I2C write complete: slave=0x%X, register=0x%X, register-length=%d, data=%d byte(s), clock=%u kHz, timeout=%u ms
+I2C write complete: slave=0x%X, register=0x%X, register-length=%d, data=%d byte(s), clock=%u kHz, timeout=%u ms, index=%u
 ```
 
 `i2c-read` 选项：
@@ -186,10 +189,12 @@ I2C write complete: slave=0x%X, register=0x%X, register-length=%d, data=%d byte(
 | `--no-repeated-start` | 关 | 读阶段使用 STOP + START；默认在写阶段（如寄存器前缀）后使用 Repeated START |
 | `--clock KHZ` | `0` | 请求 SCL 频率（kHz）；`0` 表示默认 100 kHz，最大 3400 |
 | `--timeout MS` | `0` | 设备总线超时（ms）；`0` 表示默认 1000 ms，最大 60000 |
+| `--index N` | `0` | 设备侧辅助索引 `0`..`0xFFFFFFFF`；仅传给 PowerWriter 设备固件（例如通道号），**不发送到 I2C 从机**；其它固件可自用或忽略 |
 | `-o`, `--output FILE` | 无 | 将读数据保存为二进制文件；未指定时在标准输出打印十六进制转储（基址 0） |
 
 - 默认使用 Repeated START；`--no-repeated-start` 改为 STOP + 新 START（寄存器前缀已写入后切换读方向时）。
   当 `--register-length 0` 为直接读时没有写阶段，Repeated START 标志不产生作用。
+- `--index` 语义与 `i2c-write` 相同：设备侧辅助参数，不进入 I2C 总线字节流。
 - 指定 `-o/--output FILE` 时成功输出：`Saved %d bytes to %s`；否则输出以 0 为基址的 `hexdump(data)`。
 - 写/读数据单次上限均为 256 字节（写阶段总线最多 4 字节前缀 + 256 字节数据）；**不自动分包**，
   超过 256 字节的连续传输请在应用中拆成多次调用。
@@ -198,7 +203,8 @@ I2C write complete: slave=0x%X, register=0x%X, register-length=%d, data=%d byte(
 
 - 参数解析错误（缺少 `--slave` / `--length`、`--data` 与 `-f` 同时给出、未知选项、缺少选项值、非法数值等）
   返回退出码 2；运行期取值校验（地址越界、`register-length` 不在 0..4、寄存器值超出前缀长度、
-  `length` 越界、`clock` > 3400、`timeout` > 60000、读/写数据文件错误）与设备/I2C 状态错误返回退出码 1。
+  `length` 越界、`clock` > 3400、`timeout` > 60000、`index` 不在 `0..0xFFFFFFFF`、读/写数据文件错误）
+  与设备/I2C 状态错误返回退出码 1。`--index` 越界时的错误消息为 `I2C index must be 0..0xFFFFFFFF`。
 - 设备返回的错误状态（地址 NACK、寄存器 NACK、数据 NACK、超时、总线错误、仲裁丢失、不支持、忙、
   参数非法）与主机侧错误（设备未实现扩展 501、响应畸形、传输错误等）都会输出错误信息并以退出码 1 结束。
 - 仅特定设备/固件支持本扩展；未实现扩展的设备通常回复 `ATCmdStatusError(43)`，CLI 报告不支持。
@@ -242,6 +248,11 @@ powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --register 0x20 \
 
 # 读数据保存到二进制文件（不加 -o 时在终端打印十六进制转储）
 powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --register 0x20 --length 16 -o readback.bin
+
+# 设备侧辅助索引（例如一对多烧录器的通道 2）；仅传给设备，不发送到 I2C 从机
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5 --index 2
+powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4 --index 2
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5 --index 0xFFFFFFFF
 ```
 
 瑞萨（RRW30100）寄存器/OTP 流程示例（仅作协议用法示意，从机地址 0x49；实际电压/时序由板级流程保证）：
@@ -293,23 +304,25 @@ powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --register 0x52 --
 | `-start`、`-barcode-start -code CODE \| -image FILE -addr ADDR ...`、`-offline-status` | 离线烧录 |
 | `-factory-sram-fw -t MS`、`-factory-flash-fw -t MS` | 工厂测试 |
 | `-bcst -data TEXT \| -f FILE -dir usbtouart\|uarttousb [-kf B] [-wtrsp B] [-t MS]` | 广播 |
-| `-i2c-write -slave N [-register N] [-reglen N] [-tenbit] [-data HEX \| -f FILE] [-len N] [-clock KHZ] [-t MS]` | I2C 写（扩展命令） |
-| `-i2c-read -slave N -s LENGTH [-register N] [-reglen N] [-tenbit] [-no-rs] [-clock KHZ] [-t MS] [-o FILE]` | I2C 读（扩展命令） |
+| `-i2c-write -slave N [-register N] [-reglen N] [-tenbit] [-data HEX \| -f FILE] [-len N] [-clock KHZ] [-t MS] [-index N]` | I2C 写（扩展命令） |
+| `-i2c-read -slave N -s LENGTH [-register N] [-reglen N] [-tenbit] [-no-rs] [-clock KHZ] [-t MS] [-index N] [-o FILE]` | I2C 读（扩展命令） |
 | `-sleep -t MS` | 主机等待 |
 | `-scan` | 仅扫描 PowerWriter |
 | `-help`、`-h` | 扁平参数帮助 |
 
 值参数：`-f`、`-pwd`、`-b`、`-type`、`-addr`、`-s`、`-t`、`-data`、`-dir`、
 `-kf`、`-wtrsp`、`-fw-num`、`-mode`、`-code`、`-image`、`-barcode-type`、
-`-program`、`-align-to`、`-padding`、`-slave`、`-register`、`-reglen`、`-len`、`-clock`、`-o`；
+`-program`、`-align-to`、`-padding`、`-slave`、`-register`、`-reglen`、`-len`、`-clock`、`-o`、`-index`；
 开关参数：`-align`、`-y`/`--yes`、`-tenbit`、`-no-rs`。
 
 I2C 扁平参数与子命令等价（`-reglen` 对应 `--register-length`，`-len` 对应 `--length`，`-t` 对应 `--timeout`，
-`-no-rs` 对应 `--no-repeated-start`），同样受扩展命令限制与警告约束：
+`-no-rs` 对应 `--no-repeated-start`，`-index` 对应 `--index`），同样受扩展命令限制与警告约束：
 
 ```bash
 powerwriter_at_cli_python --port COM23 -i2c-write -slave 0x50 -register 0x10 -data A5
 powerwriter_at_cli_python --port COM23 -i2c-read -slave 0x50 -register 0x10 -s 4 -o readback.bin
+powerwriter_at_cli_python --port COM23 -i2c-write -slave 0x50 -register 0x10 -data A5 -index 2
+powerwriter_at_cli_python --port COM23 -i2c-read -slave 0x50 -register 0x10 -s 4 -index 2
 ```
 
 示例：

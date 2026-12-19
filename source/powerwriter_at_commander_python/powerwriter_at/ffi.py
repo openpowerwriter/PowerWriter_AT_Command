@@ -375,7 +375,7 @@ def _configure(lib: ctypes.CDLL) -> None:
     if hasattr(lib, "powerwriter_at_bridge_i2c_write"):
         lib.powerwriter_at_bridge_i2c_write.argtypes = [
             c_void_p, c_uint32, c_uint32, c_uint32, c_uint32,
-            POINTER(c_uint8), c_uint32, c_uint32, c_uint32,
+            POINTER(c_uint8), c_uint32, c_uint32, c_uint32, c_uint32,
             POINTER(c_uint32),
         ]
         lib.powerwriter_at_bridge_i2c_write.restype = c_int
@@ -383,7 +383,7 @@ def _configure(lib: ctypes.CDLL) -> None:
         lib.powerwriter_at_bridge_i2c_read.argtypes = [
             c_void_p, c_uint32, c_uint32, c_uint32, c_uint32,
             POINTER(c_uint8), c_uint32, c_uint32, POINTER(c_uint32),
-            c_uint32, c_uint32, POINTER(c_uint32),
+            c_uint32, c_uint32, c_uint32, POINTER(c_uint32),
         ]
         lib.powerwriter_at_bridge_i2c_read.restype = c_int
 
@@ -868,6 +868,7 @@ class Bridge:
         data: bytes,
         clock_khz: int = 0,
         timeout_ms: int = 0,
+        index: int = 0,
     ) -> None:
         """Send one I2C write transfer (extension command, chip-specific)."""
         self._require_i2c_export("powerwriter_at_bridge_i2c_write")
@@ -877,7 +878,7 @@ class Bridge:
         ok = self.library.powerwriter_at_bridge_i2c_write(
             self._handle, int(flags), int(slave_address),
             int(register_address), int(register_length),
-            buf, len(payload), int(clock_khz), int(timeout_ms),
+            buf, len(payload), int(clock_khz), int(timeout_ms), int(index),
             byref(status),
         )
         if not ok:
@@ -893,6 +894,7 @@ class Bridge:
         requested_length: int,
         clock_khz: int = 0,
         timeout_ms: int = 0,
+        index: int = 0,
     ) -> I2cReadResult:
         """Send one I2C read transfer (extension command, chip-specific)."""
         self._require_i2c_export("powerwriter_at_bridge_i2c_read")
@@ -908,7 +910,7 @@ class Bridge:
             self._handle, int(flags), int(slave_address),
             int(register_address), int(register_length),
             buffer, int(requested_length), int(requested_length),
-            byref(actual), int(clock_khz), int(timeout_ms),
+            byref(actual), int(clock_khz), int(timeout_ms), int(index),
             byref(status),
         )
         if not ok:

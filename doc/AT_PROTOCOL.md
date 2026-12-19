@@ -826,7 +826,9 @@ m_data：数据缓冲区
 [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)；主机侧调用见
 [CLI 参考](CLI_REFERENCE.md) 与 [集成指南](INTEGRATION.md)。
 
-**调用参数**：`S_ATCmdI2cTransfer`（变长属性，`m_cmdSize = 32 + m_writeLength`，结构体固定 288 字节，小端，打包）：
+**调用参数**：`S_ATCmdI2cTransfer`（变长属性，请求头 9 个 uint32 共 36 字节，`m_cmdSize = 36 + m_writeLength`，
+范围 36..292，结构体固定 292 字节，小端，打包；字段偏移：flags 0、slave 4、registerLength 8、registerAddress 12、
+writeLength 16、readLength 20、clockKhz 24、timeoutMs 28、index 32、writeData 36）：
 
 ```c
 /* Flags for S_ATCmdI2cTransfer::m_flags */
@@ -848,9 +850,13 @@ typedef struct S_ATCmdI2cTransfer
     uint32_t m_readLength;         /* Bytes to read, 0..256 */
     uint32_t m_clockKhz;           /* Requested SCL in kHz, 0 = default 100 kHz, max 3400 */
     uint32_t m_timeoutMs;          /* Device bus timeout in ms, 0 = default 1000 ms, max 60000 */
+    uint32_t m_index;              /* Device-side auxiliary index 0..0xFFFFFFFF, default 0; never sent to the I2C slave */
     uint8_t  m_writeData[256];     /* Write-phase data bytes (only first m_writeLength in frame) */
-} S_ATCmdI2cTransfer;              /* sizeof = 288 */
+} S_ATCmdI2cTransfer;              /* sizeof = 292 */
 ```
+
+请求帧长度上限：最大写数据 256 时 `cmdSize = 292`，未加密 `frameLength = 312`，AES 加密 `frameLength = 316`
+（载荷 300→对齐 304）；响应帧仍为 `cmdSize = 268`、未加密 288 / 加密 300。
 
 字段语义与边界：
 
@@ -859,8 +865,15 @@ typedef struct S_ATCmdI2cTransfer
   （例如长度 2、值 0x1234 发送 `0x12, 0x34`）；长度为 0 时不发送寄存器前缀并忽略该字段，
   长度 1..3 时值不得超出该长度可表示范围。
 - `m_writeLength` / `m_readLength` 为 0..256；写阶段在总线上最多 4 + 256 = 260 字节（单页，不自动分包）。
-  帧属性长度只包含 `m_writeLength` 个写数据字节（`m_cmdSize = 32 + m_writeLength`）。
+  帧属性长度只包含 `m_writeLength` 个写数据字节（`m_cmdSize = 36 + m_writeLength`）。
 - `m_clockKhz` 为 0 时使用默认 100 kHz，最大 3400 kHz；`m_timeoutMs` 为 0 时使用默认 1000 ms，最大 60000 ms。
+- `m_index` 为设备侧辅助索引（uint32，完整范围 0..0xFFFFFFFF，默认 0）：只传给 PowerWriter 设备固件，
+  **绝不发送到 I2C 从机**，也不进入地址、寄存器前缀、写/读数据或总线字节流。对协议/主机而言它是不透明参数：
+  多通道（一对多）烧录器可将其作为通道索引，其它固件可用于自身用途或直接接受并忽略。设备在协议层必须接受
+  任意 uint32；若固件需要特定 index 取值，可在接触总线前按自身策略返回 `ATI2cStatusInvalidParameter`（1）或
+  `ATI2cStatusNotSupported`（8），否则忽略。主机 C API/bridge 参数类型为 uint32_t（天然覆盖 0..0xFFFFFFFF），
+  Python 客户端与 CLI/GUI 显式校验该范围（CLI 越界提示 `I2C index must be 0..0xFFFFFFFF`）。
+  502 响应固定 268 字节，不包含也不回显 index。
 - `ATI2cFlagRepeatedStart` 只在写阶段与读阶段同时存在时生效；对直接读（无写阶段）与只写事务忽略。
 - 未定义标志位、越界字段等非法请求由设备返回 `ATI2cStatusInvalidParameter`（1），且不发起总线时序。
 - 事务顺序：START + 地址(W) + [寄存器前缀] + [写数据]；若 `m_readLength > 0`，则按标志位发
@@ -890,14 +903,14 @@ typedef struct S_ATCmdRspI2cTransfer
 | 数值 | 枚举名 | 含义 |
 | --- | --- | --- |
 | 0 | `ATI2cStatusOk` | 传输完整成功 |
-| 1 | `ATI2cStatusInvalidParameter` | 请求字段越界或不一致（设备不接触总线） |
+| 1 | `ATI2cStatusInvalidParameter` | 请求字段越界或不一致（设备不接触总线）；或固件按自身策略拒绝该 `m_index` 取值 |
 | 2 | `ATI2cStatusAddressNack` | 从机未应答地址（写/读地址、10 位地址字节） |
 | 3 | `ATI2cStatusRegisterNack` | 从机未应答寄存器前缀字节 |
 | 4 | `ATI2cStatusDataNack` | 从机未应答写数据字节 |
 | 5 | `ATI2cStatusTimeout` | 总线/时钟拉伸/等待超时 |
 | 6 | `ATI2cStatusBusError` | 总线错误（如误 START/STOP） |
 | 7 | `ATI2cStatusArbitrationLost` | 多主机仲裁丢失 |
-| 8 | `ATI2cStatusNotSupported` | 透传未启用或请求的模式/时钟不支持 |
+| 8 | `ATI2cStatusNotSupported` | 透传未启用、请求的模式/时钟不支持，或固件按自身策略不接受该 `m_index` 取值 |
 | 9 | `ATI2cStatusBusy` | I2C 外设或设备忙 |
 | 10 | `ATI2cStatusTransportError` | 仅主机使用（无有效响应/畸形响应），设备不得返回 |
 | 2147483647 | `ATI2cStatusUnknown` | 仅主机使用（未知状态值），设备不得返回 |

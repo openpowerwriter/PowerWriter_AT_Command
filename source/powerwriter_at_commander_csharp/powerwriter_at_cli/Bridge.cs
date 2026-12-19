@@ -234,14 +234,15 @@ namespace PowerWriterAT.Cli
         internal static extern int powerwriter_at_bridge_i2c_write(
             IntPtr handle, uint flags, uint slaveAddress, uint registerAddress,
             uint registerLength, byte[]? data, uint dataLength, uint clockKhz,
-            uint timeoutMs, out uint status);
+            uint timeoutMs, uint index, out uint status);
 
         /// <summary>Read bytes from an I2C slave through the pass-through extension command.</summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int powerwriter_at_bridge_i2c_read(
             IntPtr handle, uint flags, uint slaveAddress, uint registerAddress,
             uint registerLength, byte[] buffer, uint bufferSize, uint requestedLength,
-            out uint actualLength, uint clockKhz, uint timeoutMs, out uint status);
+            out uint actualLength, uint clockKhz, uint timeoutMs, uint index,
+            out uint status);
 
         internal static string FixedString(byte* data, int size)
         {

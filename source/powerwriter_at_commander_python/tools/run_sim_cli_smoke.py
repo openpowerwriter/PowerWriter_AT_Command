@@ -161,6 +161,14 @@ def main():
     check("cxx-i2c-read",
           ["-i2c-read", "-slave", "0x49", "-register", "0x10", "-s", "2"],
           {0}, ["00000000  01 02"])
+    check("i2c-write-index",
+          ["i2c-write", "--slave", "0x49", "--register", "0x10", "--data", "01",
+           "--index", "0x2A"],
+          {0}, ["index=42"])
+    check("cxx-i2c-read-index",
+          ["-i2c-read", "-slave", "0x49", "-register", "0x11", "-s", "1",
+           "-index", "7"],
+          {0}, ["00000000"])
     check("i2c-write-nack",
           ["i2c-write", "--slave", "0x21", "--register", "0x10", "--data", "01"],
           {1}, ["i2c write failed", "I2C slave address was not acknowledged"])

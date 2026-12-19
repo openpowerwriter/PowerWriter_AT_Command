@@ -14,7 +14,8 @@ Linux 原生 C++ CLI。串口通道通常为 `/dev/ttyACM*` 或 `/dev/ttyUSB*`�
 - 完整命令集：信息与配置、在线读写擦除、OptionByte、复位、离线工程、条码启动、
   广播、工厂测试、`benchmark`、`about`/`guide`/`doctor`/`list`。
 - 支持 I2C 透传扩展命令 `i2c-write` / `i2c-read` 与扁平参数 `-i2c-write` / `-i2c-read`
-  （仅特定芯片/设备固件支持）。
+  （仅特定芯片/设备固件支持），支持设备侧辅助索引 `--index` / `-index`（0..0xFFFFFFFF，默认 0；
+  仅传给 PowerWriter 固件，不发送到 I2C 从机）。
 - 支持 C++ 扁平参数风格与 `--encrypt` 加密会话。
 - 支持 `tcp://host:port` 测试传输。
 

@@ -341,13 +341,15 @@ class StandardI2cTests(I2cTestBase):
     def test_clock_defaults_and_unsupported_modes(self):
         self.client.i2c_read(0x50, 1, register_address=0x10, register_length=1)
         config = self.device.last_i2c_result.trace[0][1]
-        self.assertEqual(config, {"clock_khz": 100, "timeout_ms": 1000})
+        self.assertEqual(config, {"clock_khz": 100, "timeout_ms": 1000,
+                                  "index": 0})
 
         self.client.i2c_read(
             0x50, 1, register_address=0x10, register_length=1,
-            clock_khz=400, timeout_ms=5000)
+            clock_khz=400, timeout_ms=5000, index=7)
         config = self.device.last_i2c_result.trace[0][1]
-        self.assertEqual(config, {"clock_khz": 400, "timeout_ms": 5000})
+        self.assertEqual(config, {"clock_khz": 400, "timeout_ms": 5000,
+                                  "index": 7})
 
         self.client.i2c_read(
             0x50, 1, register_address=0x10, register_length=1, clock_khz=1000)
@@ -427,12 +429,37 @@ class I2cCoreContractTests(I2cTestBase):
     def test_request_frame_layout(self):
         self.client.i2c_write(
             0x50, b"\xDE\xAD", register_address=0x1234, register_length=2,
-            clock_khz=400, timeout_ms=250)
+            clock_khz=400, timeout_ms=250, index=0x12345678)
         raw = self.device.last_i2c_request
-        self.assertEqual(len(raw), 32 + 2)
-        fields = struct.unpack_from("<8I", raw, 0)
-        self.assertEqual(fields, (0, 0x50, 2, 0x1234, 2, 0, 400, 250))
-        self.assertEqual(raw[32:], b"\xDE\xAD")
+        self.assertEqual(len(raw), 36 + 2)
+        fields = struct.unpack_from("<9I", raw, 0)
+        self.assertEqual(fields, (0, 0x50, 2, 0x1234, 2, 0, 400, 250,
+                                  0x12345678))
+        self.assertEqual(raw[36:], b"\xDE\xAD")
+
+    def test_index_is_device_side_only(self):
+        # Index is passed to PowerWriter firmware (protocol + trace) but is
+        # never written to the target slave or added to the I2C transaction.
+        self.client.i2c_write(
+            0x50, b"\x11\x22", register_address=0x40, register_length=1,
+            index=0xFFFFFFFF)
+        self.assertEqual(bytes(self.device.register_slave.memory[0x40:0x42]),
+                         b"\x11\x22")
+        result = self.device.last_i2c_result
+        self.assertEqual(result.trace[0][1]["index"], 0xFFFFFFFF)
+        write_entries = [e for e in result.trace if e[0] == "write"]
+        self.assertEqual([e[1] for e in write_entries], ["register", "data", "data"])
+        self.assertEqual([e[2] for e in write_entries], [0x40, 0x11, 0x22])
+        self.assertEqual(self.client.i2c_read(
+            0x50, 2, register_address=0x40, register_length=1,
+            index=0x80000001), b"\x11\x22")
+        result = self.device.last_i2c_result
+        self.assertEqual(result.trace[0][1]["index"], 0x80000001)
+        # Only the register prefix and data appear on the virtual I2C bus;
+        # the index bytes never leak into the slave write stream.
+        self.assertEqual(bytes(self.device.register_slave.writes),
+                         b"\x40\x11\x22\x40")
+        self.assertEqual(bytes(self.device.raw_slave.writes), b"")
 
     def test_client_validation_sends_nothing(self):
         self.client.i2c_write(0x50, b"")
@@ -445,6 +472,8 @@ class I2cCoreContractTests(I2cTestBase):
             lambda: self.client.i2c_write(0x50, b"", register_length=5),
             lambda: self.client.i2c_write(0x50, b"", clock_khz=3401),
             lambda: self.client.i2c_write(0x50, b"", timeout_ms=60001),
+            lambda: self.client.i2c_write(0x50, b"", index=-1),
+            lambda: self.client.i2c_write(0x50, b"", index=0x100000000),
             lambda: self.client.i2c_write(0x50, b"", flags=0x04),
             lambda: self.client.i2c_write(0x50, b"", flags=I2C_FLAG_REPEATED_START),
             lambda: self.client.i2c_write(0x50, b"\x00" * 257),
@@ -452,6 +481,8 @@ class I2cCoreContractTests(I2cTestBase):
             lambda: self.client.i2c_read(0x50, 0),
             lambda: self.client.i2c_read(0x50, 257),
             lambda: self.client.i2c_read(0x50, 1, flags=0x04),
+            lambda: self.client.i2c_read(0x50, 1, index=-1),
+            lambda: self.client.i2c_read(0x50, 1, index=0x100000000),
         ]
         for case in cases:
             with self.assertRaises(PowerWriterATError):
@@ -586,7 +617,7 @@ class I2cCoreContractTests(I2cTestBase):
         try:
             ok = self.client._lib.powerwriter_at_bridge_i2c_read(
                 self.client._bridge._handle, 0, 0x50, 0, 0,
-                buffer, 4, 4, ctypes.byref(actual), 0, 0,
+                buffer, 4, 4, ctypes.byref(actual), 0, 0, 0,
                 ctypes.byref(status))
         finally:
             self.device.i2c_response_hook = None

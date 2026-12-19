@@ -54,8 +54,8 @@ Auto reconnect also retries after a physical replug. With multiple authorized de
 - **Online Operations**: target connect/status/ID, reset, erase, read/write memory, OptionByte, factory firmware. Memory reads use an address / 16-byte-per-line / ASCII dump, display the first 64 KiB, and can be saved as `.bin` for the full content.
 - **Offline Programming**: project information/load/disable, offline start/status, project switch, barcode start.
 - **Broadcast**: text or hex data, direction, full-frame option, wait for response.
-- **I2C**: extension command I2C read/write page with warning banner, shared parameters, hex input,
-  binary file loading, hex dump buffer and binary save (see below).
+- **I2C**: extension command I2C read/write page with warning banner, shared parameters (including the
+  device-side Index), hex input, binary file loading, hex dump buffer and binary save (see below).
 - **Sample Workflow**: safe and destructive full workflows with batch settings.
 
 ## I2C pass-through (extension command)
@@ -73,7 +73,12 @@ Page layout (one unified read/write page):
 
 - **Shared parameters**: slave address (unshifted, decimal or `0x` hex), 10-bit address, register address,
   register length (0..4), clock kHz (0 = default 100 kHz, max 3400), timeout ms (0 = default 1000 ms, max
-  60000), and the Repeated START option for reads (enabled by default; disable for STOP + START).
+  60000), Index (0..0xFFFFFFFF, default 0, decimal or `0x` hex), and the Repeated START option for reads
+  (enabled by default; disable for STOP + START).
+- **Index**: a device-side auxiliary value passed to PowerWriter firmware only (for example a channel
+  index on a one-to-many / multi-channel programmer; device-defined semantics; default 0). It is not
+  sent to the I2C slave and does not change the I2C transaction. Firmware that does not use it ignores
+  it. The same value is used for Write and Read; out-of-range values are rejected with a parameter error.
 - **Write area**: hex data input, load binary file, optional write length, **Write** button.
   With no write data: register length 1 (default) writes the register pointer only; register length 0
   performs an address probe.
@@ -90,7 +95,7 @@ Typical steps:
 1. Connect a device whose firmware supports the I2C pass-through extension (or open `?demo=1` to exercise
    the UI and protocol flow with the built-in simulated device).
 2. Select the **I2C** tab (or open the page with `?tab=i2c`) and read the warning banner.
-3. Fill in the shared parameters (for example slave `0x50`, register `0x10`, register length `1`).
+3. Fill in the shared parameters (for example slave `0x50`, register `0x10`, register length `1`, index `0`).
 4. Write: enter hex data (for example `DEADBEEF`) or load a binary file, optionally set the write length,
    and click **Write**.
 5. Read: enter a read length and click **Read**, inspect the dump buffer, and save it as a `.bin` file if
@@ -108,6 +113,7 @@ Limitations and notes:
 - At most 256 bytes per read/write call (up to 4 register-prefix bytes plus 256 data bytes); the page does
   not split larger transfers automatically.
 - Writes take effect on the I2C bus immediately with no confirmation.
+- `Index` is device-side metadata for the PowerWriter firmware; it is never transmitted to the I2C slave.
 - Only specific devices/firmware support the extension; not guaranteed on all devices.
 - Demo/mock mode (`?demo=1`) and automated tests only verify the UI and protocol flow and are not hardware
   validation; real I2C bus behavior must be validated on a real device that supports the extension.

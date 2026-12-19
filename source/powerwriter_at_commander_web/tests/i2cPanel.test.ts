@@ -60,6 +60,11 @@ describe("I2C panel", () => {
     expect(html).toContain("Not read yet");
     expect(html).toContain("<textarea");
     expect(html).toMatch(/<input type="checkbox"[^>]*checked=""/);
+    expect(html).toContain("Passed to PowerWriter only (e.g. channel index); not sent to the I2C slave");
+    const indexField = html.slice(html.indexOf("<label>Index</label>"));
+    expect(indexField.startsWith("<label>Index</label><input")).toBe(true);
+    expect(indexField.slice(0, 400)).toContain('value="0"');
+    expect(indexField.slice(0, 400)).toContain('aria-label="Index"');
   });
 
   it("disables write and read while disconnected or busy", () => {

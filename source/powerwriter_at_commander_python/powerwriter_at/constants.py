@@ -38,6 +38,8 @@ POWERWRITER_AT_I2C_CLOCK_MAX_KHZ = 3400      # Standard I2C maximum SCL (Hs-mode
 POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ = 100   # SCL used when clock is 0
 POWERWRITER_AT_I2C_TIMEOUT_MAX_MS = 60000    # Maximum device bus timeout
 POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS = 1000 # Bus timeout used when timeout is 0
+POWERWRITER_AT_I2C_INDEX_DEFAULT = 0         # Device-side index used when no index is given
+POWERWRITER_AT_I2C_INDEX_MAX = 0xFFFFFFFF    # Maximum device-side auxiliary index
 
 # Shared user-facing notice for the chip-specific extension commands.
 I2C_EXTENSION_NOTICE = (

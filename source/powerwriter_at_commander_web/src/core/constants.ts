@@ -210,8 +210,14 @@ export const I2C_DEFAULT_CLOCK_KHZ = 100;
 export const I2C_TIMEOUT_MAX_MS = 60000;
 /** Device-side I2C bus timeout in milliseconds used when the request selects 0. */
 export const I2C_DEFAULT_TIMEOUT_MS = 1000;
-/** Fixed request header size in bytes (eight little-endian uint32 fields). */
-export const I2C_REQUEST_HEADER_SIZE = 32;
+/** Default device-side auxiliary I2C index (passed to firmware only). */
+export const I2C_INDEX_DEFAULT = 0;
+/** Maximum device-side auxiliary I2C index (full unsigned 32-bit range). */
+export const I2C_INDEX_MAX = 0xffffffff;
+/** Fixed request header size in bytes (nine little-endian uint32 fields). */
+export const I2C_REQUEST_HEADER_SIZE = 36;
+/** Fixed request struct size in bytes (36-byte header plus 256-byte write buffer). */
+export const I2C_REQUEST_STRUCT_SIZE = I2C_REQUEST_HEADER_SIZE + I2C_PAGE_SIZE;
 /** Fixed response payload size in bytes (12-byte header plus 256-byte read buffer). */
 export const I2C_RESPONSE_SIZE = 12 + I2C_PAGE_SIZE;
 /** Upper bound of a 7-bit I2C slave address. */

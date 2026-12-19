@@ -142,6 +142,14 @@ extern "C"
 	 * @param[in] timeout_ms          Device bus timeout in milliseconds. 0
 	 *                                selects POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS
 	 *                                (1000 ms); maximum 60000 ms.
+	 * @param[in] index               Device-side auxiliary index, full 32-bit
+	 *                                unsigned range 0x00000000..0xFFFFFFFF
+	 *                                (POWERWRITER_AT_I2C_INDEX_DEFAULT = 0).
+	 *                                It is sent to PowerWriter firmware only
+	 *                                and never to the I2C slave. A multi-channel
+	 *                                programmer may use it as a channel index;
+	 *                                firmware that does not use it must accept
+	 *                                and ignore it.
 	 * @param[out] status             Optional. Receives the I2C bus status.
 	 *                                Set to ATI2cStatusOk on success; on a
 	 *                                device-reported failure receives the
@@ -180,6 +188,7 @@ extern "C"
 		size_t write_length,
 		uint32_t clock_khz,
 		uint32_t timeout_ms,
+		uint32_t index,
 		E_ATI2cStatus *status);
 
 	/**
@@ -226,6 +235,14 @@ extern "C"
 	 * @param[in] timeout_ms          Device bus timeout in milliseconds. 0
 	 *                                selects POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS
 	 *                                (1000 ms); maximum 60000 ms.
+	 * @param[in] index               Device-side auxiliary index, full 32-bit
+	 *                                unsigned range 0x00000000..0xFFFFFFFF
+	 *                                (POWERWRITER_AT_I2C_INDEX_DEFAULT = 0).
+	 *                                It is sent to PowerWriter firmware only
+	 *                                and never to the I2C slave. A multi-channel
+	 *                                programmer may use it as a channel index;
+	 *                                firmware that does not use it must accept
+	 *                                and ignore it.
 	 * @param[out] status             Optional. Receives the I2C bus status.
 	 *                                Same semantics as powerwriter_at_i2c_write().
 	 *                                On a device-reported failure with partial
@@ -260,6 +277,7 @@ extern "C"
 		size_t *read_length,
 		uint32_t clock_khz,
 		uint32_t timeout_ms,
+		uint32_t index,
 		E_ATI2cStatus *status);
 
 	/**

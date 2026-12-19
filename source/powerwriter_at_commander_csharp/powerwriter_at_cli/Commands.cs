@@ -1264,7 +1264,8 @@ namespace PowerWriterAT.Cli
                 !ReadI2cNumber(options, "register", 0, out long registerAddress) ||
                 !ReadI2cNumber(options, "register-length", 1, out long registerLength) ||
                 !ReadI2cNumber(options, "clock", 0, out long clock) ||
-                !ReadI2cNumber(options, "timeout", 0, out long timeout))
+                !ReadI2cNumber(options, "timeout", 0, out long timeout) ||
+                !ReadI2cNumber(options, "index", 0, out long index))
             {
                 throw new CliException("Invalid I2C option value");
             }
@@ -1296,11 +1297,16 @@ namespace PowerWriterAT.Cli
             {
                 throw new CliException("I2C timeout must be 0..60000 ms");
             }
+            if (index < 0 || index > 0xFFFFFFFFL)
+            {
+                throw new CliException("I2C index must be 0..0xFFFFFFFF");
+            }
             options.I2cSlave = slave;
             options.I2cRegister = registerAddress;
             options.I2cRegisterLength = registerLength;
             options.I2cClock = clock;
             options.I2cTimeout = timeout;
+            options.I2cIndex = index;
             options.I2cTenBit = tenBit;
             options.I2cPrepared = true;
         }
@@ -1389,6 +1395,7 @@ namespace PowerWriterAT.Cli
             uint flags = options.I2cTenBit ? 1u : 0u;
             uint effectiveRegister = options.I2cRegisterLength > 0
                 ? unchecked((uint)options.I2cRegister) : 0u;
+            uint index = unchecked((uint)options.I2cIndex);
             byte[] data = options.I2cWriteData;
             byte[]? payload = data.Length > 0 ? data : null;
             uint status = 0;
@@ -1396,18 +1403,18 @@ namespace PowerWriterAT.Cli
                     device.Handle, flags, unchecked((uint)options.I2cSlave),
                     effectiveRegister, unchecked((uint)options.I2cRegisterLength),
                     payload, (uint)data.Length, unchecked((uint)options.I2cClock),
-                    unchecked((uint)options.I2cTimeout), out status) == 0)
+                    unchecked((uint)options.I2cTimeout), index, out status) == 0)
             {
                 return Fail(device, "i2c write");
             }
             Log(options, "info",
-                $"I2C write: slave=0x{options.I2cSlave:X} register=0x{effectiveRegister:X} ({options.I2cRegisterLength} byte(s)) data={data.Length} byte(s)");
+                $"I2C write: slave=0x{options.I2cSlave:X} register=0x{effectiveRegister:X} ({options.I2cRegisterLength} byte(s)) data={data.Length} byte(s) index=0x{index:X}");
             uint effectiveClock = options.I2cClock != 0
                 ? (uint)options.I2cClock : 100u;
             uint effectiveTimeout = options.I2cTimeout != 0
                 ? (uint)options.I2cTimeout : 1000u;
             Console.WriteLine(
-                $"I2C write complete: slave=0x{options.I2cSlave:X}, register=0x{effectiveRegister:X}, register-length={options.I2cRegisterLength}, data={data.Length} byte(s), clock={effectiveClock} kHz, timeout={effectiveTimeout} ms");
+                $"I2C write complete: slave=0x{options.I2cSlave:X}, register=0x{effectiveRegister:X}, register-length={options.I2cRegisterLength}, data={data.Length} byte(s), clock={effectiveClock} kHz, timeout={effectiveTimeout} ms, index={index}");
             return 0;
         }
 
@@ -1425,6 +1432,7 @@ namespace PowerWriterAT.Cli
             }
             uint effectiveRegister = options.I2cRegisterLength > 0
                 ? unchecked((uint)options.I2cRegister) : 0u;
+            uint index = unchecked((uint)options.I2cIndex);
             int requestedLength = (int)options.I2cLength;
             var buffer = new byte[requestedLength];
             uint actualLength = 0;
@@ -1434,7 +1442,7 @@ namespace PowerWriterAT.Cli
                     effectiveRegister, unchecked((uint)options.I2cRegisterLength),
                     buffer, (uint)buffer.Length, (uint)requestedLength,
                     out actualLength, unchecked((uint)options.I2cClock),
-                    unchecked((uint)options.I2cTimeout), out status) == 0)
+                    unchecked((uint)options.I2cTimeout), index, out status) == 0)
             {
                 return Fail(device, "i2c read");
             }
@@ -1445,7 +1453,7 @@ namespace PowerWriterAT.Cli
                 Array.Resize(ref buffer, actual);
             }
             Log(options, "info",
-                $"I2C read: slave=0x{options.I2cSlave:X} register=0x{effectiveRegister:X} ({options.I2cRegisterLength} byte(s)) read={buffer.Length} byte(s)");
+                $"I2C read: slave=0x{options.I2cSlave:X} register=0x{effectiveRegister:X} ({options.I2cRegisterLength} byte(s)) read={buffer.Length} byte(s) index=0x{index:X}");
             string output = Value(options, "output");
             if (output.Length > 0)
             {
@@ -1659,6 +1667,7 @@ namespace PowerWriterAT.Cli
                     long registerLength = CppInt64("reglen", 1, "reglen");
                     long clock = CppInt64("clock", 0, "clock");
                     long timeout = CppInt64("timeout", 0, "t");
+                    long index = CppInt64("index", 0, "index");
                     bool tenBit = adjusted.Values.ContainsKey("tenbit");
                     bool dataPresent = adjusted.Values.ContainsKey("data");
                     bool filePresent = adjusted.Values.TryGetValue("file", out string? fileValue);
@@ -1672,6 +1681,8 @@ namespace PowerWriterAT.Cli
                         clock.ToString(CultureInfo.InvariantCulture);
                     adjusted.Values["timeout"] =
                         timeout.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["index"] =
+                        index.ToString(CultureInfo.InvariantCulture);
                     if (tenBit)
                     {
                         adjusted.Values["ten-bit"] = "true";
@@ -1721,6 +1732,7 @@ namespace PowerWriterAT.Cli
                     long length = CppInt64("size", 0, "s");
                     long clock = CppInt64("clock", 0, "clock");
                     long timeout = CppInt64("timeout", 0, "t");
+                    long index = CppInt64("index", 0, "index");
                     bool tenBit = adjusted.Values.ContainsKey("tenbit");
                     bool noRepeatedStart = adjusted.Values.ContainsKey("no-rs");
                     bool hasOutput = adjusted.Values.TryGetValue("o", out string? output);
@@ -1736,6 +1748,8 @@ namespace PowerWriterAT.Cli
                         clock.ToString(CultureInfo.InvariantCulture);
                     adjusted.Values["timeout"] =
                         timeout.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["index"] =
+                        index.ToString(CultureInfo.InvariantCulture);
                     if (tenBit)
                     {
                         adjusted.Values["ten-bit"] = "true";

@@ -323,6 +323,7 @@ class FakeDevice:
                     read_length=request["read_length"],
                     clock_khz=request["clock_khz"],
                     timeout_ms=request["timeout_ms"],
+                    index=request["index"],
                 )
             self.last_i2c_result = result
             payload = pack_i2c_response(result)
@@ -994,7 +995,7 @@ class CliSimulationTests(_CliTestBase):
     def i2c_request_fields(self):
         raw = self.device.last_i2c_request
         self.assertIsNotNone(raw)
-        return struct.unpack_from("<8I", raw, 0)
+        return struct.unpack_from("<9I", raw, 0)
 
     def test_i2c_write_hex_and_read_back(self):
         self.device.commands.clear()
@@ -1003,11 +1004,11 @@ class CliSimulationTests(_CliTestBase):
             "--data", "A5 5A 3C")
         self.assertIn(
             "I2C write complete: slave=0x49, register=0x10, register-length=1, "
-            "data=3 byte(s), clock=100 kHz, timeout=1000 ms", out)
+            "data=3 byte(s), clock=100 kHz, timeout=1000 ms, index=0", out)
         self.assertEqual(self.device.commands, [CMD_I2C_TRANSFER])
         self.assertEqual(bytes(self.device.renesas.registers[0x10:0x13]),
                          b"\xA5\x5A\x3C")
-        self.assertEqual(self.i2c_request_fields(), (0, 0x49, 1, 0x10, 3, 0, 0, 0))
+        self.assertEqual(self.i2c_request_fields(), (0, 0x49, 1, 0x10, 3, 0, 0, 0, 0))
 
         self.device.commands.clear()
         out, _err = self.run_cli(
@@ -1016,7 +1017,7 @@ class CliSimulationTests(_CliTestBase):
         self.assertEqual(self.device.commands, [CMD_I2C_TRANSFER])
         self.assertTrue(out.startswith("00000000  A5 5A 3C"), out)
         self.assertEqual(self.i2c_request_fields(),
-                         (I2C_FLAG_REPEATED_START, 0x49, 1, 0x10, 0, 3, 0, 0))
+                         (I2C_FLAG_REPEATED_START, 0x49, 1, 0x10, 0, 3, 0, 0, 0))
         self.assertIn(("repeated_start",), self.device.last_i2c_result.trace)
 
     def test_i2c_read_no_repeated_start(self):
@@ -1066,13 +1067,13 @@ class CliSimulationTests(_CliTestBase):
         out, _err = self.run_cli(
             "i2c-write", "--slave", "0x49", "--register", "0x10")
         self.assertIn("register=0x10, register-length=1, data=0 byte(s)", out)
-        self.assertEqual(self.i2c_request_fields(), (0, 0x49, 1, 0x10, 0, 0, 0, 0))
+        self.assertEqual(self.i2c_request_fields(), (0, 0x49, 1, 0x10, 0, 0, 0, 0, 0))
 
         out, _err = self.run_cli(
             "i2c-write", "--slave", "0x49", "--register", "0x55",
             "--register-length", "0", "--data", "10 A5")
         self.assertIn("register=0x0, register-length=0, data=2 byte(s)", out)
-        self.assertEqual(self.i2c_request_fields(), (0, 0x49, 0, 0, 2, 0, 0, 0))
+        self.assertEqual(self.i2c_request_fields(), (0, 0x49, 0, 0, 2, 0, 0, 0, 0))
         self.assertEqual(self.device.renesas.registers[0x10], 0xA5)
 
         out, _err = self.run_cli("i2c-write", "--slave", "0x49", "--data", "")
@@ -1097,7 +1098,7 @@ class CliSimulationTests(_CliTestBase):
             "--register-length", "0", "--length", "4")
         self.assertTrue(out.startswith("00000000  00 01 02 03"), out)
         self.assertEqual(self.i2c_request_fields(),
-                         (I2C_FLAG_REPEATED_START, 0x60, 0, 0, 0, 4, 0, 0))
+                         (I2C_FLAG_REPEATED_START, 0x60, 0, 0, 0, 4, 0, 0, 0))
 
     def test_i2c_clock_timeout_effective_output(self):
         out, _err = self.run_cli(
@@ -1105,7 +1106,37 @@ class CliSimulationTests(_CliTestBase):
             "--data", "01", "--clock", "400", "--timeout", "250")
         self.assertIn("clock=400 kHz, timeout=250 ms", out)
         self.assertEqual(self.i2c_request_fields(),
-                         (0, 0x49, 1, 0x10, 1, 0, 400, 250))
+                         (0, 0x49, 1, 0x10, 1, 0, 400, 250, 0))
+
+    def test_i2c_device_index_cli_and_flat(self):
+        out, _err = self.run_cli(
+            "i2c-write", "--slave", "0x49", "--register", "0x10",
+            "--data", "01", "--index", "0x2A")
+        self.assertIn("index=42", out)
+        self.assertEqual(self.i2c_request_fields()[8], 0x2A)
+        self.assertEqual(self.device.last_i2c_result.trace[0][1]["index"], 0x2A)
+
+        out, _err = self.run_cli(
+            "i2c-read", "--slave", "0x49", "--register", "0x10",
+            "--length", "1", "--index", "123")
+        self.assertEqual(self.i2c_request_fields()[8], 123)
+        self.assertEqual(self.device.last_i2c_result.trace[0][1]["index"], 123)
+
+        out, _err = self.run_cli(
+            "-i2c-write", "-slave", "0x49", "-register", "0x10",
+            "-data", "02", "-index", "0xFFFFFFFF")
+        self.assertIn("index=4294967295", out)
+        self.assertEqual(self.i2c_request_fields()[8], 0xFFFFFFFF)
+        self.assertEqual(self.device.last_i2c_result.trace[0][1]["index"],
+                         0xFFFFFFFF)
+
+        out, _err = self.run_cli(
+            "-i2c-read", "-slave", "0x49", "-register", "0x10",
+            "-s", "1", "-index", "7")
+        self.assertEqual(self.i2c_request_fields()[8], 7)
+        # The device-side index never reaches the virtual I2C slave.
+        self.assertEqual(bytes(self.device.renesas.registers[0x10:0x11]),
+                         b"\x02")
 
     def test_i2c_ten_bit_addressing(self):
         out, _err = self.run_cli(
@@ -1130,7 +1161,7 @@ class CliSimulationTests(_CliTestBase):
             "-data", "A5 5A 3C")
         self.assertIn(
             "I2C write complete: slave=0x49, register=0x10, register-length=1, "
-            "data=3 byte(s), clock=100 kHz, timeout=1000 ms", out)
+            "data=3 byte(s), clock=100 kHz, timeout=1000 ms, index=0", out)
         out, _err = self.run_cli(
             "-i2c-read", "-slave", "0x49", "-register", "0x10", "-s", "3")
         self.assertTrue(out.startswith("00000000  A5 5A 3C"), out)
@@ -1143,14 +1174,14 @@ class CliSimulationTests(_CliTestBase):
         self.assertIn("data=1 byte(s)", out)
         self.assertIn("clock=400 kHz, timeout=250 ms", out)
         self.assertEqual(self.i2c_request_fields(),
-                         (0, 0x49, 2, 0x20, 1, 0, 400, 250))
+                         (0, 0x49, 2, 0x20, 1, 0, 400, 250, 0))
 
         out, _err = self.run_cli(
             "-i2c-read", "-slave", "0x60", "-register", "0x1234", "-reglen", "2",
             "-s", "4", "-clock", "400", "-t", "250")
         self.assertTrue(out.startswith("00000000  00 01 02 03"), out)
         self.assertEqual(self.i2c_request_fields(),
-                         (I2C_FLAG_REPEATED_START, 0x60, 2, 0x1234, 0, 4, 400, 250))
+                         (I2C_FLAG_REPEATED_START, 0x60, 2, 0x1234, 0, 4, 400, 250, 0))
 
         out, _err = self.run_cli(
             "-i2c-read", "-slave", "0x49", "-register", "0x10", "-s", "2", "-no-rs")
@@ -1267,6 +1298,11 @@ class CliSimulationTests(_CliTestBase):
              "I2C read length must be 1..256"),
             (("i2c-read", "--slave", "0x49", "--length", "257"),
              "I2C read length must be 1..256"),
+            (("i2c-write", "--slave", "0x49", "--index", "0x100000000"),
+             "I2C index must be 0..0xFFFFFFFF"),
+            (("i2c-read", "--slave", "0x49", "--length", "1",
+              "--index", "-1"),
+             "I2C index must be 0..0xFFFFFFFF"),
         ]
         for args, expected in cases:
             message = self.run_cli_exit(*args)

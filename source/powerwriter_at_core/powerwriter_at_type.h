@@ -455,6 +455,14 @@ extern "C"
 	 * - `m_timeoutMs` is the device bus timeout in milliseconds. 0 selects
 	 *   POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS (1000 ms). The maximum accepted
 	 *   value is POWERWRITER_AT_I2C_TIMEOUT_MAX_MS (60000 ms).
+	 * - `m_index` is a device-side auxiliary parameter. It is passed to the
+	 *   PowerWriter firmware only and is never transmitted to the I2C slave.
+	 *   A multi-channel ("one-to-many") programmer may use it as a channel
+	 *   index; other devices may use it for their own auxiliary purpose.
+	 *   The default value is POWERWRITER_AT_I2C_INDEX_DEFAULT (0). The full
+	 *   32-bit unsigned range 0..0xFFFFFFFF is available for device-defined
+	 *   semantics. Firmware that does not use the index must accept and
+	 *   ignore it.
 	 * - ATI2cFlagRepeatedStart applies only when both a write phase and a
 	 *   read phase exist (for example a register read). It is ignored for a
 	 *   direct read with no write phase and for a write-only transfer.
@@ -465,13 +473,14 @@ extern "C"
 	typedef struct S_ATCmdI2cTransfer
 	{
 		uint32_t m_flags;							  /**< E_ATI2cTransferFlag bit mask. */
-		uint32_t m_slaveAddress;					  /**< Unsifted 7-bit or 10-bit slave address. */
+		uint32_t m_slaveAddress;					  /**< Unshifted 7-bit or 10-bit slave address. */
 		uint32_t m_registerLength;					  /**< Register-prefix byte count, 0..4. */
 		uint32_t m_registerAddress;					  /**< Register-prefix value, sent MSB first. */
 		uint32_t m_writeLength;						  /**< Number of valid bytes in m_writeData, 0..256. */
 		uint32_t m_readLength;						  /**< Number of bytes to read, 0..256. */
 		uint32_t m_clockKhz;						  /**< Requested SCL frequency in kHz, 0 = default. */
 		uint32_t m_timeoutMs;						  /**< Device bus timeout in ms, 0 = default. */
+		uint32_t m_index;							  /**< Device-side auxiliary index (channel or device-defined), default 0. */
 		uint8_t m_writeData[POWERWRITER_AT_I2C_PAGE_SIZE]; /**< Write-phase data bytes. */
 	} S_ATCmdI2cTransfer;
 
@@ -499,7 +508,7 @@ extern "C"
 		uint8_t m_readData[POWERWRITER_AT_I2C_PAGE_SIZE]; /**< Read data bytes. */
 	} S_ATCmdRspI2cTransfer;
 
-	CHECK_STRUCT_SIZE(S_ATCmdI2cTransfer, 32 + POWERWRITER_AT_I2C_PAGE_SIZE);
+	CHECK_STRUCT_SIZE(S_ATCmdI2cTransfer, 36 + POWERWRITER_AT_I2C_PAGE_SIZE);
 	CHECK_STRUCT_SIZE(S_ATCmdRspI2cTransfer, 12 + POWERWRITER_AT_I2C_PAGE_SIZE);
 
 	typedef struct S_ChipMemoryCfg

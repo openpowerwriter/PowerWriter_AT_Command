@@ -61,6 +61,8 @@ from powerwriter_at.constants import (
     I2C_EXTENSION_NOTICE,
     OB_UPDATE_LABELS,
     POWERWRITER_AT_I2C_CLOCK_MAX_KHZ,
+    POWERWRITER_AT_I2C_INDEX_DEFAULT,
+    POWERWRITER_AT_I2C_INDEX_MAX,
     POWERWRITER_AT_I2C_PAGE_SIZE,
     POWERWRITER_AT_I2C_REGISTER_MAX_BYTES,
     POWERWRITER_AT_I2C_TIMEOUT_MAX_MS,
@@ -1043,6 +1045,8 @@ class PowerWriterGui:
         self.i2c_register_length_var = tk.StringVar(value="1")
         self.i2c_clock_var = tk.StringVar(value="0")
         self.i2c_timeout_var = tk.StringVar(value="0")
+        self.i2c_index_var = tk.StringVar(
+            value=str(POWERWRITER_AT_I2C_INDEX_DEFAULT))
         self.i2c_repeated_start_var = tk.BooleanVar(value=True)
         self.i2c_write_length_var = tk.StringVar(value="")
         self.i2c_write_data_info_var = tk.StringVar(value="")
@@ -1631,12 +1635,22 @@ class PowerWriterGui:
         ttk.Checkbutton(parameters, text="Repeated START (for reads)",
                         variable=self.i2c_repeated_start_var)\
             .grid(row=1, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Label(parameters, text="Device index:")\
+            .grid(row=1, column=3, sticky="w", pady=(8, 0))
+        ttk.Entry(parameters, textvariable=self.i2c_index_var, width=12)\
+            .grid(row=1, column=4, sticky="w", padx=(4, 12), pady=(8, 0))
+        ttk.Label(
+            parameters,
+            text="0..0xFFFFFFFF; passed to PowerWriter only "
+                 "(e.g. channel index), not sent to the I2C slave",
+            style="Hint.TLabel")\
+            .grid(row=1, column=5, columnspan=6, sticky="w", pady=(8, 0))
         ttk.Label(
             parameters,
             text="0 = default: clock 100 kHz, timeout 1000 ms; "
                  "register length 0..4; data length 0..256.",
             style="Hint.TLabel")\
-            .grid(row=1, column=3, columnspan=8, sticky="w", pady=(8, 0))
+            .grid(row=2, column=0, columnspan=11, sticky="w", pady=(4, 0))
 
         write = ttk.LabelFrame(tab, text="I2C Write", padding=8)
         write.grid(row=2, column=0, sticky="nsew", padx=(0, 4))
@@ -2966,7 +2980,7 @@ class PowerWriterGui:
         widget.edit_modified(False)
         self._update_i2c_write_data_info()
 
-    def _parse_i2c_common(self) -> tuple[int, int, int, int, int, bool]:
+    def _parse_i2c_common(self) -> tuple[int, int, int, int, int, bool, int]:
         """Parse and validate shared I2C parameters on the Tk thread."""
         slave = self._parse_target_int(self.i2c_slave_var, "Slave address")
         register_address = self._parse_target_int(
@@ -2975,6 +2989,7 @@ class PowerWriterGui:
             self.i2c_register_length_var, "Register length")
         clock_khz = self._parse_target_int(self.i2c_clock_var, "Clock")
         timeout_ms = self._parse_target_int(self.i2c_timeout_var, "Timeout")
+        index = self._parse_target_int(self.i2c_index_var, "Device index")
         ten_bit = bool(self.i2c_ten_bit_var.get())
         if ten_bit:
             if not 0 <= slave <= 0x3FF:
@@ -3001,7 +3016,11 @@ class PowerWriterGui:
             raise ValueError(self._t(
                 "I2C timeout must be 0..%d ms",
                 POWERWRITER_AT_I2C_TIMEOUT_MAX_MS))
-        return slave, register_address, register_length, clock_khz, timeout_ms, ten_bit
+        if not 0 <= index <= POWERWRITER_AT_I2C_INDEX_MAX:
+            raise ValueError(self._t(
+                "I2C index must be 0..0x%X", POWERWRITER_AT_I2C_INDEX_MAX))
+        return (slave, register_address, register_length, clock_khz,
+                timeout_ms, ten_bit, index)
 
     def _i2c_load_write_file(self) -> None:
         if self.busy:
@@ -3045,7 +3064,7 @@ class PowerWriterGui:
             return
         try:
             (slave, register_address, register_length, clock_khz,
-             timeout_ms, ten_bit) = self._parse_i2c_common()
+             timeout_ms, ten_bit, index) = self._parse_i2c_common()
         except ValueError as exc:
             messagebox.showerror(self._t("Invalid parameter"), str(exc))
             return
@@ -3096,7 +3115,8 @@ class PowerWriterGui:
                 self.client.i2c_write(
                     slave, payload, register_address=register_address,
                     register_length=register_length, flags=flags,
-                    clock_khz=clock_khz, timeout_ms=timeout_ms)
+                    clock_khz=clock_khz, timeout_ms=timeout_ms,
+                    index=index)
             except Exception:
                 self._post(lambda: self.i2c_write_status_var.set(
                     self._t("I2C write failed")))
@@ -3118,7 +3138,7 @@ class PowerWriterGui:
             return
         try:
             (slave, register_address, register_length, clock_khz,
-             timeout_ms, ten_bit) = self._parse_i2c_common()
+             timeout_ms, ten_bit, index) = self._parse_i2c_common()
             length = self._parse_target_int(
                 self.i2c_read_length_var, "Read length")
         except ValueError as exc:
@@ -3140,7 +3160,8 @@ class PowerWriterGui:
                 data = self.client.i2c_read(
                     slave, length, register_address=register_address,
                     register_length=register_length, flags=flags,
-                    clock_khz=clock_khz, timeout_ms=timeout_ms)
+                    clock_khz=clock_khz, timeout_ms=timeout_ms,
+                    index=index)
             except Exception:
                 self._post(lambda: self.i2c_read_info_var.set(
                     self._t("I2C read failed")))

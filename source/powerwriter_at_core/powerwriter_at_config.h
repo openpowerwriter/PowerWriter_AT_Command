@@ -79,6 +79,8 @@ static  uint8_t m_at_encrypt_iv_[] = { 0x4b, 0xfe, 0xb6, 0x18, 0xb2, 0xf1, 0xf1,
 #define POWERWRITER_AT_I2C_TIMEOUT_MAX_MS 60000
 /** @brief Device bus timeout in milliseconds used when the request timeout is 0. */
 #define POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS 1000
+/** @brief Device-side auxiliary index used when no index is specified. */
+#define POWERWRITER_AT_I2C_INDEX_DEFAULT 0u
 #define PW_AT_DEFAULT_PASSWORD 0x00             // Default powerwriter project key
 /* multi threading */
 #ifndef __arm__

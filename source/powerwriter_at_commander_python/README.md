@@ -56,6 +56,8 @@ python powerwriter_at_cli.py --port COM23 -read -addr 0x08000000 -s 16
 python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5
 python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4
 python powerwriter_at_cli.py --port COM23 -i2c-write -slave 0x50 -register 0x10 -data A5
+# 设备侧辅助索引 --index/-index（0..0xFFFFFFFF，默认 0；仅传给 PowerWriter 设备，不发送到 I2C 从机）
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5 --index 2
 ```
 
 无硬件时连接设备模拟器：
@@ -73,8 +75,9 @@ python powerwriter_at_gui.py
 
 界面语言跟随系统，可在设置中切换。GUI 与 CLI 共用同一 bridge 与命令语义。
 GUI 提供统一的 **I2C 读写页**：页内带扩展命令警告条，共享从机地址/10 位地址/寄存器/时钟/超时/
-Repeated START 参数，支持十六进制或二进制文件写数据、读数据十六进制转储与二进制保存，
-未连接或忙时禁用操作；使用前请确认设备固件支持扩展命令 501/502。
+设备侧 Index（0..0xFFFFFFFF，默认 0）/Repeated START 参数，支持十六进制或二进制文件写数据、
+读数据十六进制转储与二进制保存，未连接或忙时禁用操作；使用前请确认设备固件支持扩展命令 501/502。
+Index 仅传给 PowerWriter 设备固件（例如多通道烧录器的通道号），不发送到 I2C 从机，日志与输出会显示 index。
 
 ## 打包独立可执行文件
 
@@ -122,6 +125,9 @@ powerwriter_at_commander_python/
 - 破坏性命令需要 `-y`；非交互环境缺少该选项会直接拒绝执行。
 - I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，
   使用前请与技术支持确认；单次读/写最多 256 字节，不自动分包；写入直接作用于总线并立即生效。
+- I2C 的 `index` / `--index` / `-index`（0..0xFFFFFFFF，默认 0）是设备侧辅助索引：仅传给 PowerWriter
+  固件（例如一对多烧录器的通道号），不会发送到 I2C 从机，也不会改变 I2C 总线事务；越界时提示
+  `I2C index must be 0..0xFFFFFFFF`。
 
 ## 文档
 

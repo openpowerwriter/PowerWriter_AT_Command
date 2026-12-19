@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { PowerWriterClient, type AtTransport } from "../src/core/client";
 import {
   Cmd,
+  I2C_REQUEST_HEADER_SIZE,
+  I2C_REQUEST_STRUCT_SIZE,
   I2C_RESPONSE_SIZE,
   I2cFlag,
   I2cStatus,
@@ -56,6 +58,7 @@ function makeWriteRequest(overrides: Partial<I2cTransferRequest> = {}): I2cTrans
     readLength: 0,
     clockKhz: 400,
     timeoutMs: 250,
+    index: 0,
     writeData: bytes("dead"),
     ...overrides,
   };
@@ -176,6 +179,9 @@ describe("I2C constants and error helpers", () => {
   it("uses the extension command numbers 501 and 502", () => {
     expect(Cmd.I2cTransfer).toBe(501);
     expect(Cmd.RspI2cTransfer).toBe(502);
+    expect(I2C_REQUEST_HEADER_SIZE).toBe(36);
+    expect(I2C_REQUEST_STRUCT_SIZE).toBe(292);
+    expect(I2C_RESPONSE_SIZE).toBe(268);
   });
 
   it("maps device I2C status values to AT error codes", () => {
@@ -225,9 +231,9 @@ describe("I2C hex parser", () => {
 });
 
 describe("I2C request/response codec", () => {
-  it("encodes the request header little-endian and appends write data", () => {
-    const property = encodePropertyI2cTransfer(makeWriteRequest());
-    expect(property.length).toBe(34);
+  it("encodes the 36-byte request header little-endian and appends write data", () => {
+    const property = encodePropertyI2cTransfer(makeWriteRequest({ index: 0x12345678 }));
+    expect(property.length).toBe(38);
     const view = new DataView(property.buffer, property.byteOffset, property.byteLength);
     expect(view.getUint32(0, true)).toBe(0);
     expect(view.getUint32(4, true)).toBe(0x50);
@@ -237,9 +243,10 @@ describe("I2C request/response codec", () => {
     expect(view.getUint32(20, true)).toBe(0);
     expect(view.getUint32(24, true)).toBe(400);
     expect(view.getUint32(28, true)).toBe(250);
+    expect(view.getUint32(32, true)).toBe(0x12345678);
     expect(hex(property)).toBe(
-      "00000000" + "50000000" + "02000000" + "34120000" +
-      "02000000" + "00000000" + "90010000" + "fa000000" + "dead",
+      "00000000" + "50000000" + "02000000" + "34120000" + "02000000" +
+      "00000000" + "90010000" + "fa000000" + "78563412" + "dead",
     );
   });
 
@@ -250,11 +257,11 @@ describe("I2C request/response codec", () => {
       writeData: new Uint8Array(0),
       writeLength: 0,
     }));
-    expect(property.length).toBe(32);
+    expect(property.length).toBe(36);
     expect(new DataView(property.buffer).getUint32(12, true)).toBe(0);
   });
 
-  it("round-trips a 10-bit read request with flags", () => {
+  it("round-trips a 10-bit read request with flags and index", () => {
     const request: I2cTransferRequest = {
       flags: I2cFlag.TenBitAddress | I2cFlag.RepeatedStart,
       slaveAddress: 0x2a5,
@@ -264,17 +271,28 @@ describe("I2C request/response codec", () => {
       readLength: 16,
       clockKhz: 1000,
       timeoutMs: 5000,
+      index: 0xdeadbeef,
       writeData: new Uint8Array(0),
     };
     const property = encodePropertyI2cTransfer(request);
-    expect(property.length).toBe(32);
+    expect(property.length).toBe(36);
     expect(decodeI2cTransferRequest(property)).toEqual(request);
   });
 
-  it("round-trips a write request with write data", () => {
-    const request = makeWriteRequest();
+  it("round-trips a write request with write data and index", () => {
+    const request = makeWriteRequest({ index: 0x80000001 });
     const decoded = decodeI2cTransferRequest(encodePropertyI2cTransfer(request));
     expect(decoded).toEqual(request);
+  });
+
+  it("round-trips the full 32-bit index range at offset 32", () => {
+    for (const index of [0, 1, 0x7fffffff, 0x80000000, 0xffffffff]) {
+      const request = makeWriteRequest({ index, writeData: new Uint8Array(0), writeLength: 0 });
+      const property = encodePropertyI2cTransfer(request);
+      expect(property.length).toBe(36);
+      expect(new DataView(property.buffer).getUint32(32, true)).toBe(index);
+      expect(decodeI2cTransferRequest(property).index).toBe(index);
+    }
   });
 
   it("round-trips the fixed 268-byte response payload", () => {
@@ -319,6 +337,9 @@ describe("I2C request/response codec", () => {
       { registerLength: 3, registerAddress: 0x1000000 },
       { clockKhz: 3401 },
       { timeoutMs: 60001 },
+      { index: -1 },
+      { index: 0x100000000 },
+      { index: 1.5 },
       { slaveAddress: -1 },
       { slaveAddress: 1.5 },
     ];
@@ -328,10 +349,10 @@ describe("I2C request/response codec", () => {
   });
 
   it("rejects truncated or oversized request and response payloads", () => {
-    expect(() => decodeI2cTransferRequest(new Uint8Array(31))).toThrow(/shorter/);
-    const truncated = encodePropertyI2cTransfer(makeWriteRequest()).subarray(0, 33);
+    expect(() => decodeI2cTransferRequest(new Uint8Array(35))).toThrow(/shorter/);
+    const truncated = encodePropertyI2cTransfer(makeWriteRequest()).subarray(0, 37);
     expect(() => decodeI2cTransferRequest(truncated)).toThrow(/shorter/);
-    const invalidHeader = new Uint8Array(32);
+    const invalidHeader = new Uint8Array(36);
     new DataView(invalidHeader.buffer).setUint32(20, 257, true);
     expect(() => decodeI2cTransferRequest(invalidHeader)).toThrow(/read length/);
 
@@ -489,6 +510,108 @@ describe("I2C client with the mock transport", () => {
     await client.close();
   });
 
+  it("passes index to write/read requests, defaults it to 0 and logs it", async () => {
+    const transport = new RecordingTransport();
+    const messages: string[] = [];
+    const client = new PowerWriterClient({ log: (_level, message) => messages.push(message) });
+    await client.open(transport);
+
+    await client.i2cWrite({
+      slaveAddress: 0x50,
+      registerAddress: 0x10,
+      registerLength: 1,
+      data: bytes("01"),
+      index: 0x12345678,
+    });
+    let request = decodeI2cTransferRequest(transport.requests.at(-1)!.property);
+    expect(request.index).toBe(0x12345678);
+    expect(messages.some((message) => message.includes("index=0x12345678"))).toBe(true);
+
+    await client.i2cRead({
+      slaveAddress: 0x50,
+      registerAddress: 0x10,
+      registerLength: 1,
+      readLength: 1,
+      index: 0x7fffffff,
+    });
+    request = decodeI2cTransferRequest(transport.requests.at(-1)!.property);
+    expect(request.index).toBe(0x7fffffff);
+    expect(messages.some((message) => message.includes("index=0x7FFFFFFF"))).toBe(true);
+
+    await client.i2cRead({ slaveAddress: 0x50, readLength: 1 });
+    request = decodeI2cTransferRequest(transport.requests.at(-1)!.property);
+    expect(request.index).toBe(0);
+    await client.close();
+  });
+
+  it("records index as device-side config and never forwards it to the slave", async () => {
+    const { client, transport } = await openMock();
+    await client.i2cWrite({
+      slaveAddress: 0x50,
+      registerAddress: 0x40,
+      registerLength: 1,
+      data: bytes("1122"),
+      index: 0xffffffff,
+    });
+    const slave = transport.i2cBus.slaves[1] as MockRegisterI2cSlave;
+    expect(Array.from(slave.memory.subarray(0x40, 0x42))).toEqual([0x11, 0x22]);
+    expect(transport.i2cBus.lastTrace[0]).toEqual({
+      type: "config",
+      clockKhz: 100,
+      timeoutMs: 1000,
+      index: 0xffffffff,
+    });
+    expect(transport.i2cBus.lastTrace.filter((entry) => entry.type === "write")).toEqual([
+      { type: "write", role: "register", value: 0x40, acknowledged: true, index: 0 },
+      { type: "write", role: "data", value: 0x11, acknowledged: true, index: 1 },
+      { type: "write", role: "data", value: 0x22, acknowledged: true, index: 2 },
+    ]);
+
+    const read = await client.i2cRead({
+      slaveAddress: 0x50,
+      registerAddress: 0x40,
+      registerLength: 1,
+      readLength: 2,
+      index: 0x80000001,
+    });
+    expect(Array.from(read)).toEqual([0x11, 0x22]);
+    expect(transport.i2cBus.lastTrace[0]).toEqual({
+      type: "config",
+      clockKhz: 100,
+      timeoutMs: 1000,
+      index: 0x80000001,
+    });
+    expect(transport.i2cBus.lastTrace.some((entry) => entry.type === "repeatedStart")).toBe(true);
+    // Only the register prefix and data appear on the bus; index bytes never do.
+    expect(slave.writes).toEqual([0x40, 0x11, 0x22, 0x40]);
+
+    await client.i2cRead({
+      slaveAddress: 0x50,
+      registerAddress: 0x40,
+      registerLength: 1,
+      readLength: 1,
+      clockKhz: 400,
+      timeoutMs: 5000,
+      index: 7,
+    });
+    expect(transport.i2cBus.lastTrace[0]).toEqual({
+      type: "config",
+      clockKhz: 400,
+      timeoutMs: 5000,
+      index: 7,
+    });
+    await client.close();
+  });
+
+  it("rejects an out-of-range index inside the simulated device", () => {
+    const bus = new MockI2cBus();
+    bus.addSlave(new MockRegisterI2cSlave(0x50));
+    const base = makeWriteRequest({ registerLength: 0, writeData: new Uint8Array(0), writeLength: 0 });
+    expect(bus.execute({ ...base, index: -1 }).status).toBe(I2cStatus.InvalidParameter);
+    expect(bus.execute({ ...base, index: 0x100000000 }).status).toBe(I2cStatus.InvalidParameter);
+    expect(bus.execute({ ...base, index: 1.5 }).status).toBe(I2cStatus.InvalidParameter);
+  });
+
   it("returns address NACK for unknown slaves", async () => {
     const { client } = await openMock();
     await expect(client.i2cWrite({ slaveAddress: 0x60, data: bytes("01") }))
@@ -601,11 +724,18 @@ describe("I2C client with the mock transport", () => {
       () => client.i2cWrite({ slaveAddress: 0x50, data: new Uint8Array(257) }),
       () => client.i2cWrite({ slaveAddress: 0x50, data: new Uint8Array(0), clockKhz: 3401 }),
       () => client.i2cWrite({ slaveAddress: 0x50, data: new Uint8Array(0), timeoutMs: 60001 }),
+      () => client.i2cWrite({ slaveAddress: 0x50, data: new Uint8Array(0), index: -1 }),
+      () => client.i2cWrite({ slaveAddress: 0x50, data: new Uint8Array(0), index: 0x100000000 }),
+      () => client.i2cWrite({ slaveAddress: 0x50, data: new Uint8Array(0), index: 1.5 }),
       () => client.i2cWrite({ slaveAddress: 0x400, tenBit: true, data: new Uint8Array(0) }),
       () => client.i2cRead({ slaveAddress: 0x50, readLength: 0 }),
       () => client.i2cRead({ slaveAddress: 0x50, readLength: 257 }),
       () => client.i2cRead({ slaveAddress: 0x50, registerLength: 1, registerAddress: 0x100, readLength: 1 }),
       () => client.i2cRead({ slaveAddress: 0x50, readLength: 1, clockKhz: 3401 }),
+      () => client.i2cRead({ slaveAddress: 0x50, readLength: 1, index: -1 }),
+      () => client.i2cRead({ slaveAddress: 0x50, readLength: 1, index: 0x100000000 }),
+      () => client.i2cTransfer(makeWriteRequest({ index: -1 })),
+      () => client.i2cTransfer(makeWriteRequest({ index: 0x100000000 })),
     ];
     for (const call of invalidCalls) {
       await expect(call()).rejects.toMatchObject({

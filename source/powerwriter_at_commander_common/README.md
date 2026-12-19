@@ -35,7 +35,9 @@ powerwriter_at_commander_common/
 - 错误名称、描述、帮助文本与版本均由统一契约生成，保证跨平台、跨语言实现一致。
 - 启用 `POWERWRITER_AT_ENCRYPT_ENABLE`，与 bridge 动态库的加密能力一致。
 - 提供统一命令契约中的 I2C 透传扩展命令 `i2c-write` / `i2c-read` 及扁平参数
-  `-i2c-write` / `-i2c-read`（仅特定芯片/设备固件支持，使用前请与技术支持确认）。
+  `-i2c-write` / `-i2c-read`（仅特定芯片/设备固件支持，使用前请与技术支持确认），
+  并支持设备侧辅助索引 `--index` / `-index`（0..0xFFFFFFFF，默认 0；仅传给 PowerWriter 固件，
+  不发送到 I2C 从机）。
 
 ## 新增或修改命令
 

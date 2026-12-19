@@ -19,8 +19,9 @@ Current automated coverage (39 tests):
 - Golden frames captured from a real device.
 - Raw TX/RX frame bytes included in the communication-frame debug log.
 - Memory dump formatting with a 32-bit address column, 16 bytes per line, and an ASCII column.
-- I2C extension command 501/502 codec, parameter validation, status/error mapping and mock-device
-  transfers (where implemented by the web test suite).
+- I2C extension command 501/502 codec (36-byte request header with device-side `m_index` at offset 32),
+  `index` range validation/defaulting and non-forwarding to simulated slaves, status/error mapping and
+  mock-device transfers (plaintext and encrypted), plus I2C page render smoke test.
 - High-level client against the mock device: information, configuration, online operations, project loading, encrypted session, broadcast.
 - Project-name UTF-8/GBK selection.
 - Browser support detection for Chromium, Firefox, missing Web Serial, and old Chromium versions.
@@ -35,10 +36,11 @@ Current automated coverage (39 tests):
 3. Verify the browser support page behavior in Firefox/Safari.
 4. In Chrome/Edge, open `?demo=1`.
 5. Check Device Info, configuration, read ID, online operations, offline project panel, I2C tab (warning
-   banner, shared parameters, hex/file write, read dump and save, disabled state when disconnected),
-   broadcast, sample workflow, language switch, theme switch, custom dropdown keyboard/click behavior,
-   custom scrollbars in both themes, log dock visibility, log auto-scroll, log coloring, and log save.
-   Also verify the `?tab=i2c` deep link opens the I2C page directly.
+   banner, shared parameters including device-side Index 0..0xFFFFFFFF, hex/file write, read dump and save,
+   disabled state when disconnected), broadcast, sample workflow, language switch, theme switch, custom
+   dropdown keyboard/click behavior, custom scrollbars in both themes, log dock visibility, log auto-scroll,
+   log coloring, and log save. Also verify the `?tab=i2c` deep link opens the I2C page directly, and that
+   Index is sent to the device only and shown in logs/status without being written to the I2C slave.
 6. Verify unsafe browser contexts (for example `file://`) are rejected with guidance.
 
 The demo transport only validates UI/protocol behavior; it is not hardware validation. Real I2C

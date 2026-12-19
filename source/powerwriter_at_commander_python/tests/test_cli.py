@@ -79,7 +79,7 @@ class CliParserTests(unittest.TestCase):
             "i2c-write", "--slave", "0x49", "--register", "0x10",
             "--register-length", "1", "--ten-bit", "--data", "A5 5A",
             "--length", "1", "--clock", "400", "--timeout", "250",
-            "--port", "COM3",
+            "--index", "0x2A", "--port", "COM3",
         ])
         self.assertEqual(args.command, "i2c-write")
         self.assertEqual(args.port, "COM3")
@@ -92,6 +92,7 @@ class CliParserTests(unittest.TestCase):
         self.assertEqual(args.length, 1)
         self.assertEqual(args.clock, 400)
         self.assertEqual(args.timeout, 250)
+        self.assertEqual(args.index, 0x2A)
         self.assertIs(args.func, cli.cmd_i2c_write)
 
         defaults = self.parser.parse_args(["i2c-write", "--slave", "0x49"])
@@ -103,6 +104,7 @@ class CliParserTests(unittest.TestCase):
         self.assertIsNone(defaults.length)
         self.assertEqual(defaults.clock, 0)
         self.assertEqual(defaults.timeout, 0)
+        self.assertEqual(defaults.index, 0)
 
         file_args = self.parser.parse_args([
             "i2c-write", "--slave", "0x49", "-f", "data.bin", "--ten-bit"])
@@ -123,7 +125,8 @@ class CliParserTests(unittest.TestCase):
         args = self.parser.parse_args([
             "i2c-read", "--slave", "0x2A5", "--ten-bit", "--register", "0x10",
             "--register-length", "2", "--length", "4", "--no-repeated-start",
-            "--clock", "1000", "--timeout", "50", "-o", "out.bin",
+            "--clock", "1000", "--timeout", "50", "--index", "123",
+            "-o", "out.bin",
         ])
         self.assertEqual(args.command, "i2c-read")
         self.assertEqual(args.slave, 0x2A5)
@@ -134,6 +137,7 @@ class CliParserTests(unittest.TestCase):
         self.assertTrue(args.no_repeated_start)
         self.assertEqual(args.clock, 1000)
         self.assertEqual(args.timeout, 50)
+        self.assertEqual(args.index, 123)
         self.assertEqual(args.output, "out.bin")
         self.assertIs(args.func, cli.cmd_i2c_read)
 
@@ -145,6 +149,7 @@ class CliParserTests(unittest.TestCase):
         self.assertFalse(defaults.no_repeated_start)
         self.assertEqual(defaults.clock, 0)
         self.assertEqual(defaults.timeout, 0)
+        self.assertEqual(defaults.index, 0)
         self.assertIsNone(defaults.output)
 
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
@@ -165,7 +170,8 @@ class CliParserTests(unittest.TestCase):
     def test_cpp_i2c_commands_and_params(self):
         self.assertEqual(cli.CPP_COMMANDS["-i2c-write"], "i2c_write")
         self.assertEqual(cli.CPP_COMMANDS["-i2c-read"], "i2c_read")
-        for flag in ("-slave", "-register", "-reglen", "-len", "-clock", "-o"):
+        for flag in ("-slave", "-register", "-reglen", "-len", "-clock", "-o",
+                     "-index"):
             self.assertIn(flag, cli.CPP_VALUE_PARAMS)
         for text in ("-i2c-write", "-i2c-read", "-tenbit", "-no-rs",
                      "-slave", "-register", "-reglen", "-len", "-clock", "-o",
@@ -231,6 +237,10 @@ class CliParserTests(unittest.TestCase):
              "I2C clock must be 0..3400 kHz"),
             ({"-slave": "0x49", "-t": "60001"},
              "I2C timeout must be 0..60000 ms"),
+            ({"-slave": "0x49", "-index": "-1"},
+             "I2C index must be 0..0xFFFFFFFF"),
+            ({"-slave": "0x49", "-index": "0x100000000"},
+             "I2C index must be 0..0xFFFFFFFF"),
             ({"-slave": "0x49", "-data": "01", "-len": "257"},
              "I2C write length must be 0..256"),
             ({"-slave": "0x49", "-data": "01", "-len": "2"},

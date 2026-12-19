@@ -24,6 +24,8 @@ import {
   I2C_7BIT_ADDRESS_MAX,
   I2C_CLOCK_MAX_KHZ,
   I2C_DEFAULT_CLOCK_KHZ,
+  I2C_DEFAULT_TIMEOUT_MS,
+  I2C_INDEX_MAX,
   I2C_PAGE_SIZE,
   I2C_REGISTER_MAX_BYTES,
   I2C_TIMEOUT_MAX_MS,
@@ -114,6 +116,8 @@ export class MockRegisterI2cSlave extends MockI2cSlave {
   readonly memory: Uint8Array;
   readonly memorySize: number;
   readonly addressWidth: number;
+  /** All write-phase bytes seen on the bus (register prefix and data). */
+  readonly writes: number[] = [];
   registerPointer = 0;
   private addressBytes: number[] = [];
 
@@ -139,6 +143,7 @@ export class MockRegisterI2cSlave extends MockI2cSlave {
 
   writeByte(_index: number, value: number): void {
     const byte = value & 0xff;
+    this.writes.push(byte);
     if (this.addressBytes.length < this.addressWidth) {
       this.addressBytes.push(byte);
       if (this.addressBytes.length === this.addressWidth) {
@@ -416,13 +421,27 @@ export interface MockI2cBusOptions {
   enabled?: boolean;
 }
 
+/**
+ * One entry in the simulated device-side transfer trace. The `config` entry
+ * records effective bus settings and the device-side auxiliary index; slave
+ * trace entries only contain bytes actually transferred on the I2C bus.
+ */
+export type MockI2cTraceEntry =
+  | { type: "config"; clockKhz: number; timeoutMs: number; index: number }
+  | { type: "addressNack"; slaveAddress: number }
+  | { type: "write"; role: "register" | "data"; value: number; acknowledged: boolean; index: number }
+  | { type: "read"; value: number; acknowledged: boolean; index: number }
+  | { type: "repeatedStart" }
+  | { type: "stop" };
+
 function isUint32(value: number): boolean {
   return Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 }
 
 /**
  * Simulated I2C bus that validates ATCmdI2cTransfer requests and forwards
- * them to registered slaves.
+ * them to registered slaves. The device-side `index` field is recorded in
+ * `lastTrace` and never forwarded to any slave.
  */
 export class MockI2cBus {
   readonly maxClockKhz: number;
@@ -430,6 +449,8 @@ export class MockI2cBus {
   supportRepeatedStart: boolean;
   enabled: boolean;
   readonly slaves: MockI2cSlave[] = [];
+  /** Trace of the most recent transfer, including device-side config/index. */
+  lastTrace: MockI2cTraceEntry[] = [];
 
   constructor(options: MockI2cBusOptions = {}) {
     this.maxClockKhz = options.maxClockKhz ?? 1000;
@@ -452,6 +473,8 @@ export class MockI2cBus {
    * @param request Decoded ATCmdI2cTransfer request.
    */
   execute(request: I2cTransferRequest): I2cTransferResponse {
+    const trace: MockI2cTraceEntry[] = [];
+    this.lastTrace = trace;
     const finish = (
       status: number,
       writeLength = 0,
@@ -463,6 +486,9 @@ export class MockI2cBus {
       readData,
     });
 
+    if (!Number.isInteger(request.index) || request.index < 0 || request.index > I2C_INDEX_MAX) {
+      return finish(I2cStatus.InvalidParameter);
+    }
     if (!this.enabled) return finish(I2cStatus.NotSupported);
     const { flags, slaveAddress, registerLength, registerAddress, writeLength, readLength } = request;
     if (
@@ -495,6 +521,7 @@ export class MockI2cBus {
     }
     if (tenBit && !this.supportTenBit) return finish(I2cStatus.NotSupported);
     const effectiveClock = request.clockKhz || I2C_DEFAULT_CLOCK_KHZ;
+    const effectiveTimeoutMs = request.timeoutMs || I2C_DEFAULT_TIMEOUT_MS;
     if (effectiveClock > this.maxClockKhz) return finish(I2cStatus.NotSupported);
 
     const prefix = new Uint8Array(registerLength);
@@ -509,39 +536,70 @@ export class MockI2cBus {
       return finish(I2cStatus.NotSupported);
     }
 
+    trace.push({
+      type: "config",
+      clockKhz: effectiveClock,
+      timeoutMs: effectiveTimeoutMs,
+      index: request.index,
+    });
     const slave = this.findSlave(slaveAddress, tenBit);
-    if (!slave) return finish(I2cStatus.AddressNack);
+    if (!slave) {
+      trace.push({ type: "addressNack", slaveAddress });
+      return finish(I2cStatus.AddressNack);
+    }
 
     let acknowledgmentCount = 0;
     if (writePhase) {
       slave.startWrite();
       for (let index = 0; index < combined.length; index += 1) {
         const isRegisterByte = index < registerLength;
+        const role = isRegisterByte ? "register" : "data";
         if (slave.nackWriteIndex === index) {
+          trace.push({
+            type: "write",
+            role,
+            value: combined[index],
+            acknowledged: false,
+            index,
+          });
           slave.stop();
+          trace.push({ type: "stop" });
           return finish(
             isRegisterByte ? I2cStatus.RegisterNack : I2cStatus.DataNack,
             acknowledgmentCount,
           );
         }
         slave.writeByte(index, combined[index]);
+        trace.push({ type: "write", role, value: combined[index], acknowledged: true, index });
         if (!isRegisterByte) acknowledgmentCount += 1;
       }
     }
 
     if (readLength === 0) {
       slave.stop();
+      trace.push({ type: "stop" });
       return finish(I2cStatus.Ok, acknowledgmentCount);
     }
 
-    if (!(writePhase && repeatedStart)) {
-      if (writePhase) slave.stop();
+    if (writePhase && repeatedStart) {
+      trace.push({ type: "repeatedStart" });
+    } else if (writePhase) {
+      slave.stop();
+      trace.push({ type: "stop" });
     }
     const readData = new Uint8Array(readLength);
     for (let index = 0; index < readLength; index += 1) {
-      readData[index] = slave.readByte(index) & 0xff;
+      const value = slave.readByte(index) & 0xff;
+      readData[index] = value;
+      trace.push({
+        type: "read",
+        value,
+        acknowledged: index < readLength - 1,
+        index,
+      });
     }
     slave.stop();
+    trace.push({ type: "stop" });
     return finish(I2cStatus.Ok, acknowledgmentCount, readData);
   }
 }

@@ -83,6 +83,7 @@ struct PowerWriterI2cState {
     int64_t register_length = 1;     /**< Register-prefix byte count, 0..4. */
     int64_t clock_khz = 0;           /**< Requested SCL clock in kHz (0 = default). */
     int64_t timeout_ms = 0;          /**< Requested bus timeout in ms (0 = default). */
+    int64_t index = 0;               /**< Device-side auxiliary index, 0..0xFFFFFFFF. */
     int64_t length = 0;              /**< Requested read length or effective write length. */
     bool ten_bit = false;            /**< Whether 10-bit slave addressing is selected. */
     bool no_repeated_start = false;  /**< Whether reads use STOP+START instead of Repeated START. */

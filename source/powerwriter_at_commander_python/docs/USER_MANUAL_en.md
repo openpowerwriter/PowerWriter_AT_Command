@@ -205,12 +205,20 @@ See the [CLI Reference](../../../doc/CLI_REFERENCE.md) for the full contract and
 | | `--data HEX` or `-f FILE` | Inline hex data or binary file (mutually exclusive); neither means no data |
 | | `--length N` | Optional bytes to write (0..256, default all input) |
 | | `--clock KHZ` / `--timeout MS` | 0 means default 100 kHz / 1000 ms; max 3400 kHz / 60000 ms |
+| | `--index N` | Device-side auxiliary index, 0..0xFFFFFFFF, default 0; passed to PowerWriter firmware only, never sent to the I2C slave |
 | `i2c-read` | `--slave ADDR` (required) | Slave address; add `--ten-bit` for 10-bit addresses |
 | | `--register ADDR` / `--register-length N` | Same as write |
 | | `--length N` (required) | Bytes to read, 1..256 |
 | | `--no-repeated-start` | Use STOP + START for the read phase (default: Repeated START) |
 | | `-o FILE` | Save read data as a binary file; otherwise print a hex dump |
 | | `--clock KHZ` / `--timeout MS` | Same as write |
+| | `--index N` | Same as write; device-side auxiliary index (for example a channel index on a one-to-many programmer) |
+
+`--index` (flat flag `-index`) is passed to PowerWriter device firmware only. It may represent a channel index on a
+multi-channel/one-to-many programmer or any other device-defined auxiliary value. It never appears in the I2C bus
+data and does not change the transaction; firmware that does not use it ignores it (device policy may reject a value
+with invalid-parameter/not-supported). Values outside 0..0xFFFFFFFF fail with `I2C index must be 0..0xFFFFFFFF`
+and are not sent.
 
 **Examples:**
 
@@ -241,18 +249,24 @@ python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x2A5 --ten-bit --da
 python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x20 \
   -f payload.bin --length 16 --clock 400 --timeout 2000
 python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x20 --length 16 -o readback.bin
+
+# Device-side auxiliary index (for example channel 2 on a one-to-many programmer; passed to the device only)
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5 --index 2
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4 --index 2
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5 -index 0xFFFFFFFF
 ```
 
 **Output and limitations:**
 
-- Write success prints `I2C write complete: slave=0x%X, register=0x%X, register-length=%d, data=%d byte(s), clock=%u kHz, timeout=%u ms`
-  (effective clock/timeout values; `register=0x0` when register-length is 0);
+- Write success prints `I2C write complete: slave=0x%X, register=0x%X, register-length=%d, data=%d byte(s), clock=%u kHz, timeout=%u ms, index=%u`
+  (effective clock/timeout values; `register=0x0` when register-length is 0; `index` is the device-side index used);
+- Read/log output also records the index used; out-of-range `--index` fails with `I2C index must be 0..0xFFFFFFFF`;
 - Read success: `Saved %d bytes to %s` with `-o`, otherwise a hex dump at base 0;
 - One call transfers at most 256 read/write bytes (write phase up to 4 prefix + 256 data bytes) with
   **no automatic chunking**; split larger transfers in your application;
 - I2C writes take effect on the bus immediately and have no confirmation prompt;
-- Failures (out-of-range parameters, device NACK/timeout/bus error/not supported, etc.) print an error
-  and exit with code 1; argument parse errors (missing required options, `--data` with `-f`, etc.) exit 2.
+- Failures (out-of-range parameters, `index` outside 0..0xFFFFFFFF, device NACK/timeout/bus error/not supported, etc.)
+  print an error and exit with code 1; argument parse errors (missing required options, `--data` with `-f`, etc.) exit 2.
 
 **Renesas RRW30100 usage sketch** (slave 0x49; register order only, board-level voltage/timing applies):
 
@@ -334,7 +348,13 @@ Page layout:
 
 - **Shared parameters**: slave address (decimal or `0x` hex), 10-bit address, register address, register
   length (0..4), clock kHz (0 = default 100 kHz, max 3400), timeout ms (0 = default 1000 ms, max 60000),
+  device-side **Index** (0..0xFFFFFFFF, default 0, decimal or `0x` hex),
   and the Repeated START option (for reads; enabled by default, disable to use STOP + START).
+- **Index (device-side index)**: passed to PowerWriter firmware only (for example a channel index on a
+  one-to-many/multi-channel programmer; device-defined semantics) and never sent to the I2C slave; it does
+  not change the bus transaction. Write and read share the same Index. Firmware that does not use it must
+  accept and ignore it; device policy may reject a value with invalid-parameter/not-supported. Values
+  outside 0..0xFFFFFFFF show a parameter error and prevent sending; logs and results display the Index.
 - **Write area**: hex write-data input, load binary file, optional write length, **Write** button.
   With no data: register length 1 (default) writes the register pointer only; register length 0 performs
   an address probe.
@@ -349,15 +369,19 @@ Typical steps:
 1. Connect a device that supports the I2C pass-through extension (or use a test/simulated transport for UI
    verification) from the connection bar.
 2. Open the **I2C** page, read the warning banner and fill in the shared parameters (for example `0x50`,
-   register `0x10`, length 1).
+   register `0x10`, length 1, Index `0`).
 3. Write: enter hex data (for example `A5` or `DEADBEEF`) or load a binary file, optionally set the write
    length, and click **Write**.
 4. Read: enter the read length, click **Read**, inspect the hex dump, and save it as a binary file if needed.
+5. On a multi-channel device enter the channel number in Index (for example `2`); keep the default `0` when
+   no device-side index is needed.
 
 Limitations and notes:
 
 - One call transfers at most 256 bytes (write may include up to 4 register-prefix bytes). The page does not
   chunk larger transfers automatically; split them into multiple operations.
+- Index is device-side metadata for PowerWriter firmware only; it is never sent to the I2C slave and is not
+  counted in write/read lengths. Valid range: 0..0xFFFFFFFF.
 - Available only on specific devices/firmware; not guaranteed on all chips/devices.
 - Simulated/mock UI testing only verifies the interface and protocol flow; real I2C bus behavior must be
   validated on a real device that supports the extension.
@@ -415,7 +439,8 @@ Limitations and notes:
 3. Enter `DEADBEEF` in the write area and click **Write**; the CLI equivalent is
    `i2c-write --slave 0x50 --register 0x10 --data DEADBEEF`.
 4. Enter read length `4` and click **Read** to inspect and save the read data.
-5. For raw direct transfers set register length to `0`; to use STOP+START disable the Repeated START option.
+5. For raw direct transfers set register length to `0`; to use STOP+START disable the Repeated START option;
+   on a multi-channel device enter `2` in Index (passed to the device only, never to the slave).
 
 ## 7. FAQ
 
@@ -435,6 +460,7 @@ Limitations and notes:
 | I2C reports timeout | Check whether the slave holds the bus/clock-stretches too long or the bus is busy; increase `--timeout` if needed (max 60000 ms) |
 | I2C write length or data-file error | At most 256 bytes per transfer; `--length` cannot exceed the input; `--data` and `-f` are mutually exclusive |
 | I2C page buttons disabled | The device is not connected or is busy; connect and wait for the current operation to finish |
+| I2C `index` parameter error | Index/`--index` must be in `0..0xFFFFFFFF` (CLI error `I2C index must be 0..0xFFFFFFFF`); it is passed to the device only and never sent to the I2C slave |
 
 ## 8. Safety
 

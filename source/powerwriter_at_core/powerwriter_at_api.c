@@ -1280,6 +1280,7 @@ static int _i2cCommandWaitTimeout(uint32_t timeout_ms)
  * @param[in] write_length Write payload length in bytes.
  * @param[in] clock_khz Requested SCL frequency, or 0 for the default.
  * @param[in] timeout_ms Device bus timeout, or 0 for the default.
+ * @param[in] index Device-side auxiliary index (not sent to the I2C slave).
  * @param[out] status Optional I2C bus status.
  * @return true on complete success; false otherwise.
  * @see powerwriter_at_i2c_write
@@ -1294,6 +1295,7 @@ bool powerwriter_at_i2c_write(
 	size_t write_length,
 	uint32_t clock_khz,
 	uint32_t timeout_ms,
+	uint32_t index,
 	E_ATI2cStatus *status)
 {
 	S_ATCmdI2cTransfer *request;
@@ -1337,6 +1339,7 @@ bool powerwriter_at_i2c_write(
 	request->m_readLength = 0;
 	request->m_clockKhz = clock_khz;
 	request->m_timeoutMs = timeout_ms;
+	request->m_index = index;
 	if (write_length > 0)
 	{
 		memcpy(request->m_writeData, write_data, write_length);
@@ -1395,6 +1398,7 @@ bool powerwriter_at_i2c_write(
  * @param[out] read_length Receives the actual number of bytes in read_buffer.
  * @param[in] clock_khz Requested SCL frequency, or 0 for the default.
  * @param[in] timeout_ms Device bus timeout, or 0 for the default.
+ * @param[in] index Device-side auxiliary index (not sent to the I2C slave).
  * @param[out] status Optional I2C bus status.
  * @return true on complete success; false otherwise.
  * @see powerwriter_at_i2c_read
@@ -1411,6 +1415,7 @@ bool powerwriter_at_i2c_read(
 	size_t *read_length,
 	uint32_t clock_khz,
 	uint32_t timeout_ms,
+	uint32_t index,
 	E_ATI2cStatus *status)
 {
 	S_ATCmdI2cTransfer *request;
@@ -1462,6 +1467,7 @@ bool powerwriter_at_i2c_read(
 	request->m_readLength = requested_length;
 	request->m_clockKhz = clock_khz;
 	request->m_timeoutMs = timeout_ms;
+	request->m_index = index;
 
 	wait_timeout = _i2cCommandWaitTimeout(timeout_ms);
 	if (!_cmdSendCommand(ch, ATCmdI2cTransfer, wait_timeout))

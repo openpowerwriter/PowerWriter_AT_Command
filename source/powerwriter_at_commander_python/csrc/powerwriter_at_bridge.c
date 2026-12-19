@@ -543,7 +543,7 @@ POWERWRITER_AT_API int powerwriter_at_bridge_i2c_write(
     void *handle, uint32_t flags, uint32_t slave_address,
     uint32_t register_address, uint32_t register_length,
     const uint8_t *data, uint32_t data_length,
-    uint32_t clock_khz, uint32_t timeout_ms, uint32_t *status)
+    uint32_t clock_khz, uint32_t timeout_ms, uint32_t index, uint32_t *status)
 {
     E_ATI2cStatus value = ATI2cStatusOk;
     int result;
@@ -559,7 +559,7 @@ POWERWRITER_AT_API int powerwriter_at_bridge_i2c_write(
     result = powerwriter_at_i2c_write(&CTX(handle)->ch, flags, slave_address,
                                       register_address, register_length,
                                       data, (size_t)data_length,
-                                      clock_khz, timeout_ms, &value) ? 1 : 0;
+                                      clock_khz, timeout_ms, index, &value) ? 1 : 0;
     if (status)
     {
         *status = (uint32_t)value;
@@ -572,7 +572,7 @@ POWERWRITER_AT_API int powerwriter_at_bridge_i2c_read(
     uint32_t register_address, uint32_t register_length,
     uint8_t *buffer, uint32_t buffer_size, uint32_t requested_length,
     uint32_t *actual_length, uint32_t clock_khz, uint32_t timeout_ms,
-    uint32_t *status)
+    uint32_t index, uint32_t *status)
 {
     E_ATI2cStatus value = ATI2cStatusOk;
     size_t actual = 0;
@@ -594,7 +594,7 @@ POWERWRITER_AT_API int powerwriter_at_bridge_i2c_read(
                                      register_address, register_length,
                                      buffer, (size_t)buffer_size,
                                      requested_length, &actual,
-                                     clock_khz, timeout_ms, &value) ? 1 : 0;
+                                     clock_khz, timeout_ms, index, &value) ? 1 : 0;
     if (actual_length)
     {
         *actual_length = (uint32_t)actual;

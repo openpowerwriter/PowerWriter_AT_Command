@@ -6,6 +6,7 @@ import {
   I2C_DEFAULT_CLOCK_KHZ,
   I2C_DEFAULT_TIMEOUT_MS,
   I2C_EXTENSION_NOTICE,
+  I2C_INDEX_MAX,
   I2C_PAGE_SIZE,
   I2C_REGISTER_MAX_BYTES,
   I2C_TIMEOUT_MAX_MS,
@@ -50,6 +51,7 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
   const [registerLength, setRegisterLength] = useState("1");
   const [clockKhz, setClockKhz] = useState("0");
   const [timeoutMs, setTimeoutMs] = useState("0");
+  const [indexText, setIndexText] = useState("0");
   const [repeatedStart, setRepeatedStart] = useState(true);
 
   const [writeText, setWriteText] = useState("");
@@ -73,6 +75,7 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
     : registerAddressParsed;
   const clockKhzValue = parseNumber(clockKhz, 0);
   const timeoutMsValue = parseNumber(timeoutMs, 0);
+  const indexValue = parseNumber(indexText, Number.NaN);
 
   let slaveAddressError = "";
   if (!Number.isInteger(slaveAddressValue) || slaveAddressValue < 0) {
@@ -114,6 +117,9 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
   const timeoutError = !Number.isInteger(timeoutMsValue) || timeoutMsValue < 0 || timeoutMsValue > I2C_TIMEOUT_MAX_MS
     ? t("Timeout must be 0..60000 ms")
     : "";
+  const indexError = !Number.isInteger(indexValue) || indexValue < 0 || indexValue > I2C_INDEX_MAX
+    ? t("Index must be 0..0xFFFFFFFF")
+    : "";
 
   let writeSourceData: Uint8Array;
   let writeSourceError = "";
@@ -148,7 +154,8 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
     ? t("Read length must be 1..256")
     : "";
 
-  const commonValid = !slaveAddressError && !registerLengthError && !registerAddressError && !clockError && !timeoutError;
+  const commonValid = !slaveAddressError && !registerLengthError && !registerAddressError &&
+    !clockError && !timeoutError && !indexError;
   const writeValid = commonValid && !writeSourceError && !writeLengthError;
   const readValid = commonValid && !readLengthError;
   const actionsDisabled = !writer.connected || writer.busy;
@@ -168,6 +175,9 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
   const writeTransfer = async () => {
     if (!writeValid) return;
     const payload = writeSourceData.slice(0, writeLengthValue);
+    const indexLabel = `0x${(indexValue >>> 0).toString(16).toUpperCase()}`;
+    const successText = (count: number) =>
+      `${t("I2C write completed: %d byte(s) acknowledged").replace("%d", String(count))} · ${t("Index")} ${indexLabel}`;
     setWriteStatus("");
     setWriteError("");
     const acknowledged = await writer.run(
@@ -182,21 +192,25 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
             data: payload,
             clockKhz: clockKhzValue,
             timeoutMs: timeoutMsValue,
+            index: indexValue,
           });
         } catch (error) {
           setWriteError(describeI2cFailure(error, t));
           throw error;
         }
       },
-      (count) => t("I2C write completed: %d byte(s) acknowledged").replace("%d", String(count)),
+      successText,
     );
     if (acknowledged !== undefined) {
-      setWriteStatus(t("I2C write completed: %d byte(s) acknowledged").replace("%d", String(acknowledged)));
+      setWriteStatus(successText(acknowledged));
     }
   };
 
   const readTransfer = async () => {
     if (!readValid) return;
+    const indexLabel = `0x${(indexValue >>> 0).toString(16).toUpperCase()}`;
+    const successText = (count: number) =>
+      `${t("I2C read completed: %d byte(s)").replace("%d", String(count))} · ${t("Index")} ${indexLabel}`;
     setReadStatus("");
     setReadError("");
     const bytes = await writer.run(
@@ -212,19 +226,20 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
             repeatedStart,
             clockKhz: clockKhzValue,
             timeoutMs: timeoutMsValue,
+            index: indexValue,
           });
         } catch (error) {
           setReadError(describeI2cFailure(error, t));
           throw error;
         }
       },
-      (result) => t("I2C read completed: %d byte(s)").replace("%d", String(result.length)),
+      (result) => successText(result.length),
     );
     if (bytes) {
       setReadData(bytes);
       setReadBaseAddress(registerLengthValue > 0 ? registerAddressValue >>> 0 : 0);
       setReadFileName(`i2c_read_0x${(slaveAddressValue >>> 0).toString(16).toUpperCase()}.bin`);
-      setReadStatus(t("I2C read completed: %d byte(s)").replace("%d", String(bytes.length)));
+      setReadStatus(successText(bytes.length));
     }
   };
 
@@ -314,6 +329,23 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
               aria-invalid={Boolean(timeoutError)}
             />
             {timeoutError && <div className="field-hint danger-text">{timeoutError}</div>}
+          </Field>
+
+          <Field
+            label={t("Index")}
+            hint={indexError
+              ? undefined
+              : t("Passed to PowerWriter only (e.g. channel index); not sent to the I2C slave")}
+          >
+            <input
+              className={`input ${indexError ? "invalid" : ""}`}
+              value={indexText}
+              onChange={(event) => setIndexText(event.target.value)}
+              placeholder="0"
+              aria-label={t("Index")}
+              aria-invalid={Boolean(indexError)}
+            />
+            {indexError && <div className="field-hint danger-text">{indexError}</div>}
           </Field>
 
           <Field label={t("Read phase")} hint={t("Repeated START is ignored for direct reads")}>

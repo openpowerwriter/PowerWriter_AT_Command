@@ -13,7 +13,7 @@ PowerWriter® AT 命令接口的跨平台开源实现。协议层由一份 C 核
 - **C# CLI**：Windows / Linux / macOS 通用 `.NET` 命令行；
 - **协议核心（C）**：可编译进你自己的软件，或通过 bridge 动态库集成；
 - **Web GUI**：Chrome/Edge/Opera 桌面版通过 Web Serial 直接访问 USB-CDC AT 口，无本地服务，支持深色/浅色主题与 48 种界面语言；
-- **I2C 透传扩展命令（501/502）**：CLI（`i2c-write` / `i2c-read`）、Python GUI、Web GUI（I2C 页）与 C 核心/SDK 提供 I2C 读写透传；仅特定芯片/设备固件可用，设备端实现见 [设备端开发指南](doc/I2C_PASSTHROUGH_DEVICE.md)；
+- **I2C 透传扩展命令（501/502）**：CLI（`i2c-write` / `i2c-read`，支持 `--index` / `-index`）、Python GUI、Web GUI（I2C 页）与 C 核心/SDK 提供 I2C 读写透传；请求含设备侧辅助索引 `m_index`（0..0xFFFFFFFF，默认 0），仅传给 PowerWriter 设备固件（例如一对多烧录器的通道号），不发送到 I2C 从机；仅特定芯片/设备固件可用，设备端实现见 [设备端开发指南](doc/I2C_PASSTHROUGH_DEVICE.md)；
 - **嵌入式示例（STM32F407）**：参考演示工程，USB Device CDC 控制台与 USB Host CDC / UART4 AT 链路可切换；已完成静态审查与编译检查，未做硬件或芯片级仿真测试。
 
 普通用户可直接下载桌面发布包使用，无需安装开发环境；Web GUI 可在线使用，也可构建并部署静态站点；只有需要自行编译、定制或把协议集成到自有软件时，才需要阅读构建与集成章节。
@@ -275,7 +275,7 @@ samples/                              示例工程（.pkg）
 
 - 四端命令、参数、输出与退出码遵循统一命令契约，自动对拍验证；
 - 覆盖在线读写擦除、OptionByte、离线全链路、条码启动、广播、工厂测试、`benchmark`、
-  I2C 透传扩展（标准 I2C 事务、瑞萨模拟从机流程、NACK/超时/错误注入）
+  I2C 透传扩展（标准 I2C 事务、设备侧索引参数、瑞萨模拟从机流程、NACK/超时/错误注入）
   与加密会话，以及超时、错误码、错误响应类型、坏 CRC、参数错误等异常路径；
 - Windows / Linux / macOS 三平台构建与对拍由 CI 覆盖。
 
