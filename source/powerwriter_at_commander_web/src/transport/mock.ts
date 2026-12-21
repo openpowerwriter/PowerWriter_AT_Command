@@ -12,6 +12,7 @@ import {
   PW_PROJECT_PWD_SIZE,
   ResetType,
   Status,
+  TargetChecksumStatus,
 } from "../core/constants";
 import { ATError } from "../core/errors";
 import {
@@ -20,9 +21,11 @@ import {
   I2cTransferResponse,
   decodeI2cTransferRequest,
   decodeProjectInfo,
+  decodePropertyReadTargetChecksum,
   decodeWriterConfig,
   encodeFrame,
   encodePropertyI2cTransferResponse,
+  encodePropertyTargetChecksumResponse,
   encodePropertyU32,
 } from "../core/protocol";
 import { MockI2cBus, createDefaultMockI2cBus } from "./mockI2c";
@@ -47,6 +50,16 @@ export interface MockOptions {
    * extension (replies StatusError with ATError.Cmd to command 501).
    */
   i2cSupported?: boolean;
+  /**
+   * Target checksum extension (503/504) behavior: returned checksum value,
+   * wire status (0 = OK), and whether the extension is supported. Defaults:
+   * value 0x12345678, status OK, supported true.
+   */
+  checksum?: {
+    value?: number;
+    status?: number;
+    supported?: boolean;
+  };
 }
 
 function writeString(target: Uint8Array, offset: number, length: number, value: string): void {
@@ -72,6 +85,9 @@ export class MockDeviceTransport implements AtTransport {
   /** Simulated I2C bus, exposed for tests that inspect slave state. */
   readonly i2cBus: MockI2cBus;
   private readonly i2cSupported: boolean;
+  private readonly checksumValue: number;
+  private readonly checksumStatus: number;
+  private readonly checksumSupported: boolean;
 
   constructor(private readonly options: MockOptions = {}) {
     this.writerInfo = options.writerInfo ?? {
@@ -83,6 +99,9 @@ export class MockDeviceTransport implements AtTransport {
     };
     this.i2cBus = options.i2cBus ?? createDefaultMockI2cBus();
     this.i2cSupported = options.i2cSupported ?? true;
+    this.checksumValue = (options.checksum?.value ?? 0x12345678) >>> 0;
+    this.checksumStatus = options.checksum?.status ?? TargetChecksumStatus.Ok;
+    this.checksumSupported = options.checksum?.supported ?? true;
     this.parser = new FrameParser(this.decodeOptions());
     for (let i = 0; i < this.memory.length; i += 1) this.memory[i] = 0xff;
   }
@@ -285,6 +304,28 @@ export class MockDeviceTransport implements AtTransport {
           };
         }
         return this.response(Cmd.RspI2cTransfer, encodePropertyI2cTransferResponse(result));
+      }
+      case Cmd.ReadTargetChecksum: {
+        if (!this.checksumSupported) return this.statusError(ATError.Cmd);
+        try {
+          decodePropertyReadTargetChecksum(frame.property);
+        } catch {
+          return this.response(
+            Cmd.RspTargetChecksum,
+            encodePropertyTargetChecksumResponse({
+              status: TargetChecksumStatus.InvalidParameter,
+              checksum: 0,
+            }),
+          );
+        }
+        const status = this.checksumStatus;
+        return this.response(
+          Cmd.RspTargetChecksum,
+          encodePropertyTargetChecksumResponse({
+            status,
+            checksum: status === TargetChecksumStatus.Ok ? this.checksumValue : 0,
+          }),
+        );
       }
       case Cmd.FactoryRunSRAMFW:
       case Cmd.FactoryRunFlashFW:

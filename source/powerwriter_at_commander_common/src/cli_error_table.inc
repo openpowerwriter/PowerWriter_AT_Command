@@ -117,4 +117,7 @@ static const PowerWriterErrorEntry g_powerwriter_error_table[] = {
     {104, "ATErrorI2cBusError", "I2C bus error"},
     {105, "ATErrorI2cArbitrationLost", "I2C arbitration lost"},
     {106, "ATErrorI2cNotSupported", "I2C pass-through is not supported by this device/firmware or the requested mode/clock is unsupported"},
+    {107, "ATErrorTargetChecksumInvalidParameter", "Invalid target checksum request parameter"},
+    {108, "ATErrorTargetChecksumNotSupported", "Target checksum reading is not supported by this device/firmware"},
+    {109, "ATErrorTargetChecksumFailed", "Target checksum reading or calculation failed"},
 };

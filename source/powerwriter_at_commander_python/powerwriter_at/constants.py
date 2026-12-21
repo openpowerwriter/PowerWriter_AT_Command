@@ -51,6 +51,23 @@ I2C_EXTENSION_NOTICE = (
     "not guaranteed on all devices."
 )
 
+# Target checksum extension constants (mirror powerwriter_at_config.h).
+# ATCmdReadTargetChecksum = 503 / ATCmdRspTargetChecksum = 504 are extension
+# commands available only with specific custom firmware for specific custom
+# chips; confirm support with technical support before use.
+POWERWRITER_AT_TARGET_CHECKSUM_VALUE_BYTES = 4      # Checksum value size in bytes
+POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS = 3000  # Default operation timeout
+POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS = 120000    # Maximum operation timeout
+POWERWRITER_AT_TARGET_CHECKSUM_INDEX_DEFAULT = 0     # Default device-side index
+POWERWRITER_AT_TARGET_CHECKSUM_INDEX_MAX = 0xFFFFFFFF  # Maximum device-side index
+
+TARGET_CHECKSUM_EXTENSION_NOTICE = (
+    "Extension command for specific chips only. Target checksum reading is "
+    "available only on PowerWriter devices with specific custom firmware for "
+    "specific custom chips; confirm support with technical support before use. "
+    "It is not guaranteed on all devices."
+)
+
 
 # ---------------------------------------------------------------------------
 # Error codes (E_ATCmdError)
@@ -182,6 +199,11 @@ class ATError(IntEnum):
     I2C_ARBITRATION_LOST = 105
     I2C_NOT_SUPPORTED = 106
 
+    # Target checksum extension errors (extension commands, chip-specific).
+    TARGET_CHECKSUM_INVALID_PARAMETER = 107
+    TARGET_CHECKSUM_NOT_SUPPORTED = 108
+    TARGET_CHECKSUM_FAILED = 109
+
 
 # Human-readable descriptions for common errors. These are user-facing strings.
 ERROR_MESSAGES = {
@@ -241,6 +263,11 @@ ERROR_MESSAGES = {
         "I2C pass-through is not supported by this device/firmware or the "
         "requested mode/clock is unsupported"
     ),
+    ATError.TARGET_CHECKSUM_INVALID_PARAMETER: "Invalid target checksum request parameter",
+    ATError.TARGET_CHECKSUM_NOT_SUPPORTED: (
+        "Target checksum reading is not supported by this device/firmware"
+    ),
+    ATError.TARGET_CHECKSUM_FAILED: "Target checksum reading or calculation failed",
 }
 
 
@@ -364,6 +391,41 @@ def describe_i2c_status(status: int) -> str:
     except ValueError:
         return "unknown status (0x%08X)" % (int(status) & 0xFFFFFFFF)
     return I2C_STATUS_MESSAGES.get(value, "unknown status")
+
+
+# Target checksum operation status (match E_ATTargetChecksumStatus)
+class TargetChecksumStatus(IntEnum):
+    """Operation status returned by the target checksum extension."""
+
+    OK = 0
+    INVALID_PARAMETER = 1
+    TIMEOUT = 2
+    BUSY = 3
+    NOT_SUPPORTED = 4
+    FAILED = 5
+    TRANSPORT_ERROR = 6
+    UNKNOWN = 2147483647  # Matches PW_ENUM_MAX in the C core
+
+
+TARGET_CHECKSUM_STATUS_MESSAGES = {
+    TargetChecksumStatus.OK: "OK",
+    TargetChecksumStatus.INVALID_PARAMETER: "invalid parameter",
+    TargetChecksumStatus.TIMEOUT: "timeout",
+    TargetChecksumStatus.BUSY: "busy",
+    TargetChecksumStatus.NOT_SUPPORTED: "not supported",
+    TargetChecksumStatus.FAILED: "failed",
+    TargetChecksumStatus.TRANSPORT_ERROR: "transport error",
+    TargetChecksumStatus.UNKNOWN: "unknown status",
+}
+
+
+def describe_target_checksum_status(status: int) -> str:
+    """Return a short English description for a target checksum status value."""
+    try:
+        value = TargetChecksumStatus(int(status))
+    except ValueError:
+        return "unknown status (0x%08X)" % (int(status) & 0xFFFFFFFF)
+    return TARGET_CHECKSUM_STATUS_MESSAGES.get(value, "unknown status")
 
 
 # Barcode data representation (matches E_BarcodeValueType)

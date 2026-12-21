@@ -8,14 +8,16 @@
 
 > [!WARNING]
 > I2C 透传为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+>
+> 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 
 ## 形态
 
 | 组件 | 文件 | 说明 |
 | --- | --- | --- |
-| CLI | `powerwriter_at_cli.py` | 子命令与 C++ 扁平参数两种风格（含 `i2c-write` / `i2c-read`） |
-| GUI | `powerwriter_at_gui.py` | 图形界面，含 48 种界面语言与 I2C 读写页 |
-| bridge | `lib/<platform>/<arch>/` | 由 C 核心编译的动态库（含 `powerwriter_at_bridge_i2c_*`） |
+| CLI | `powerwriter_at_cli.py` | 子命令与 C++ 扁平参数两种风格（含 `i2c-write` / `i2c-read`、`target-checksum`） |
+| GUI | `powerwriter_at_gui.py` | 图形界面，含 48 种界面语言、I2C 读写页与 Target Checksum 页 |
+| bridge | `lib/<platform>/<arch>/` | 由 C 核心编译的动态库（含 `powerwriter_at_bridge_i2c_*`、`powerwriter_at_bridge_target_read_checksum`） |
 
 协议层（组帧、CRC32、AES128-CBC、超时与响应校验）全部位于 `../powerwriter_at_core`；
 Python 侧仅负责参数、串口字节流与输出。
@@ -58,6 +60,11 @@ python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address
 python powerwriter_at_cli.py --port COM23 -i2c-write -slave 0x50 -access-address 0x10 -data A5
 # 设备侧辅助索引 --index/-index（0..0xFFFFFFFF，默认 0；仅传给 PowerWriter 设备，不发送到 I2C 从机）
 python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address 0x10 --data A5 --index 2
+
+# 目标校验值读取扩展命令（仅特定芯片/设备可用，使用前请与技术支持确认）
+python powerwriter_at_cli.py --port COM23 target-checksum
+python powerwriter_at_cli.py --port COM23 target-checksum --timeout 4500 --index 0x2A
+python powerwriter_at_cli.py --port COM23 -target-checksum -t 5000 -index 7
 ```
 
 无硬件时连接设备模拟器：
@@ -83,6 +90,9 @@ GUI 提供统一的 **I2C 读写页**：页内带扩展命令警告条，共享�
 读数据同样以地址/十六进制/ASCII 转储显示并支持保存为二进制文件；未连接或忙时禁用操作；
 使用前请确认设备固件支持扩展命令 501/502。
 Index 仅传给 PowerWriter 设备固件（例如多通道烧录器的通道号），不发送到 I2C 从机，日志与输出会显示 index。
+GUI 另提供 **Target Checksum** 页：读取目标芯片 4 字节校验值，支持超时（默认 3000 ms，最大 120000 ms，填 0 使用设备默认值）
+与设备侧 Index（0..0xFFFFFFFF，默认 0；仅传给 PowerWriter 固件，不发送到目标芯片）；结果同时显示 8 位十六进制数值与
+4 字节小端序数值；使用前请确认设备固件支持扩展命令 503/504。
 
 ## 打包独立可执行文件
 
@@ -98,6 +108,7 @@ python build_exe.py
 ```bash
 python -m unittest discover -s tests
 python -m unittest tests.test_i2c -v
+python -m unittest tests.test_target_checksum -v
 python tools/verify_sim_golden.py
 python tools/test_sim.py
 python tools/run_sim_cli_smoke.py
@@ -134,6 +145,10 @@ powerwriter_at_commander_python/
 - I2C 的 `index` / `--index` / `-index`（0..0xFFFFFFFF，默认 0）是设备侧辅助索引：仅传给 PowerWriter
   固件（例如一对多烧录器的通道号），不会发送到 I2C 从机，也不会改变 I2C 总线事务；越界时提示
   `I2C index must be 0..0xFFFFFFFF`。
+- 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持；默认超时
+  3000 ms、最大 120000 ms、填 0 使用设备默认值；设备侧 `index` / `--index` / `-index` 仅传给 PowerWriter
+  固件，不发送到目标芯片；越界时提示 `Target checksum timeout must be 0..120000 ms` /
+  `Target checksum index must be 0..0xFFFFFFFF`。
 
 ## 文档
 
@@ -141,4 +156,5 @@ powerwriter_at_commander_python/
 - [用户手册（English）](docs/USER_MANUAL_en.md)
 - [CLI 参考](../../doc/CLI_REFERENCE.md)
 - [I2C 透传扩展设备端开发指南](../../doc/I2C_PASSTHROUGH_DEVICE.md)
+- [目标校验值读取扩展设备端开发指南](../../doc/TARGET_CHECKSUM_DEVICE.md)
 - [测试指南](../../doc/TESTING.md)

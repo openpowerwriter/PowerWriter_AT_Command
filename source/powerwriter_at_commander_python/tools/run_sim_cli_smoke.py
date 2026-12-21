@@ -188,6 +188,25 @@ def main():
           ["i2c-write", "--slave", "0x49", "-f", str(i2c_out) + ".missing"],
           {1}, ["File not found"])
 
+    check("target-checksum",
+          ["target-checksum"],
+          {0}, ["Target checksum complete: 0x12345678, timeout=3000 ms, index=0"])
+    check("target-checksum-options",
+          ["target-checksum", "--timeout", "4500", "--index", "0x2A"],
+          {0}, ["Target checksum complete: 0x12345678, timeout=4500 ms, index=42"])
+    check("target-checksum-zero-timeout",
+          ["target-checksum", "--timeout", "0"],
+          {0}, ["Target checksum complete: 0x12345678, timeout=3000 ms, index=0"])
+    check("cxx-target-checksum",
+          ["-target-checksum", "-t", "5000", "-index", "7"],
+          {0}, ["Target checksum complete: 0x12345678, timeout=5000 ms, index=7"])
+    check("target-checksum-invalid-timeout",
+          ["target-checksum", "--timeout", "120001"],
+          {1}, ["Target checksum timeout must be 0..120000 ms"])
+    check("target-checksum-invalid-index",
+          ["target-checksum", "--index", "0x100000000"],
+          {1}, ["Target checksum index must be 0..0xFFFFFFFF"])
+
     server.stop()
     test_bin.unlink(missing_ok=True)
     i2c_out.unlink(missing_ok=True)

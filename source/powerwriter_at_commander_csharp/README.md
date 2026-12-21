@@ -9,6 +9,8 @@
 
 > [!WARNING]
 > I2C 透传为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+>
+> 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 
 ## 能力
 
@@ -17,6 +19,9 @@
 - 支持 I2C 透传扩展命令 `i2c-write` / `i2c-read` 与扁平参数 `-i2c-write` / `-i2c-read`
   （仅特定芯片/设备固件支持），支持设备侧辅助索引 `--index` / `-index`（0..0xFFFFFFFF，默认 0；
   仅传给 PowerWriter 固件，不发送到 I2C 从机）。
+- 支持目标校验值读取扩展命令 `target-checksum` 与扁平参数 `-target-checksum`
+  （仅特定芯片/设备固件支持），支持 `--timeout` / `-t`（默认 3000 ms，最大 120000 ms，填 0 使用设备默认值）
+  与设备侧辅助/通道索引 `--index` / `-index`（0..0xFFFFFFFF，默认 0；仅传给 PowerWriter 固件，不发送到目标芯片）。
 - 支持 C++ 扁平参数风格、帮助文本与版本输出。
 - 支持 `--encrypt` 加密会话与 `tcp://host:port` 测试传输。
 - 支持 `--name-encoding auto|gbk|utf-8`，包含 GBK 工程名转换。
@@ -84,5 +89,6 @@ powerwriter_at_cli/
 
 - [CLI 参考](../../doc/CLI_REFERENCE.md)
 - [I2C 透传扩展设备端开发指南](../../doc/I2C_PASSTHROUGH_DEVICE.md)
+- [目标校验值读取扩展设备端开发指南](../../doc/TARGET_CHECKSUM_DEVICE.md)
 - [构建指南](../../doc/BUILDING.md)
 - [测试指南](../../doc/TESTING.md)

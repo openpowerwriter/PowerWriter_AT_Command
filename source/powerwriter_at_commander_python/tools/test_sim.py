@@ -42,6 +42,13 @@ from device_sim import (  # noqa: E402
     CMD_ERASE_TARGET,
     CMD_TARGET_RESET,
     CMD_GET_PROJECT_INFO,
+    CMD_READ_TARGET_CHECKSUM,
+    CMD_RSP_TARGET_CHECKSUM,
+    CHECKSUM_STATUS_OK,
+    CHECKSUM_STATUS_INVALID_PARAMETER,
+    CHECKSUM_STATUS_TIMEOUT,
+    CHECKSUM_STATUS_NOT_SUPPORTED,
+    CHECKSUM_STATUS_FAILED,
 )
 from renesas_i2c_sim import (  # noqa: E402
     CMD_I2C_TRANSFER,
@@ -82,6 +89,22 @@ def i2c_response_fields(frames):
         return None
     status, write_length, read_length = struct.unpack_from("<3I", prop, 0)
     return status, write_length, read_length, prop[12 : 12 + read_length]
+
+
+def target_checksum_response_fields(frames):
+    """Decode an ATCmdRspTargetChecksum (504) frame.
+
+    Returns (status, checksum) or None when malformed or the wrong command id.
+    """
+    if not frames or not frame_is_valid(frames[0]):
+        return None
+    length = struct.unpack_from("<I", frames[0], 4)[0]
+    if struct.unpack_from("<i", frames[0], 8)[0] != CMD_RSP_TARGET_CHECKSUM:
+        return None
+    prop = frames[0][16 : length - 4]
+    if len(prop) != 8:
+        return None
+    return struct.unpack_from("<II", prop, 0)
 
 
 def read_raw(connection, timeout=0.6):
@@ -320,6 +343,81 @@ def main():
               len(frames) == 1 and response is not None
               and response[0] == I2C_STATUS_INVALID_PARAMETER,
               "response=%r" % (response,))
+
+    # Target checksum extension (503/504): valid requests, malformed requests,
+    # failure statuses and timeout behavior.
+    checksum_cases = [
+        ("checksum-success", struct.pack("<II", 3000, 0x12345678),
+         CHECKSUM_STATUS_OK, 0x12345678),
+        ("checksum-default-timeout-index", struct.pack("<II", 0, 0),
+         CHECKSUM_STATUS_OK, 0x12345678),
+        ("checksum-truncated-request", b"\x00" * 4,
+         CHECKSUM_STATUS_INVALID_PARAMETER, 0),
+        ("checksum-timeout-too-large", struct.pack("<II", 120001, 0),
+         CHECKSUM_STATUS_INVALID_PARAMETER, 0),
+    ]
+    for name, argument, expected_status, expected_checksum in checksum_cases:
+        with open_connection(address) as connection:
+            connection.sendall(make_frame(CMD_READ_TARGET_CHECKSUM, argument))
+            raw = read_raw(connection)
+            frames, _ = split_frames(raw)
+            response = target_checksum_response_fields(frames)
+            check(name,
+                  len(frames) == 1 and response is not None
+                  and response[0] == expected_status
+                  and response[1] == expected_checksum,
+                  "response=%r" % (response,))
+
+    server.device.checksum_value = 0xCAFEBABE
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_READ_TARGET_CHECKSUM,
+                                      struct.pack("<II", 5000, 7)))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = target_checksum_response_fields(frames)
+        check("checksum-custom-value",
+              response == (CHECKSUM_STATUS_OK, 0xCAFEBABE),
+              "response=%r" % (response,))
+        check("checksum-index-recorded",
+              server.device.last_checksum_request
+              == {"timeout_ms": 5000, "index": 7},
+              "request=%r" % (server.device.last_checksum_request,))
+
+    server.device.checksum_status = CHECKSUM_STATUS_FAILED
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_READ_TARGET_CHECKSUM,
+                                      struct.pack("<II", 3000, 0)))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = target_checksum_response_fields(frames)
+        check("checksum-failed-status",
+              response == (CHECKSUM_STATUS_FAILED, 0),
+              "response=%r" % (response,))
+    server.device.checksum_status = CHECKSUM_STATUS_OK
+
+    server.device.checksum_enabled = False
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_READ_TARGET_CHECKSUM,
+                                      struct.pack("<II", 3000, 0)))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = target_checksum_response_fields(frames)
+        check("checksum-not-supported",
+              response == (CHECKSUM_STATUS_NOT_SUPPORTED, 0),
+              "response=%r" % (response,))
+    server.device.checksum_enabled = True
+
+    server.device.checksum_delay_ms = 30
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_READ_TARGET_CHECKSUM,
+                                      struct.pack("<II", 1, 0)))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = target_checksum_response_fields(frames)
+        check("checksum-timeout-status",
+              response == (CHECKSUM_STATUS_TIMEOUT, 0),
+              "response=%r" % (response,))
+    server.device.checksum_delay_ms = 0
 
     server.stop()
     if FAILURES:

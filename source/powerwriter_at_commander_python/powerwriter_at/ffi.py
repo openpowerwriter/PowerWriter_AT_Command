@@ -62,6 +62,7 @@ from .errors import (
     ATLibraryNotFound,
     PowerWriterATError,
     PowerWriterI2cError,
+    PowerWriterTargetChecksumError,
 )
 from .utils import resource_root
 from .models import (
@@ -386,6 +387,12 @@ def _configure(lib: ctypes.CDLL) -> None:
             c_uint32, c_uint32, c_uint32, POINTER(c_uint32),
         ]
         lib.powerwriter_at_bridge_i2c_read.restype = c_int
+    if hasattr(lib, "powerwriter_at_bridge_target_read_checksum"):
+        lib.powerwriter_at_bridge_target_read_checksum.argtypes = [
+            c_void_p, c_uint32, c_uint32, POINTER(c_uint32),
+            POINTER(c_uint32),
+        ]
+        lib.powerwriter_at_bridge_target_read_checksum.restype = c_int
 
 
 _library_cache: Optional[Tuple[ctypes.CDLL, Path]] = None
@@ -922,3 +929,27 @@ class Bridge:
             requested_length=requested_length,
             status=int(status.value),
         )
+
+    # ------------------------------------------------------------------
+    # Target checksum extension (ATCmdReadTargetChecksum = 503)
+    # ------------------------------------------------------------------
+    def target_read_checksum(self, timeout_ms: int = 0,
+                             index: int = 0) -> int:
+        """Read the 4-byte target checksum (extension command, chip-specific)."""
+        if not hasattr(self.library,
+                       "powerwriter_at_bridge_target_read_checksum"):
+            raise PowerWriterATError(
+                ATError.CMD,
+                "The loaded PowerWriter AT library does not support the "
+                "target checksum extension; rebuild the bridge library",
+            )
+        checksum = c_uint32(0)
+        status = c_uint32(0)
+        ok = self.library.powerwriter_at_bridge_target_read_checksum(
+            self._handle, int(timeout_ms), int(index),
+            byref(checksum), byref(status),
+        )
+        if not ok:
+            code = self.last_error() or int(ATError.CMD)
+            raise PowerWriterTargetChecksumError(code, status.value)
+        return int(checksum.value)

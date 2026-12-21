@@ -10,6 +10,7 @@ import { OnlinePanel } from "./components/OnlinePanel";
 import { OfflinePanel } from "./components/OfflinePanel";
 import { BroadcastPanel } from "./components/BroadcastPanel";
 import { I2CPanel } from "./components/I2CPanel";
+import { TargetChecksumPanel } from "./components/TargetChecksumPanel";
 import { WorkflowPanel } from "./components/WorkflowPanel";
 import { LogPanel } from "./components/LogPanel";
 import { SidebarResources } from "./components/Resources";
@@ -24,6 +25,7 @@ const tabs = [
   { id: "offline", label: "Offline Programming", icon: "offline-programming" },
   { id: "broadcast", label: "Broadcast", icon: "broadcast" },
   { id: "i2c", label: "I2C Pass-through", icon: "i2c" },
+  { id: "checksum", label: "Target Checksum", icon: "checksum" },
   { id: "workflow", label: "Sample Workflow", icon: "sample-workflow" },
 ] as const;
 
@@ -145,6 +147,7 @@ export default function App() {
                   {tab === "offline" && <OfflinePanel writer={writer} />}
                   {tab === "broadcast" && <BroadcastPanel writer={writer} />}
                   {tab === "i2c" && <I2CPanel writer={writer} />}
+                  {tab === "checksum" && <TargetChecksumPanel writer={writer} />}
                   {tab === "workflow" && <WorkflowPanel writer={writer} />}
                 </div>
               </div>

@@ -292,6 +292,52 @@ powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --access-address 0
 说明：RAM 模式每次最多 2048 字节分块；OTP 总长 16324 字节（含 CRC32），其后为 19 字节 FUSE 区
 （地址 16324）。示例中的命令只表达寄存器读写顺序，实际工程需要按芯片手册轮询状态并配合板级高压/时序控制。
 
+## 目标校验值读取（扩展命令）
+
+> [!WARNING]
+> 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+`target-checksum` 通过设备扩展命令 `ATCmdReadTargetChecksum`（503）/`ATCmdRspTargetChecksum`（504）
+读取目标芯片的 **4 字节校验值**。校验值算法/来源由设备固件与目标芯片约定（例如 CRC32 或厂商自定义校验和）。
+设备端实现见 [目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--timeout MS` | `3000` | 设备侧操作超时（ms），范围 `0`..`120000`；默认 3000 ms，填 `0` 使用设备默认值（3000 ms）；最大 120000 ms（2 分钟），可调 |
+| `--index N` | `0` | 设备侧辅助/通道索引，取值 `0`..`0xFFFFFFFF`；仅传给 PowerWriter 设备固件（例如一对多烧录器的通道号），**不发送到目标芯片**；其它固件可自用或忽略 |
+
+- 有效超时 = `--timeout` 非 0 时为其值，否则为 3000 ms；主机等待响应时间为 `5000 + 有效超时` ms
+  （默认 8000 ms，最大 125000 ms）。
+- 成功输出（`timeout` 为生效值）：
+
+```text
+Target checksum complete: 0x%08X, timeout=%u ms, index=%u
+```
+
+- 校验值按 4 字节无符号整数显示为 8 位大写十六进制（例如 `0xA1B2C3D4`）；协议承载为小端 uint32，
+  响应不包含 index。
+- `--index` 越界提示 `Target checksum index must be 0..0xFFFFFFFF`；`--timeout` 越界提示
+  `Target checksum timeout must be 0..120000 ms`，均不发送命令并以退出码 1 结束。
+- 设备返回的失败状态（`InvalidParameter`、`Timeout`、`Busy`、`NotSupported`、`Failed`）与主机侧错误
+  （旧固件未实现 503、响应畸形、传输错误等）会输出错误信息并以退出码 1 结束。
+- 仅特定设备/固件支持本扩展；未实现扩展的设备通常回复 `ATCmdStatusError(43)`，CLI 报告不支持。
+
+示例：
+
+```bash
+# 使用默认超时 3000 ms、默认 index 0
+powerwriter_at_cli_python --port COM23 target-checksum
+
+# 指定设备侧超时 4500 ms 与通道索引 42
+powerwriter_at_cli_python --port COM23 target-checksum --timeout 4500 --index 0x2A
+
+# 使用设备默认超时（0）与最大 index
+powerwriter_at_cli_python --port COM23 target-checksum --timeout 0 --index 0xFFFFFFFF
+
+# C++ 扁平参数等价写法
+powerwriter_at_cli_python --port COM23 -target-checksum -t 5000 -index 7
+```
+
 ## C++ 扁平风格参数
 
 为兼容旧版 C++ CLI，提供一套扁平参数：
@@ -309,6 +355,7 @@ powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --access-address 0
 | `-bcst -data TEXT \| -f FILE -dir usbtouart\|uarttousb [-kf B] [-wtrsp B] [-t MS]` | 广播 |
 | `-i2c-write -slave N [-access-address N] [-access-address-length N] [-tenbit] [-data HEX \| -f FILE] [-len N] [-clock KHZ] [-t MS] [-index N]` | I2C 写（扩展命令） |
 | `-i2c-read -slave N -s LENGTH [-access-address N] [-access-address-length N] [-tenbit] [-no-rs] [-clock KHZ] [-t MS] [-index N] [-o FILE]` | I2C 读（扩展命令） |
+| `-target-checksum [-t MS] [-index N]` | 读取目标芯片 4 字节校验值（扩展命令；`-t` 默认 3000，最大 120000，填 0 使用设备默认值） |
 | `-sleep -t MS` | 主机等待 |
 | `-scan` | 仅扫描 PowerWriter |
 | `-help`、`-h` | 扁平参数帮助 |
@@ -326,6 +373,7 @@ powerwriter_at_cli_python --port COM23 -i2c-write -slave 0x50 -access-address 0x
 powerwriter_at_cli_python --port COM23 -i2c-read -slave 0x50 -access-address 0x10 -s 4 -o readback.bin
 powerwriter_at_cli_python --port COM23 -i2c-write -slave 0x50 -access-address 0x10 -data A5 -index 2
 powerwriter_at_cli_python --port COM23 -i2c-read -slave 0x50 -access-address 0x10 -s 4 -index 2
+powerwriter_at_cli_python --port COM23 -target-checksum -t 5000 -index 2
 ```
 
 示例：

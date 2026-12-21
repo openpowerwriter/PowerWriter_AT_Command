@@ -248,6 +248,23 @@ POWERWRITER_AT_API int powerwriter_at_bridge_i2c_read(
     uint32_t *actual_length, uint32_t clock_khz, uint32_t timeout_ms,
     uint32_t index, uint32_t *status);
 
+/**
+ * @brief Read a 4-byte checksum value from the target chip.
+ *
+ * @param handle Bridge handle.
+ * @param timeout_ms Device-side operation timeout in ms, 0 = default
+ *                   (3000 ms), maximum 120000 ms.
+ * @param index Device-side auxiliary index (0..0xFFFFFFFF; default 0);
+ *              sent to PowerWriter firmware only, never to the target chip.
+ * @param checksum Optional output receiving the 4-byte checksum value
+ *                 (set to 0 on failure).
+ * @param status Optional output receiving the E_ATTargetChecksumStatus value.
+ * @return 1 when the device reported ATTargetChecksumStatusOk, 0 otherwise.
+ */
+POWERWRITER_AT_API int powerwriter_at_bridge_target_read_checksum(
+    void *handle, uint32_t timeout_ms, uint32_t index,
+    uint32_t *checksum, uint32_t *status);
+
 #ifdef __cplusplus
 }
 #endif

@@ -231,6 +231,66 @@ if (powerwriter_at_i2c_read(&g_channel, ATI2cFlagRepeatedStart, 0x50, 0x10, 1,
 - 设备端实现要点（校验、转发流程、状态码、示例与测试）见
   [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
 
+### 1.7 目标校验值读取扩展（503/504）
+
+> [!WARNING]
+> 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+协议核心在 `powerwriter_at_api.h` 提供业务 API 与状态文本函数：
+
+```c
+bool powerwriter_at_target_read_checksum(
+    S_ATChannel *ch,
+    uint32_t timeout_ms,
+    uint32_t index,
+    uint32_t *checksum,
+    E_ATTargetChecksumStatus *status);
+
+const char *powerwriter_at_target_checksum_status_text(
+    E_ATTargetChecksumStatus status);
+```
+
+调用示例：
+
+```c
+uint32_t checksum = 0;
+E_ATTargetChecksumStatus status = ATTargetChecksumStatusOk;
+
+/* timeout_ms=0 使用默认 3000 ms；index=2 为设备侧辅助/通道参数（不发送到目标芯片） */
+if (powerwriter_at_target_read_checksum(&g_channel, 3000, 2, &checksum, &status)) {
+    printf("Target checksum: 0x%08X\n", (unsigned int)checksum);
+} else {
+    E_ATCmdError error = powerwriter_at_last_error(&g_channel);
+    /* status 为 E_ATTargetChecksumStatus，error 为 E_ATCmdError */
+}
+```
+
+参数与边界（与 CLI/GUI 共用同一契约）：
+
+| 参数 | 取值范围 / 默认值 | 说明 |
+| --- | --- | --- |
+| `timeout_ms` | 0..120000；0 = 默认 3000 ms | 设备侧操作超时（ms），覆盖烧录器或目标芯片读取/计算校验值的全过程；主机等待超时 = `5000 + 有效超时` ms（默认 8000 ms，最大 125000 ms） |
+| `index` | uint32 `0..0xFFFFFFFF`；默认 `0` | 设备侧辅助/通道索引（不透明）：仅传给 PowerWriter 设备固件，不发送到目标芯片，不改变校验值计算；设备固件可自用或忽略，也可按自身策略返回 `InvalidParameter`/`NotSupported`。C API 参数类型为 `uint32_t`，任意取值均合法 |
+| `checksum` | 输出 4 字节校验值（uint32） | 成功时写入校验值；失败时置 0；不能为 NULL（否则 `lastError=ATErrorNullValue(44)`） |
+| `status` | 可选输出 `E_ATTargetChecksumStatus` | 成功为 `Ok(0)`；设备失败为对应状态；本地校验失败为 `InvalidParameter(1)`；传输失败按 `lastError` 映射 |
+
+- 请求固定 8 字节（`m_timeoutMs` 偏移 0、`m_index` 偏移 4），响应固定 8 字节（`m_status` 偏移 0、`m_checksum` 偏移 4），
+  `m_cmdSize = 8`，未加密/加密 `frameLength = 28`；504 响应不回显 index。
+- 有效超时 = `timeout_ms ? timeout_ms : 3000`。`timeout_ms > 120000` 时本地拒绝，不发送命令：
+  `status = ATTargetChecksumStatusInvalidParameter`，`lastError = ATErrorTargetChecksumInvalidParameter(107)`。
+- 仅在设备返回 `m_status == ATTargetChecksumStatusOk` 时 API 返回 `true` 并写出 `*checksum`；
+  其它设备状态返回 `false` 并将 `*checksum` 置 0。
+- 设备状态到 `lastError` 的映射：0→0、1→`ATErrorTargetChecksumInvalidParameter(107)`、
+  2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、4→`ATErrorTargetChecksumNotSupported(108)`、
+  5→`ATErrorTargetChecksumFailed(109)`、6/未知/畸形响应→`ATErrorPacket(39)`。
+- 设备未实现扩展（对 503 回复 `ATCmdStatusError(ATErrorCmd=43)`）：API 返回 `false`，
+  `status = ATTargetChecksumStatusNotSupported`，`lastError = ATErrorCmd(43)`。
+- 本地空 `checksum` 指针：`lastError = ATErrorNullValue(44)`，`status = InvalidParameter`。
+- 线程模型与 I2C 扩展相同：同一 `S_ATChannel` 上一次只能有一条命令在途；不要与其它 API 并发调用。
+- CLI/GUI 已实现 `target-checksum` / `-target-checksum`、Python `PowerWriterAT.target_read_checksum()` 与
+  Web `PowerWriterClient.targetReadChecksum()`；设备端实现要点、状态码与示例见
+  [目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
+
 ## 2. Python 集成
 
 ### 2.1 高层客户端
@@ -431,11 +491,14 @@ powerwriter_at_cli_python --port COM23 write 0x08001000 app.bin --verify -y
 | I2C 透传报 `NotSupported` | 设备/固件未实现扩展命令 501/502，或请求的 10 位地址/Repeated START/时钟不支持；联系技术支持确认 |
 | I2C 报 `AddressNack` / `AccessNack` / `DataNack` | 检查从机地址（未左移）、接线、上拉、访问地址前缀长度与从机是否就绪 |
 | I2C 报 `Timeout` | 检查从机是否拉低/时钟拉伸超时、总线是否被占用，必要时增大 `timeout`（最大 60000 ms） |
+| 目标校验值报 `NotSupported` | 设备/固件未实现扩展命令 503/504，或目标/芯片不支持该校验方式；联系技术支持确认 |
+| 目标校验值报 `Failed` / `Timeout` | 检查目标连接与供电；校验值由烧录器或目标芯片计算，必要时增大 `timeout`（默认 3000 ms，最大 120000 ms） |
 
 ## 6. 相关文档
 
 - [AT 协议](AT_PROTOCOL.md)
 - [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)
+- [目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)
 - [CLI 参考](CLI_REFERENCE.md)
 - [构建指南](BUILDING.md)
 - [测试指南](TESTING.md)

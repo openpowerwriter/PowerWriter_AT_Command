@@ -153,8 +153,10 @@ PowerWriter AT 默认关闭。请打开 PowerWriter 客户端软件，进入 **�
         // Extension command area (501+): chip/device-specific, not guaranteed
         // on all PowerWriter devices/firmware. Confirm support with technical
         // support before use.
-        ATCmdI2cTransfer = 501, // I2C pass-through transfer request (extension)
-        ATCmdRspI2cTransfer,    // I2C pass-through transfer response (extension)
+        ATCmdI2cTransfer = 501,        // I2C pass-through transfer request (extension)
+        ATCmdRspI2cTransfer,           // I2C pass-through transfer response (extension)
+        ATCmdReadTargetChecksum = 503, // Read target checksum request (extension)
+        ATCmdRspTargetChecksum,        // Read target checksum response (extension)
 
         // State instruction
         ATCmdStatusOK = (PW_ENUM_MAX - 100), // Status Ok
@@ -166,9 +168,11 @@ PowerWriter AT 默认关闭。请打开 PowerWriter 客户端软件，进入 **�
     } E_ATCmdType;
 ```
 
-其中 `PW_ENUM_MAX = INT32_MAX`；`ATCmdI2cTransfer = 501` 与 `ATCmdRspI2cTransfer = 502`
-为扩展命令，`ATCmdSleep = 500` 保持不变。具体协议字段与设备端实现见 1.4.5.2 节及
-[I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
+其中 `PW_ENUM_MAX = INT32_MAX`；`ATCmdI2cTransfer = 501`、`ATCmdRspI2cTransfer = 502`、
+`ATCmdReadTargetChecksum = 503`、`ATCmdRspTargetChecksum = 504` 为扩展命令，`ATCmdSleep = 500` 保持不变。
+具体协议字段与设备端实现见 1.4.5.2/1.4.5.3 节及
+[I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)、
+[目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
 
 > [!NOTE]
 >
@@ -936,6 +940,90 @@ ACK 失败 → `AccessNack`；其后的写数据 ACK 失败 → `DataNack`。
 空指针→`ATErrorNullValue(44)`；设备不支持命令回复 `ATCmdStatusError(ATErrorCmd=43)` 时输出状态
 `ATI2cStatusNotSupported` 并保留 `lastError = 43`。详细映射与响应负载示例见
 [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
+
+#### 1.4.5.3 目标校验值读取（扩展命令） {#ATCmdReadTargetChecksum}
+
+> [!WARNING]
+> 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+`ATCmdReadTargetChecksum = 503`（请求）与 `ATCmdRspTargetChecksum = 504`（响应）用于读取目标芯片的
+**4 字节校验值**，可指定设备侧操作超时与设备侧辅助/通道索引 `m_index`。未实现该扩展的设备可能返回
+`ATCmdStatusError`（`ATErrorCmd = 43`），主机将其识别为不支持。设备固件实现细节、状态码返回规则、超时与示例见
+[目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)；主机侧调用见
+[CLI 参考](CLI_REFERENCE.md) 与 [集成指南](INTEGRATION.md)。
+
+**调用参数**：`S_ATCmdReadTargetChecksum`（固定 8 字节属性，`m_cmdSize = 8`，小端，打包）：
+
+```c
+typedef struct S_ATCmdReadTargetChecksum
+{
+    uint32_t m_timeoutMs; /* 设备侧操作超时（ms）；0 = 默认 3000 ms，最大 120000 ms */
+    uint32_t m_index;     /* 设备侧辅助/通道索引 0..0xFFFFFFFF，默认 0；不发送到目标芯片 */
+} S_ATCmdReadTargetChecksum; /* sizeof = 8 */
+```
+
+- `m_timeoutMs` 为 `0..120000`；0 表示默认 3000 ms。该超时覆盖设备侧（烧录器或目标芯片）读取/计算校验值的
+  全过程；主机等待响应时间为 `5000 + 有效超时` ms（默认 8000 ms，最大 125000 ms）。
+- `m_index` 为设备侧辅助索引（uint32，完整范围 0..0xFFFFFFFF，默认 0）：仅传给 PowerWriter 设备固件
+  （例如多通道烧录器的通道索引），**绝不发送到目标芯片**，不改变校验值计算或响应布局；协议层接受任意
+  uint32，固件可按自身策略在开始操作前返回 `InvalidParameter`（1）或 `NotSupported`（4）。
+- 504 响应固定 8 字节，不包含也不回显 index。
+
+请求/响应帧长：属性 `cmdSize = 8`，未加密 `frameLength = 28`，AES 加密时载荷 16 字节已对齐，`frameLength = 28`。
+
+**命令返回**：`S_ATCmdRspTargetChecksum`（固定 8 字节属性，`m_cmdSize = 8`）：
+
+```c
+typedef struct S_ATCmdRspTargetChecksum
+{
+    uint32_t m_status;   /* E_ATTargetChecksumStatus 线值（设备返回 0..5） */
+    uint32_t m_checksum; /* 4 字节校验值（小端 uint32）；仅 m_status == 0 时有效，失败必须写 0 */
+} S_ATCmdRspTargetChecksum; /* sizeof = 8 */
+```
+
+- `m_status == 0`（OK）时 `m_checksum` 为 4 字节校验值；校验值本身可为 0；
+- `m_status != 0` 时 `m_checksum` 必须为 0；
+- 对格式合法的 503 请求，设备**始终**以 504 响应（包括超时/失败），不使用 `ATCmdStatusError` 表示校验失败；
+- 旧固件未实现 503 时按未知命令返回 `ATCmdStatusError(ATErrorCmd=43)`，主机识别为不支持。
+
+状态码 `E_ATTargetChecksumStatus`（`m_status` 线值）：
+
+| 数值 | 枚举名 | 含义 |
+| --- | --- | --- |
+| 0 | `ATTargetChecksumStatusOk` | 校验值读取成功 |
+| 1 | `ATTargetChecksumStatusInvalidParameter` | 请求参数非法（如 `m_timeoutMs > 120000`）或固件策略拒绝该 index |
+| 2 | `ATTargetChecksumStatusTimeout` | 校验值读取/计算超时 |
+| 3 | `ATTargetChecksumStatusBusy` | 资源忙，当前无法执行 |
+| 4 | `ATTargetChecksumStatusNotSupported` | 扩展/目标芯片/请求模式不支持 |
+| 5 | `ATTargetChecksumStatusFailed` | 目标未连接、读取或计算失败 |
+| 6 | `ATTargetChecksumStatusTransportError` | 仅主机使用（无有效响应/畸形响应）；设备不得返回 |
+| 2147483647 | `ATTargetChecksumStatusUnknown` | 仅主机使用（未知状态值）；设备不得返回 |
+
+主机 `E_ATCmdError` 在 `powerwriter_at_error.h` 末尾追加以下错误码（原有值不变）：
+
+| 数值 | 枚举名 | 含义 |
+| --- | --- | --- |
+| 107 | `ATErrorTargetChecksumInvalidParameter` | 目标校验值请求参数非法 |
+| 108 | `ATErrorTargetChecksumNotSupported` | 目标校验值扩展不支持 |
+| 109 | `ATErrorTargetChecksumFailed` | 目标校验值读取或计算失败 |
+
+主机状态映射：`m_status` 0→OK/`ATErrorNone`、1→107、2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、
+4→108、5→109、6 或未知/畸形响应→`ATErrorPacket(39)`；旧固件 `ATCmdStatusError(ATErrorCmd=43)` 映射为
+`NotSupported` 且保留 `lastError = 43`。详细映射与设备端流程见
+[目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
+
+示例（未加密、小端）：
+
+```text
+请求 timeoutMs=3000,index=0:
+  属性: B8 0B 00 00 00 00 00 00
+  帧:   50 57 41 54 1C 00 00 00 F7 01 00 00 08 00 00 00 B8 0B 00 00 00 00 00 00 73 50 9C 0D 28
+响应 status=0,checksum=0xA1B2C3D4:
+  属性: 00 00 00 00 D4 C3 B2 A1
+  帧:   50 57 41 54 1C 00 00 00 F8 01 00 00 08 00 00 00 00 00 00 00 D4 C3 B2 A1 32 F7 9F C9 28
+响应 status=5(Failed),checksum=0:
+  属性: 05 00 00 00 00 00 00 00
+```
 
 ### 1.4.6 调试指令{#debug}
 

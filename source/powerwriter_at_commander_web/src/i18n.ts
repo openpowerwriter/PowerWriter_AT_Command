@@ -461,6 +461,23 @@ const zhCN: Record<string, string> = {
   "I2C bus error": "I2C 总线错误",
   "I2C arbitration lost": "I2C 仲裁丢失",
   "I2C pass-through is not supported by this device/firmware or the requested mode/clock is unsupported": "当前设备/固件不支持 I2C 透传，或请求的模式/时钟不受支持",
+  "Target Checksum": "目标校验值",
+  "Extension command for specific chips only. Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.":
+    "扩展命令，仅适用于特定芯片。目标校验值读取仅在具备特定定制固件并面向特定定制芯片的 PowerWriter 设备上可用；使用前请与技术支持确认是否支持，并非所有设备都保证支持。",
+  "Checksum parameters": "校验值参数",
+  "Default 3000 ms, max 120000 ms; 0 selects the device default":
+    "默认 3000 ms，最大 120000 ms；填 0 使用设备默认值",
+  "Timeout must be 0..120000 ms": "超时必须为 0..120000 ms",
+  "Passed to PowerWriter only (e.g. channel index); not sent to the target chip":
+    "仅传递给 PowerWriter（例如通道索引）；不会发送到目标芯片",
+  "Read Target Checksum": "读取目标校验值",
+  "Target checksum status": "目标校验值状态",
+  "Target checksum complete: 0x{checksum} (timeout={timeout} ms, index={index})":
+    "目标校验值读取完成：0x{checksum}（超时={timeout} ms，Index={index}）",
+  "Target checksum read failed": "目标校验值读取失败",
+  "Checksum result": "校验值结果",
+  "Checksum value": "校验值",
+  "4-byte value (little-endian)": "4 字节值（小端序）",
 };
 
 const remoteDictionaries: Record<string, Record<string, string>> = {};

@@ -13,7 +13,13 @@ from __future__ import annotations
 
 from typing import Optional
 
-from .constants import ATError, describe_error, describe_i2c_status, error_name
+from .constants import (
+    ATError,
+    describe_error,
+    describe_i2c_status,
+    describe_target_checksum_status,
+    error_name,
+)
 
 
 class PowerWriterATError(Exception):
@@ -44,6 +50,21 @@ class PowerWriterI2cError(PowerWriterATError):
                 describe_error(code),
                 self.i2c_status,
                 describe_i2c_status(self.i2c_status),
+            )
+        super().__init__(code, message)
+
+
+class PowerWriterTargetChecksumError(PowerWriterATError):
+    """Target checksum reading failed; carries the detailed operation status."""
+
+    def __init__(self, code: int, checksum_status: int,
+                 message: Optional[str] = None) -> None:
+        self.checksum_status = int(checksum_status)
+        if message is None:
+            message = "%s [target checksum status %d: %s]" % (
+                describe_error(code),
+                self.checksum_status,
+                describe_target_checksum_status(self.checksum_status),
             )
         super().__init__(code, message)
 

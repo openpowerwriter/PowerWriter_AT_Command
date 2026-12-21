@@ -151,6 +151,17 @@ extern "C"
 		ATErrorI2cArbitrationLost,	/**< I2C arbitration lost. */
 		ATErrorI2cNotSupported,		/**< I2C pass-through or the requested mode/clock is unsupported. */
 
+		/**
+		 * @brief Target checksum extension errors.
+		 * @details These are extension-command errors; target checksum reading
+		 * is available only with specific custom firmware for specific custom
+		 * chips. Detailed operation status is also returned in
+		 * E_ATTargetChecksumStatus by powerwriter_at_target_read_checksum.
+		 */
+		ATErrorTargetChecksumInvalidParameter, /**< Target checksum request parameter is invalid. */
+		ATErrorTargetChecksumNotSupported,	   /**< Target checksum extension is not supported. */
+		ATErrorTargetChecksumFailed,		   /**< Target checksum reading or computation failed. */
+
 		_ATErrorMAX = PW_ENUM_MAX
 	} E_ATCmdError;
 

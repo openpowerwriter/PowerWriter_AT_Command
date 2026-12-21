@@ -122,6 +122,9 @@ namespace PowerWriterAT.Cli
             [104] = new ErrorEntry("ATErrorI2cBusError", "I2C bus error"),
             [105] = new ErrorEntry("ATErrorI2cArbitrationLost", "I2C arbitration lost"),
             [106] = new ErrorEntry("ATErrorI2cNotSupported", "I2C pass-through is not supported by this device/firmware or the requested mode/clock is unsupported"),
+            [107] = new ErrorEntry("ATErrorTargetChecksumInvalidParameter", "Invalid target checksum request parameter"),
+            [108] = new ErrorEntry("ATErrorTargetChecksumNotSupported", "Target checksum reading is not supported by this device/firmware"),
+            [109] = new ErrorEntry("ATErrorTargetChecksumFailed", "Target checksum reading or calculation failed"),
         };
     }
 }

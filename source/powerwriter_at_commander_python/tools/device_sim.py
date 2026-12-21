@@ -104,6 +104,18 @@ CMD_START_OFFLINE_WITH_BARCODE = 208
 CMD_FACTORY_RUN_SRAM_FW = 300
 CMD_FACTORY_RUN_FLASH_FW = 301
 CMD_BROADCAST = 400
+CMD_READ_TARGET_CHECKSUM = 503
+CMD_RSP_TARGET_CHECKSUM = 504
+
+# Target checksum status values (E_ATTargetChecksumStatus)
+CHECKSUM_STATUS_OK = 0
+CHECKSUM_STATUS_INVALID_PARAMETER = 1
+CHECKSUM_STATUS_TIMEOUT = 2
+CHECKSUM_STATUS_BUSY = 3
+CHECKSUM_STATUS_NOT_SUPPORTED = 4
+CHECKSUM_STATUS_FAILED = 5
+CHECKSUM_TIMEOUT_DEFAULT_MS = 3000
+CHECKSUM_TIMEOUT_MAX_MS = 120000
 
 # Error codes (E_ATCmdError)
 ERROR_NONE = 0
@@ -333,6 +345,23 @@ class Device:
                 raw = bytes.fromhex(memory_hex)
                 slave.memory[:len(raw)] = raw[:slave.memory_size]
             self.i2c_bus.add_slave(slave)
+
+        # Target checksum extension (503/504). The default scenario supports
+        # the extension and returns a fixed 4-byte checksum value.
+        checksum_scenario = scenario.get("checksum", {})
+        checksum_enabled = checksum_scenario.get("enabled", True)
+        checksum_value = checksum_scenario.get("value", 0x12345678)
+        if isinstance(checksum_value, str):
+            checksum_value = int(checksum_value, 0)
+        checksum_status = checksum_scenario.get("status", 0)
+        if isinstance(checksum_status, str):
+            checksum_status = int(checksum_status, 0)
+        checksum_delay_ms = checksum_scenario.get("delay_ms", 0)
+        self.checksum_enabled = bool(checksum_enabled)
+        self.checksum_value = int(checksum_value) & 0xFFFFFFFF
+        self.checksum_status = int(checksum_status)
+        self.checksum_delay_ms = float(checksum_delay_ms)
+        self.last_checksum_request = None
 
     # ------------------------------------------------------------------
     # Command handling
@@ -630,6 +659,34 @@ class Device:
                     index=request["index"],
                 )
             return [make_frame(CMD_RSP_I2C_TRANSFER, pack_i2c_response(result))]
+
+        if command == CMD_READ_TARGET_CHECKSUM:
+            # Extension command (chip-specific target checksum reading). For a
+            # valid request the response always uses ATCmdRspTargetChecksum.
+            if len(argument) < 8:
+                return [make_frame(CMD_RSP_TARGET_CHECKSUM, struct.pack(
+                    "<II", CHECKSUM_STATUS_INVALID_PARAMETER, 0))]
+            timeout_ms, index = struct.unpack_from("<II", argument, 0)
+            self.last_checksum_request = {
+                "timeout_ms": timeout_ms,
+                "index": index,
+            }
+            if not self.checksum_enabled:
+                return [make_frame(CMD_RSP_TARGET_CHECKSUM, struct.pack(
+                    "<II", CHECKSUM_STATUS_NOT_SUPPORTED, 0))]
+            if timeout_ms > CHECKSUM_TIMEOUT_MAX_MS:
+                return [make_frame(CMD_RSP_TARGET_CHECKSUM, struct.pack(
+                    "<II", CHECKSUM_STATUS_INVALID_PARAMETER, 0))]
+            effective_timeout = timeout_ms or CHECKSUM_TIMEOUT_DEFAULT_MS
+            if self.checksum_delay_ms > 0:
+                time.sleep(self.checksum_delay_ms / 1000.0)
+                if self.checksum_delay_ms > effective_timeout:
+                    return [make_frame(CMD_RSP_TARGET_CHECKSUM, struct.pack(
+                        "<II", CHECKSUM_STATUS_TIMEOUT, 0))]
+            status = self.checksum_status
+            value = self.checksum_value if status == CHECKSUM_STATUS_OK else 0
+            return [make_frame(CMD_RSP_TARGET_CHECKSUM, struct.pack(
+                "<II", status, value))]
 
         return [status_error(ERROR_CMD)]
 

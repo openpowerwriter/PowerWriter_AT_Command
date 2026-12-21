@@ -32,14 +32,17 @@ from .constants import (
     OutputVext,
     ResetType,
     SwitchReloadType,
+    TargetChecksumStatus,
     describe_error,
     describe_i2c_status,
+    describe_target_checksum_status,
 )
 from .errors import (
     ATLibraryLoadError,
     ATLibraryNotFound,
     PowerWriterATError,
     PowerWriterI2cError,
+    PowerWriterTargetChecksumError,
 )
 from .ffi import Bridge, arch_tags, library_names, load_library, platform_tag
 from .models import (
@@ -64,6 +67,7 @@ __all__ = [
     "PowerWriterAT",
     "PowerWriterATError",
     "PowerWriterI2cError",
+    "PowerWriterTargetChecksumError",
     "ATLibraryNotFound",
     "ATLibraryLoadError",
     "ATError",
@@ -78,8 +82,10 @@ __all__ = [
     "OBUpdateType",
     "ResetType",
     "SwitchReloadType",
+    "TargetChecksumStatus",
     "describe_error",
     "describe_i2c_status",
+    "describe_target_checksum_status",
     "WriterInfo",
     "WriterConfig",
     "TargetChipID",

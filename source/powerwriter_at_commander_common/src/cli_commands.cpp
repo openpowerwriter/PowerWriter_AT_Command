@@ -1648,6 +1648,63 @@ static int command_i2c_read(const CliOptions& options, PowerWriterDevice& device
     return 0;
 }
 
+/**
+ * @brief Validate target checksum options before opening the device.
+ *
+ * @return -1 on success, or 1 after printing the error to stderr.
+ */
+static int powerwriter_checksum_prepare(CliOptions& options)
+{
+    int64_t timeout_ms = (int64_t)POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS;
+    int64_t index = (int64_t)POWERWRITER_AT_TARGET_CHECKSUM_INDEX_DEFAULT;
+    if (!powerwriter_i2c_read_number(options, "timeout", timeout_ms, timeout_ms) ||
+        !powerwriter_i2c_read_number(options, "index", index, index)) {
+        fprintf(stderr, "Invalid target checksum option value\n");
+        return 1;
+    }
+    if (timeout_ms < 0 ||
+        timeout_ms > (int64_t)POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS) {
+        fprintf(stderr, "Target checksum timeout must be 0..%d ms\n",
+                POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS);
+        return 1;
+    }
+    if (index < 0 || index > 0xFFFFFFFFLL) {
+        fprintf(stderr, "Target checksum index must be 0..0xFFFFFFFF\n");
+        return 1;
+    }
+    options.checksum.timeout_ms = timeout_ms;
+    options.checksum.index = index;
+    options.checksum.prepared = true;
+    return -1;
+}
+
+/** @brief Read the target chip 4-byte checksum through the extension command. */
+static int command_target_checksum(const CliOptions& options,
+                                   PowerWriterDevice& device)
+{
+    const PowerWriterTargetChecksumState& state = options.checksum;
+    uint32_t checksum = 0;
+    E_ATTargetChecksumStatus status = ATTargetChecksumStatusOk;
+    if (!powerwriter_at_target_read_checksum(
+            &device.channel, (uint32_t)state.timeout_ms,
+            (uint32_t)state.index, &checksum, &status)) {
+        return powerwriter_fail(device, "target checksum");
+    }
+    uint32_t effective_timeout =
+        state.timeout_ms != 0 ? (uint32_t)state.timeout_ms
+                              : (uint32_t)POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS;
+    char log_text[160];
+    snprintf(log_text, sizeof(log_text),
+             "Target checksum: 0x%08X timeout=%u ms index=0x%X",
+             (unsigned int)checksum, (unsigned int)effective_timeout,
+             (unsigned int)state.index);
+    powerwriter_log(options, "info", log_text);
+    printf("Target checksum complete: 0x%08X, timeout=%u ms, index=%u\n",
+           (unsigned int)checksum, (unsigned int)effective_timeout,
+           (unsigned int)state.index);
+    return 0;
+}
+
 static int command_factory(const CliOptions& options, PowerWriterDevice& device)
 {
     std::string which = powerwriter_value(options, "which", "sram");
@@ -2738,7 +2795,8 @@ static bool powerwriter_is_cpp_flag(const std::string& token)
 {
     static const char* flags[] = {
         "-info", "-cfg", "-setcfg", "-setbaud", "-connect", "-status", "-cid",
-        "-read", "-erase", "-write", "-i2c-write", "-i2c-read", "-read-ob",
+        "-read", "-erase", "-write", "-i2c-write", "-i2c-read",
+        "-target-checksum", "-read-ob",
         "-write-vob", "-write-uob", "-reset", "-prj-info", "-prj-ld", "-prj-sw",
         "-prj-dis", "-start", "-barcode-start", "-offline-status",
         "-factory-sram-fw", "-factory-flash-fw", "-bcst", "-sleep", "-scan",
@@ -2886,6 +2944,10 @@ static const PowerWriterOptionSpec g_powerwriter_i2c_read_options[] = {
     {"index", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
     {"output", "-o", nullptr, nullptr, PowerWriterArgKind::Text, nullptr, false},
 };
+static const PowerWriterOptionSpec g_powerwriter_target_checksum_options[] = {
+    {"timeout", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"index", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+};
 static const PowerWriterOptionSpec g_powerwriter_erase_options[] = {
     {"timeout", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerBase10, nullptr, false},
     {"yes", "-y", nullptr, nullptr, PowerWriterArgKind::Flag, nullptr, false},
@@ -2998,6 +3060,8 @@ static const PowerWriterCommandSpec g_powerwriter_command_specs[] = {
      true},
     {"i2c-read", POWERWRITER_OPTIONS(g_powerwriter_i2c_read_options), nullptr, 0, false,
      false},
+    {"target-checksum", POWERWRITER_OPTIONS(g_powerwriter_target_checksum_options), nullptr,
+     0, false, false},
     {"write-prepare", nullptr, 0,
      POWERWRITER_POSITIONALS(g_powerwriter_write_prepare_positionals), false, false},
     {"erase", POWERWRITER_OPTIONS(g_powerwriter_erase_options), nullptr, 0, false, false},
@@ -3035,7 +3099,7 @@ static const PowerWriterCommandSpec g_powerwriter_command_specs[] = {
 static const char* const g_powerwriter_command_choices[] = {
     "list", "doctor", "about", "guide", "info", "config-get", "config-set",
     "set-baud", "connect", "status", "id", "read", "write", "i2c-write",
-    "i2c-read", "write-prepare", "erase", "erase-sector", "ob-read",
+    "i2c-read", "target-checksum", "write-prepare", "erase", "erase-sector", "ob-read",
     "ob-write-vendor", "ob-write-user", "reset", "project-info", "project-load",
     "project-disable", "offline-start", "offline-start-with-barcode",
     "barcode-start", "offline-status", "project-switch", "broadcast",
@@ -3480,6 +3544,12 @@ static int powerwriter_precheck_command(CliOptions& options)
             return result;
         }
     }
+    if (command == "target-checksum") {
+        int result = powerwriter_checksum_prepare(options);
+        if (result >= 0) {
+            return result;
+        }
+    }
     if (command == "read") {
         int64_t size = 0;
         if (options.positional.size() >= 2) {
@@ -3812,6 +3882,8 @@ static int powerwriter_dispatch(CliOptions options)
     if (command == "write") return command_write(options, device);
     if (command == "i2c-write") return command_i2c_write(options, device);
     if (command == "i2c-read") return command_i2c_read(options, device);
+    if (command == "target-checksum")
+        return command_target_checksum(options, device);
     if (command == "write-prepare") return command_write_prepare(options, device);
     if (command == "erase") return command_erase(options, device);
     if (command == "erase-sector") return command_erase_sector(options, device);
@@ -4153,6 +4225,20 @@ static int powerwriter_run_cpp(const CliOptions& options)
             adjusted.values.erase("output");
         }
         return powerwriter_dispatch(powerwriter_cpp_options(adjusted, "i2c-read"));
+    }
+    if (flag == "-target-checksum") {
+        int64_t timeout_ms = (int64_t)POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS;
+        int64_t index = (int64_t)POWERWRITER_AT_TARGET_CHECKSUM_INDEX_DEFAULT;
+        if (!powerwriter_cpp_int64(
+                adjusted, "timeout", timeout_ms, timeout_ms, "t") ||
+            !powerwriter_cpp_int64(
+                adjusted, "index", index, index, "index")) {
+            return 1;
+        }
+        adjusted.values["timeout"] = std::to_string(timeout_ms);
+        adjusted.values["index"] = std::to_string(index);
+        return powerwriter_dispatch(
+            powerwriter_cpp_options(adjusted, "target-checksum"));
     }
     if (flag == "-read-ob") {
         return powerwriter_dispatch(powerwriter_cpp_options(adjusted, "ob-read"));

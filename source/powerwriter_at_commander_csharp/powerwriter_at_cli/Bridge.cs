@@ -244,6 +244,11 @@ namespace PowerWriterAT.Cli
             out uint actualLength, uint clockKhz, uint timeoutMs, uint index,
             out uint status);
 
+        /// <summary>Read the target chip 4-byte checksum through the extension command.</summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int powerwriter_at_bridge_target_read_checksum(
+            IntPtr handle, uint timeoutMs, uint index, out uint checksum, out uint status);
+
         internal static string FixedString(byte* data, int size)
         {
             int length = 0;

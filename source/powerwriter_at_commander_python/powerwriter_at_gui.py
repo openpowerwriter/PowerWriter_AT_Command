@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import queue
 import secrets
+import struct
 import sys
 import threading
 import time
@@ -59,6 +60,7 @@ from powerwriter_at.constants import (
     CLOCK_LABELS,
     ERASE_TYPE_LABELS,
     I2C_EXTENSION_NOTICE,
+    TARGET_CHECKSUM_EXTENSION_NOTICE,
     OB_UPDATE_LABELS,
     POWERWRITER_AT_I2C_CLOCK_MAX_KHZ,
     POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS,
@@ -70,6 +72,10 @@ from powerwriter_at.constants import (
     POWERWRITER_AT_I2C_PAGE_SIZE,
     POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES,
     POWERWRITER_AT_I2C_TIMEOUT_MAX_MS,
+    POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS,
+    POWERWRITER_AT_TARGET_CHECKSUM_INDEX_DEFAULT,
+    POWERWRITER_AT_TARGET_CHECKSUM_INDEX_MAX,
+    POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS,
     RESET_TYPE_LABELS,
     VEXT_LABELS,
 )
@@ -889,6 +895,8 @@ class PowerWriterGui:
         self._render_project_state()
         if hasattr(self, "i2c_write_hex_text"):
             self._update_i2c_write_data_info(reset_page=False)
+        if hasattr(self, "checksum_status_var"):
+            self._render_checksum_status()
         if self.client is not None:
             self.info_vars["encrypt"].set(
                 self._t("Enabled") if self.client.encrypt else self._t("Disabled"))
@@ -1070,6 +1078,18 @@ class PowerWriterGui:
         self.i2c_page_var = tk.DoubleVar(value=0)
         self.i2c_page_label_var = tk.StringVar(value="Page 1 / 1")
 
+        # Target checksum extension (chip-specific)
+        self.checksum_timeout_var = tk.StringVar(
+            value=str(POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS))
+        self.checksum_index_var = tk.StringVar(
+            value=str(POWERWRITER_AT_TARGET_CHECKSUM_INDEX_DEFAULT))
+        self.checksum_value_var = tk.StringVar(value="-")
+        self.checksum_bytes_var = tk.StringVar(value="-")
+        self.checksum_status_var = tk.StringVar(value="Not read yet")
+        self._target_checksum_value: int | None = None
+        self._checksum_status_template = "Not read yet"
+        self._checksum_status_args: tuple = ()
+
         self.show_frames_var = tk.BooleanVar(value=False)
         self.status_var = tk.StringVar(value="Ready")
 
@@ -1141,6 +1161,7 @@ class PowerWriterGui:
         self._build_project_tab()
         self._build_broadcast_tab()
         self._build_i2c_tab()
+        self._build_checksum_tab()
         self._build_demo_tab()
 
         self._i18n_combos = [
@@ -1762,6 +1783,69 @@ class PowerWriterGui:
                                 sticky="nsew", pady=(4, 0))
         self._update_i2c_write_data_info()
 
+    def _build_checksum_tab(self) -> None:
+        tab = ttk.Frame(self.notebook, padding=8)
+        self.notebook.add(tab, text="Target Checksum")
+        tab.columnconfigure(0, weight=1)
+        tab.rowconfigure(2, weight=1)
+
+        ttk.Label(
+            tab, text=TARGET_CHECKSUM_EXTENSION_NOTICE, style="Bad.TLabel",
+            wraplength=1100, justify="left")\
+            .grid(row=0, column=0, sticky="ew", pady=(0, 8))
+
+        parameters = ttk.LabelFrame(tab, text="Checksum Parameters", padding=8)
+        parameters.grid(row=1, column=0, sticky="ew", pady=(0, 8))
+
+        ttk.Label(parameters, text="Timeout (ms):")\
+            .grid(row=0, column=0, sticky="w")
+        ttk.Entry(parameters, textvariable=self.checksum_timeout_var, width=10)\
+            .grid(row=0, column=1, sticky="w", padx=(4, 12))
+        ttk.Label(parameters, text="Device index:")\
+            .grid(row=0, column=2, sticky="w")
+        ttk.Entry(parameters, textvariable=self.checksum_index_var, width=12)\
+            .grid(row=0, column=3, sticky="w", padx=(4, 12))
+        self.checksum_read_button = ttk.Button(
+            parameters, text="Read Target Checksum",
+            command=self._target_checksum_read)
+        self.checksum_read_button.grid(row=0, column=4, sticky="w")
+
+        ttk.Label(
+            parameters,
+            text="Default: timeout 3000 ms, max 120000 ms "
+                 "(0 selects the device default); index 0..0xFFFFFFFF.",
+            style="Hint.TLabel")\
+            .grid(row=1, column=0, columnspan=5, sticky="w", pady=(6, 0))
+        ttk.Label(
+            parameters,
+            text="Index is passed to PowerWriter only "
+                 "(e.g. channel index), not sent to the target chip.",
+            style="Hint.TLabel")\
+            .grid(row=2, column=0, columnspan=5, sticky="w", pady=(2, 0))
+
+        result = ttk.LabelFrame(tab, text="Checksum Result", padding=8)
+        result.grid(row=2, column=0, sticky="nsew")
+        result.columnconfigure(1, weight=1)
+
+        ttk.Label(result, text="Checksum value:")\
+            .grid(row=0, column=0, sticky="w")
+        ttk.Label(
+            result, textvariable=self.checksum_value_var,
+            font=("Consolas", 16, "bold"))\
+            .grid(row=0, column=1, sticky="w", padx=(12, 0))
+        ttk.Label(result, text="4-byte value (little-endian):")\
+            .grid(row=1, column=0, sticky="w", pady=(8, 0))
+        ttk.Label(
+            result, textvariable=self.checksum_bytes_var,
+            font=("Consolas", 12))\
+            .grid(row=1, column=1, sticky="w", padx=(12, 0), pady=(8, 0))
+        self.checksum_status_label = ttk.Label(
+            result, textvariable=self.checksum_status_var,
+            style="Hint.TLabel", wraplength=1100, justify="left")
+        self.checksum_status_label._i18n_skip = True
+        self.checksum_status_label.grid(
+            row=2, column=0, columnspan=2, sticky="w", pady=(12, 0))
+
     def _build_demo_tab(self) -> None:
         tab = ttk.Frame(self.notebook, padding=12)
         self.notebook.add(tab, text="Sample Workflow")
@@ -1920,6 +2004,9 @@ class PowerWriterGui:
             self.i2c_save_button.configure(
                 state="normal" if self._last_i2c_read and not self.busy
                 else "disabled")
+        if hasattr(self, "checksum_read_button"):
+            self.checksum_read_button.configure(
+                state="normal" if connected and not self.busy else "disabled")
 
     def _set_conn_status(self, template: str, *args, ok: bool = False,
                          busy: bool = False) -> None:
@@ -3366,6 +3453,84 @@ class PowerWriterGui:
             return
         self._append_log(
             "info", self._t("Saved %d bytes to %s", len(data), path))
+
+    # ==================================================================
+    # Target checksum extension (chip-specific)
+    # ==================================================================
+    def _render_checksum_status(self) -> None:
+        self.checksum_status_var.set(
+            self._t(self._checksum_status_template, *self._checksum_status_args))
+
+    def _set_checksum_status(self, template: str, *args) -> None:
+        self._checksum_status_template = template
+        self._checksum_status_args = args
+        self._render_checksum_status()
+
+    def _target_checksum_read(self) -> None:
+        if self.client is None or not self.client.is_open:
+            messagebox.showwarning(
+                self._t("Not connected"),
+                self._t("Connect the PowerWriter device first"))
+            return
+        try:
+            timeout_ms = (
+                POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS
+                if not self.checksum_timeout_var.get().strip()
+                else self._parse_target_int(self.checksum_timeout_var, "Timeout"))
+            index = (
+                POWERWRITER_AT_TARGET_CHECKSUM_INDEX_DEFAULT
+                if not self.checksum_index_var.get().strip()
+                else self._parse_target_int(
+                    self.checksum_index_var, "Device index"))
+        except ValueError as exc:
+            messagebox.showerror(self._t("Invalid parameter"), str(exc))
+            return
+        if not 0 <= timeout_ms <= POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS:
+            messagebox.showerror(
+                self._t("Invalid parameter"),
+                self._t("Target checksum timeout must be 0..%d ms",
+                        POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS))
+            return
+        if not 0 <= index <= POWERWRITER_AT_TARGET_CHECKSUM_INDEX_MAX:
+            messagebox.showerror(
+                self._t("Invalid parameter"),
+                self._t("Target checksum index must be 0..0x%X",
+                        POWERWRITER_AT_TARGET_CHECKSUM_INDEX_MAX))
+            return
+        effective_timeout = (
+            timeout_ms if timeout_ms
+            else POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS)
+        self._target_checksum_value = None
+        self.checksum_value_var.set("-")
+        self.checksum_bytes_var.set("-")
+        self._set_checksum_status("Reading...")
+
+        def task():
+            try:
+                checksum = self.client.target_read_checksum(
+                    timeout_ms=timeout_ms, index=index)
+            except Exception:
+                self._post(lambda: self._set_checksum_status(
+                    "Target checksum read failed"))
+                raise
+            self._post(
+                lambda value=checksum, timeout=effective_timeout, idx=index:
+                self._target_checksum_succeeded(value, timeout, idx))
+
+        self._run(task)
+
+    def _target_checksum_succeeded(self, checksum: int,
+                                   effective_timeout: int, index: int) -> None:
+        value = int(checksum) & 0xFFFFFFFF
+        self._target_checksum_value = value
+        self.checksum_value_var.set("0x%08X" % value)
+        self.checksum_bytes_var.set(
+            " ".join("%02X" % byte for byte in struct.pack("<I", value)))
+        template = ("Target checksum complete: 0x%08X "
+                    "(timeout=%d ms, index=%u)")
+        self._set_checksum_status(template, value, effective_timeout, index)
+        self._append_log(
+            "info", self._t(template, value, effective_timeout, index))
 
     # ==================================================================
     # Sample workflow

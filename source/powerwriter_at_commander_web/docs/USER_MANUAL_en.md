@@ -5,6 +5,8 @@
 
 > [!WARNING]
 > Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+>
+> Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 PowerWriter AT Web is a browser client for the PowerWriter® AT interface. It uses the Web Serial API and does not require Python, .NET, or a local service.
 
@@ -56,6 +58,8 @@ Auto reconnect also retries after a physical replug. With multiple authorized de
 - **Broadcast**: text or hex data, direction, full-frame option, wait for response.
 - **I2C**: extension command I2C read/write page with warning banner, shared parameters (including the
   device-side Index), hex input, binary file loading, hex dump buffer and binary save (see below).
+- **Target Checksum**: extension command page to read the target chip's 4-byte checksum value with
+  warning banner, Timeout (default 3000 ms, max 120000 ms) and device-side Index (see below).
 - **Sample Workflow**: safe and destructive full workflows with batch settings.
 
 ## I2C pass-through (extension command)
@@ -126,6 +130,61 @@ Limitations and notes:
 - Demo/mock mode (`?demo=1`) and automated tests only verify the UI and protocol flow and are not hardware
   validation; real I2C bus behavior must be validated on a real device that supports the extension.
 
+## Target checksum (extension command)
+
+> [!WARNING]
+> Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
+The left sidebar includes a **Target Checksum** tab. Deep links are supported: `?tab=checksum` opens the
+Target Checksum page directly (for example `https://<site>/?tab=checksum`; it can be combined with
+`?demo=1`, `?theme=dark`, etc.).
+
+A fixed warning banner at the top of the page states the extension restriction. Confirm that the PowerWriter
+device firmware supports extension commands 503/504 before use; unsupported devices report NotSupported.
+The page reads the target chip's **4-byte checksum value**. The checksum algorithm/source is defined by the
+device firmware and target chip (for example CRC32 or a vendor-defined checksum); the protocol does not fix it.
+
+Page layout:
+
+- **Timeout (ms)**: device-side operation timeout, default `3000`, range `0..120000` (2 minutes); `0` selects
+  the device default (3000 ms). The programmer or target chip may compute the checksum, so a longer timeout
+  can be selected when needed.
+- **Index**: device-side auxiliary/channel index, default `0`, range `0..0xFFFFFFFF` (decimal or `0x` hex).
+  Passed to PowerWriter firmware only (for example a channel index on a multi-channel programmer;
+  device-defined semantics), never sent to the target chip, and does not change the checksum algorithm.
+  Out-of-range values show `Index must be 0..0xFFFFFFFF`.
+- **Read Target Checksum**: read button; disabled while disconnected, busy, or while parameters are invalid.
+- **Checksum result**: **Checksum value** shows 8 uppercase hexadecimal digits (for example `0xA1B2C3D4`);
+  shows `-` before reading or on failure. **4-byte value (little-endian)** shows the 4 bytes in protocol
+  little-endian order (for example `D4 C3 B2 A1`).
+- **Status and errors**: invalid parameters, timeout, busy, not supported, target read/computation failure
+  or malformed responses appear in the UI and are logged (including the error code and target checksum
+  status); enable communication-frame logging to see raw TX/RX frame bytes.
+
+Typical steps:
+
+1. Connect a device whose firmware supports the target checksum extension (or open `?demo=1` to exercise
+   the UI and protocol flow with the built-in simulated device).
+2. Select the **Target Checksum** tab (or open the page with `?tab=checksum`) and read the warning banner.
+3. Confirm or edit Timeout (default `3000` ms, max `120000` ms; `0` selects the device default) and Index
+   (default `0`).
+4. Click **Read Target Checksum** and wait for the 4-byte checksum value and little-endian byte display.
+5. On failure, use the page error and log entries to diagnose invalid parameter, timeout, busy, not
+   supported, or target read/computation failure.
+
+Limitations and notes:
+
+- The checksum is a 4-byte unsigned 32-bit value (0..0xFFFFFFFF), shown as 8 uppercase hexadecimal digits;
+  it is carried as a little-endian uint32 on the wire.
+- Default timeout 3000 ms, max 120000 ms; host wait time is `5000 + effective timeout` ms (default 8000 ms,
+  max 125000 ms).
+- Index is device-side metadata for PowerWriter firmware only; it is never sent to the target chip and the
+  response does not echo it.
+- Only specific devices/firmware support the extension; not guaranteed on all devices.
+- Demo/mock mode (`?demo=1`) and automated tests only verify the UI and protocol flow and are not hardware
+  validation; real target-chip checksum reading must be validated on a real device that supports the
+  extension.
+
 ## Log
 The log dock is fixed at the bottom of the right content area and stays visible while switching pages. It follows the Python GUI format `[time] [level] message` and colors each line by level: debug gray, info text color, warning orange, and error red. New entries scroll into view automatically. The toolbar can show communication frames, save the visible log, or clear it. When communication frames are shown, TX/RX entries include the complete raw frame bytes in hexadecimal for PLC or other binary-sequence integrations.
 
@@ -140,10 +199,12 @@ The log dock is fixed at the bottom of the right content area and stays visible 
 - The I2C pass-through extension is available only on specific device firmware; one protocol transfer is limited to
   256 bytes, loaded files are sent automatically in 256-byte pages, direct input and reads are not split, and writes
   take effect immediately.
+- Target checksum reading is an extension available only on specific device firmware; default timeout 3000 ms,
+  max 120000 ms, and Index is passed to PowerWriter firmware only (never to the target chip).
 
 ## Demo mode
 
-Open `?demo=1` to connect a built-in simulated device. Demo mode verifies the UI and protocol flow but is not a hardware test; this also applies to the I2C page.
+Open `?demo=1` to connect a built-in simulated device. Demo mode verifies the UI and protocol flow but is not a hardware test; this also applies to the I2C page and the Target Checksum page.
 
 ## Build and test
 

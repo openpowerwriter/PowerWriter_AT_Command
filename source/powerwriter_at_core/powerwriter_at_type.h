@@ -87,13 +87,15 @@ extern "C"
 		 * @brief Extension command area (501+).
 		 * @details Extension commands provide chip/device-specific
 		 * capabilities and are not guaranteed to be available on every
-		 * PowerWriter device. I2C pass-through is currently provided only by
-		 * specific custom firmware for specific custom chips.
-		 * Confirm support with technical support before relying on these
-		 * commands.
+		 * PowerWriter device. I2C pass-through (501/502) and target checksum
+		 * reading (503/504) are provided only by specific custom firmware for
+		 * specific custom chips. Confirm support with technical support before
+		 * relying on these commands.
 		 */
-		ATCmdI2cTransfer = 501,	/**< I2C pass-through transfer request (extension). */
-		ATCmdRspI2cTransfer,	/**< I2C pass-through transfer response (extension). */
+		ATCmdI2cTransfer = 501,			/**< I2C pass-through transfer request (extension). */
+		ATCmdRspI2cTransfer,			/**< I2C pass-through transfer response (extension). */
+		ATCmdReadTargetChecksum = 503,	/**< Read target checksum request (extension). */
+		ATCmdRspTargetChecksum,			/**< Read target checksum response (extension). */
 
 		// State instruction
 		ATCmdStatusOK = (PW_ENUM_MAX - 100), // Status Ok
@@ -513,6 +515,67 @@ extern "C"
 	CHECK_STRUCT_SIZE(S_ATCmdI2cTransfer, 36 + POWERWRITER_AT_I2C_PAGE_SIZE);
 	CHECK_STRUCT_SIZE(S_ATCmdRspI2cTransfer, 12 + POWERWRITER_AT_I2C_PAGE_SIZE);
 
+	/**
+	 * @brief Operation status returned by the target checksum extension.
+	 *
+	 * @details Values 0..5 are wire values carried in
+	 * S_ATCmdRspTargetChecksum::m_status. ATTargetChecksumStatusTransportError
+	 * and ATTargetChecksumStatusInvalidParameter are also used by the host API
+	 * for failures that happen before a valid device response is available.
+	 * Device firmware must not return ATTargetChecksumStatusTransportError (6)
+	 * or ATTargetChecksumStatusUnknown.
+	 */
+	typedef enum E_ATTargetChecksumStatus
+	{
+		ATTargetChecksumStatusOk = 0,				/**< Checksum read completed successfully. */
+		ATTargetChecksumStatusInvalidParameter = 1,	/**< Request parameter is out of range or inconsistent. */
+		ATTargetChecksumStatusTimeout = 2,			/**< Checksum operation timed out. */
+		ATTargetChecksumStatusBusy = 3,				/**< Target/programmer resource is busy. */
+		ATTargetChecksumStatusNotSupported = 4,		/**< Target checksum extension or requested mode is unsupported. */
+		ATTargetChecksumStatusFailed = 5,			/**< Target checksum read or calculation failed. */
+		ATTargetChecksumStatusTransportError = 6,	/**< No valid AT response or malformed response (host-side only). */
+		ATTargetChecksumStatusUnknown = PW_ENUM_MAX /**< Unrecognized or unavailable status. */
+	} E_ATTargetChecksumStatus;
+
+	/**
+	 * @brief Request payload for ATCmdReadTargetChecksum (503).
+	 *
+	 * @details Extension command: target checksum reading is available only
+	 * with specific custom firmware for specific custom chips. Confirm support
+	 * with technical support before use; the command is not guaranteed to be
+	 * available on every device.
+	 *
+	 * The request has a fixed size of sizeof(S_ATCmdReadTargetChecksum) bytes
+	 * (m_cmdSize = 8). All multi-byte integer fields use the native
+	 * little-endian layout of the AT protocol.
+	 */
+	typedef struct S_ATCmdReadTargetChecksum
+	{
+		uint32_t m_timeoutMs; /**< Device-side operation timeout in ms; 0 selects the default 3000 ms; max 120000 ms. */
+		uint32_t m_index;	  /**< Device-side auxiliary index (channel or device-defined), default 0. */
+	} S_ATCmdReadTargetChecksum;
+
+	/**
+	 * @brief Response payload for ATCmdRspTargetChecksum (504).
+	 *
+	 * @details Fixed-size payload of sizeof(S_ATCmdRspTargetChecksum) bytes
+	 * (m_cmdSize = 8).
+	 * - `m_status` is an E_ATTargetChecksumStatus wire value (0..5; device
+	 *   firmware must not return 6 or Unknown).
+	 * - `m_checksum` is the 4-byte checksum value returned by the target /
+	 *   programmer, carried as a little-endian uint32. It is valid only when
+	 *   `m_status` is ATTargetChecksumStatusOk; device firmware must set it to
+	 *   0 on every failure.
+	 */
+	typedef struct S_ATCmdRspTargetChecksum
+	{
+		uint32_t m_status;	 /**< E_ATTargetChecksumStatus wire value. */
+		uint32_t m_checksum; /**< 4-byte checksum value (valid only when m_status is Ok). */
+	} S_ATCmdRspTargetChecksum;
+
+	CHECK_STRUCT_SIZE(S_ATCmdReadTargetChecksum, 8);
+	CHECK_STRUCT_SIZE(S_ATCmdRspTargetChecksum, 8);
+
 	typedef struct S_ChipMemoryCfg
 	{
 		uint32_t m_s_addr;
@@ -566,6 +629,8 @@ extern "C"
 
 		S_ATCmdI2cTransfer m_ATCmdI2cTransfer;
 		S_ATCmdRspI2cTransfer m_ATCmdRspI2cTransfer;
+		S_ATCmdReadTargetChecksum m_ATCmdReadTargetChecksum;
+		S_ATCmdRspTargetChecksum m_ATCmdRspTargetChecksum;
 
 		S_ATCmdStatusOK m_ATCmdStatusOk;
 		S_ATCmdStatusError m_ATCmdStatusError;

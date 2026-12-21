@@ -65,6 +65,8 @@ export const Cmd = {
   Sleep: 500,
   I2cTransfer: 501,
   RspI2cTransfer: 502,
+  ReadTargetChecksum: 503,
+  RspTargetChecksum: 504,
 
   StatusOK: ENUM_MAX - 100,
   StatusError: ENUM_MAX - 99,
@@ -253,6 +255,49 @@ export const I2cStatus = {
 } as const;
 
 export type I2cStatusValue = (typeof I2cStatus)[keyof typeof I2cStatus];
+
+/*
+ * Target checksum extension (ATCmdReadTargetChecksum = 503 / ATCmdRspTargetChecksum = 504).
+ * These values mirror powerwriter_at_config.h and powerwriter_at_type.h.
+ * The command is available only on specific PowerWriter devices/firmware.
+ */
+
+/** Target checksum value size in bytes (32-bit value, little-endian on the wire). */
+export const TARGET_CHECKSUM_VALUE_BYTES = 4;
+/** Default device-side operation timeout in milliseconds. */
+export const TARGET_CHECKSUM_TIMEOUT_DEFAULT_MS = 3000;
+/** Maximum accepted device-side operation timeout in milliseconds. */
+export const TARGET_CHECKSUM_TIMEOUT_MAX_MS = 120000;
+/** Default device-side auxiliary index. */
+export const TARGET_CHECKSUM_INDEX_DEFAULT = 0;
+/** Maximum device-side auxiliary index (full unsigned 32-bit range). */
+export const TARGET_CHECKSUM_INDEX_MAX = 0xffffffff;
+/** Fixed request property size in bytes (two little-endian uint32 fields). */
+export const TARGET_CHECKSUM_REQUEST_SIZE = 8;
+/** Fixed response property size in bytes (status + checksum). */
+export const TARGET_CHECKSUM_RESPONSE_SIZE = 8;
+
+/** Operation status carried in S_ATCmdRspTargetChecksum::m_status. */
+export const TargetChecksumStatus = {
+  Ok: 0,
+  InvalidParameter: 1,
+  Timeout: 2,
+  Busy: 3,
+  NotSupported: 4,
+  Failed: 5,
+  TransportError: 6,
+  Unknown: ENUM_MAX,
+} as const;
+
+export type TargetChecksumStatusValue =
+  (typeof TargetChecksumStatus)[keyof typeof TargetChecksumStatus];
+
+/** User-facing notice for the chip-specific target checksum extension command. */
+export const TARGET_CHECKSUM_EXTENSION_NOTICE =
+  "Extension command for specific chips only. Target checksum reading is " +
+  "available only on PowerWriter devices with specific custom firmware for " +
+  "specific custom chips; confirm support with technical support before use. " +
+  "It is not guaranteed on all devices.";
 
 /** User-facing notice for the chip-specific I2C pass-through extension command. */
 export const I2C_EXTENSION_NOTICE =

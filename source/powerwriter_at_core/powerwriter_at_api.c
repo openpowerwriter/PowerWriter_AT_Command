@@ -305,6 +305,10 @@ static size_t _cmdGetPropertySize(
 			   pf->m_payload.m_cmdProperty.m_ATCmdI2cTransfer.m_writeLength;
 	case ATCmdRspI2cTransfer:
 		return sizeof(S_ATCmdRspI2cTransfer); // I2C pass-through response (fixed size)
+	case ATCmdReadTargetChecksum:
+		return sizeof(S_ATCmdReadTargetChecksum); // Read target checksum request (fixed size)
+	case ATCmdRspTargetChecksum:
+		return sizeof(S_ATCmdRspTargetChecksum); // Read target checksum response (fixed size)
 	default:
 		return 0;
 	}
@@ -1544,6 +1548,222 @@ const char *powerwriter_at_i2c_status_text(E_ATI2cStatus status)
 	case ATI2cStatusBusy:
 		return "busy";
 	case ATI2cStatusTransportError:
+		return "transport error";
+	default:
+		return "unknown status";
+	}
+}
+
+/* ------------------------------------------------------------------------- */
+/* Target checksum extension (ATCmdReadTargetChecksum = 503 / response 504)  */
+/*                                                                           */
+/* Extension command: available only with specific custom firmware for      */
+/* specific custom chips. Not guaranteed on all devices.                    */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * @brief Store an optional target checksum status output value.
+ * @param[out] status Optional output pointer.
+ * @param[in] value Status value to store.
+ */
+static void _targetChecksumSetStatus(
+	E_ATTargetChecksumStatus *status,
+	E_ATTargetChecksumStatus value)
+{
+	if (status)
+	{
+		*status = value;
+	}
+}
+
+/**
+ * @brief Convert a wire status value to the public target checksum status enum.
+ * @param[in] value Raw uint32 status from the response payload.
+ * @return The matching E_ATTargetChecksumStatus, or ATTargetChecksumStatusUnknown.
+ */
+static E_ATTargetChecksumStatus _targetChecksumStatusFromWire(uint32_t value)
+{
+	if (value <= (uint32_t)ATTargetChecksumStatusTransportError)
+	{
+		return (E_ATTargetChecksumStatus)value;
+	}
+	return ATTargetChecksumStatusUnknown;
+}
+
+/**
+ * @brief Map a device target checksum status to the core last-error code.
+ * @param[in] status Target checksum status.
+ * @return Corresponding E_ATCmdError value.
+ */
+static E_ATCmdError _targetChecksumStatusToError(E_ATTargetChecksumStatus status)
+{
+	switch (status)
+	{
+	case ATTargetChecksumStatusOk:
+		return ATErrorNone;
+	case ATTargetChecksumStatusInvalidParameter:
+		return ATErrorTargetChecksumInvalidParameter;
+	case ATTargetChecksumStatusTimeout:
+		return ATErrorTimeout;
+	case ATTargetChecksumStatusBusy:
+		return ATErrorBusy;
+	case ATTargetChecksumStatusNotSupported:
+		return ATErrorTargetChecksumNotSupported;
+	case ATTargetChecksumStatusFailed:
+		return ATErrorTargetChecksumFailed;
+	case ATTargetChecksumStatusTransportError:
+		return ATErrorPacket;
+	default:
+		return ATErrorPacket;
+	}
+}
+
+/**
+ * @brief Map a transport failure (no valid target checksum response) to a status.
+ *
+ * @details The core last-error value is preserved so callers can distinguish
+ * the underlying transport failure via powerwriter_at_last_error().
+ *
+ * @param[in] ch AT command channel.
+ * @return Target checksum status describing the pre-response failure.
+ */
+static E_ATTargetChecksumStatus _targetChecksumTransportStatus(S_ATChannel *ch)
+{
+	switch (ch->m_config.m_lastError)
+	{
+	case ATErrorTimeout:
+		return ATTargetChecksumStatusTimeout;
+	case ATErrorCmd:
+	case ATErrorType:
+	case ATErrorTargetChecksumNotSupported:
+		return ATTargetChecksumStatusNotSupported;
+	case ATErrorBusy:
+		return ATTargetChecksumStatusBusy;
+	default:
+		return ATTargetChecksumStatusTransportError;
+	}
+}
+
+/**
+ * @brief Compute the host wait timeout for one target checksum command.
+ *
+ * @details The device may wait up to its configured operation timeout before
+ * replying, so the host adds PW_AT_TIMEOUT_BASE for framing and transport
+ * overhead. Validated timeout_ms values and the default keep the sum far below
+ * INT_MAX.
+ *
+ * @param[in] timeout_ms Requested device timeout, or 0 for the default.
+ * @return Host response timeout in milliseconds.
+ */
+static int _targetChecksumCommandWaitTimeout(uint32_t timeout_ms)
+{
+	uint32_t operation_timeout = timeout_ms ? timeout_ms
+											: POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS;
+	return (int)(PW_AT_TIMEOUT_BASE + operation_timeout);
+}
+
+/**
+ * @brief Read a 4-byte checksum value from the target chip.
+ * @param[in,out] ch AT command channel.
+ * @param[in] timeout_ms Device-side operation timeout, or 0 for the default.
+ * @param[in] index Device-side auxiliary index (not sent to the target chip).
+ * @param[out] checksum Receives the 4-byte checksum value on success.
+ * @param[out] status Optional target checksum status.
+ * @return true on complete success; false otherwise.
+ * @see powerwriter_at_target_read_checksum
+ */
+bool powerwriter_at_target_read_checksum(
+	S_ATChannel *ch,
+	uint32_t timeout_ms,
+	uint32_t index,
+	uint32_t *checksum,
+	E_ATTargetChecksumStatus *status)
+{
+	S_ATCmdReadTargetChecksum *request;
+	const S_ATCmdRspTargetChecksum *response;
+	E_ATTargetChecksumStatus response_status;
+	int wait_timeout;
+
+	_targetChecksumSetStatus(status, ATTargetChecksumStatusInvalidParameter);
+	if (checksum)
+	{
+		*checksum = 0;
+	}
+	if (!ch)
+	{
+		return false;
+	}
+	if (!checksum)
+	{
+		_cmdSetLastError(ch, ATErrorNullValue);
+		return false;
+	}
+	if (timeout_ms > POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS)
+	{
+		_cmdSetLastError(ch, ATErrorTargetChecksumInvalidParameter);
+		return false;
+	}
+
+	request = &ch->m_cmdOutput.m_payload.m_cmdProperty.m_ATCmdReadTargetChecksum;
+	memset(request, 0, sizeof(*request));
+	request->m_timeoutMs = timeout_ms;
+	request->m_index = index;
+
+	wait_timeout = _targetChecksumCommandWaitTimeout(timeout_ms);
+	if (!_cmdSendCommand(ch, ATCmdReadTargetChecksum, wait_timeout))
+	{
+		_targetChecksumSetStatus(status, _targetChecksumTransportStatus(ch));
+		return false;
+	}
+	if (ch->m_cmdInput.m_payload.m_cmdType != ATCmdRspTargetChecksum ||
+		ch->m_cmdInput.m_payload.m_cmdSize != sizeof(S_ATCmdRspTargetChecksum))
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		_targetChecksumSetStatus(status, ATTargetChecksumStatusTransportError);
+		return false;
+	}
+
+	response = &ch->m_cmdInput.m_payload.m_cmdProperty.m_ATCmdRspTargetChecksum;
+	response_status = _targetChecksumStatusFromWire(response->m_status);
+	if (response_status == ATTargetChecksumStatusUnknown)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		_targetChecksumSetStatus(status, ATTargetChecksumStatusUnknown);
+		return false;
+	}
+	if (response_status == ATTargetChecksumStatusOk)
+	{
+		*checksum = response->m_checksum;
+	}
+
+	_targetChecksumSetStatus(status, response_status);
+	_cmdSetLastError(ch, _targetChecksumStatusToError(response_status));
+	return response_status == ATTargetChecksumStatusOk;
+}
+
+/**
+ * @brief Get a short English description of a target checksum status code.
+ * @param[in] status Target checksum status code.
+ * @return Constant NUL-terminated string; never NULL.
+ */
+const char *powerwriter_at_target_checksum_status_text(
+	E_ATTargetChecksumStatus status)
+{
+	switch (status)
+	{
+	case ATTargetChecksumStatusOk:
+		return "OK";
+	case ATTargetChecksumStatusInvalidParameter:
+		return "invalid parameter";
+	case ATTargetChecksumStatusTimeout:
+		return "timeout";
+	case ATTargetChecksumStatusBusy:
+		return "busy";
+	case ATTargetChecksumStatusNotSupported:
+		return "not supported";
+	case ATTargetChecksumStatusFailed:
+		return "failed";
+	case ATTargetChecksumStatusTransportError:
 		return "transport error";
 	default:
 		return "unknown status";

@@ -90,6 +90,13 @@ struct PowerWriterI2cState {
     std::vector<uint8_t> write_data; /**< Validated I2C write payload. */
 };
 
+/** @brief Validated target checksum parameters prepared by the precheck phase. */
+struct PowerWriterTargetChecksumState {
+    bool prepared = false;  /**< Whether precheck populated this state. */
+    int64_t timeout_ms = 3000; /**< Device-side operation timeout in ms (0 = default). */
+    int64_t index = 0;      /**< Device-side auxiliary index, 0..0xFFFFFFFF. */
+};
+
 /** @brief Parsed command-line options shared by all commands. */
 struct CliOptions {
     std::string port;                    /**< Serial port or tcp:// endpoint. */
@@ -105,6 +112,7 @@ struct CliOptions {
     std::map<std::string, std::string> values; /**< Named option values. */
     std::vector<std::string> positional; /**< Positional arguments. */
     PowerWriterI2cState i2c;             /**< Validated I2C state prepared by precheck. */
+    PowerWriterTargetChecksumState checksum; /**< Validated target checksum state. */
 };
 
 /** @brief Open AT channel plus its byte-stream transport. */

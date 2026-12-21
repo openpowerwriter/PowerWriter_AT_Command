@@ -18,6 +18,7 @@ The test is skipped automatically when Tk cannot create a window (headless CI).
 """
 
 import os
+import struct
 import sys
 import tempfile
 import time
@@ -30,7 +31,10 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
 from powerwriter_at import ATError, PowerWriterAT   # noqa: E402
-from powerwriter_at.constants import I2C_EXTENSION_NOTICE  # noqa: E402
+from powerwriter_at.constants import (  # noqa: E402
+    I2C_EXTENSION_NOTICE,
+    TARGET_CHECKSUM_EXTENSION_NOTICE,
+)
 from powerwriter_at.demo import SampleWorkflowSettings  # noqa: E402
 from powerwriter_at.i18n import LANGUAGE_NAMES      # noqa: E402
 from powerwriter_at.models import WriterConfig      # noqa: E402
@@ -39,6 +43,7 @@ from test_bridge import (                  # noqa: E402
     CMD_CONNECT_TARGET,
     CMD_GET_WRITER_INFO,
     CMD_I2C_TRANSFER,
+    CMD_READ_TARGET_CHECKSUM,
     CMD_READ_TARGET_MEMORY,
     CMD_START_OFFLINE_WITH_BARCODE,
     DEMO_PKG,
@@ -1042,6 +1047,110 @@ class GuiSimulationTests(unittest.TestCase):
         self.assertIn("00000000", read_text)
         self.assertIn("000000F0", read_text)
         self.assertIn("FF", read_text)
+
+    def test_target_checksum_tab_defaults_and_success(self):
+        app = self.app
+        self.assertEqual(app.checksum_timeout_var.get(), "3000")
+        self.assertEqual(app.checksum_index_var.get(), "0")
+        self.assertEqual(app.checksum_value_var.get(), "-")
+        self.assertEqual(app.checksum_bytes_var.get(), "-")
+        self.assertEqual(app.checksum_status_var.get(), "Not read yet")
+        self.assertEqual(str(app.checksum_read_button.cget("state")), "normal")
+        # The warning banner uses the shared, localized extension notice.
+        self.assertIn(
+            TARGET_CHECKSUM_EXTENSION_NOTICE,
+            [widget.cget("text")
+             for widget in app._walk_widgets(app.main)
+             if isinstance(widget, gui_module.ttk.Label)
+             and not getattr(widget, "_i18n_skip", False)
+             and str(widget.cget("text")) == app._t(
+                 TARGET_CHECKSUM_EXTENSION_NOTICE)],
+        )
+
+        app.checksum_timeout_var.set("4500")
+        app.checksum_index_var.set("0x2A")
+        app._target_checksum_read()
+        self.wait_idle()
+        self.assertEqual(self.device.commands, [CMD_READ_TARGET_CHECKSUM])
+        self.assertEqual(self.device.last_checksum_request,
+                         struct.pack("<II", 4500, 0x2A))
+        self.assertEqual(app.checksum_value_var.get(), "0x12345678")
+        self.assertEqual(app.checksum_bytes_var.get(), "78 56 34 12")
+        self.assertEqual(
+            app.checksum_status_var.get(),
+            "Target checksum complete: 0x12345678 (timeout=4500 ms, index=42)")
+        self.assertIn("Target checksum complete: 0x12345678",
+                      app.log_text.get("1.0", "end"))
+
+    def test_target_checksum_blank_defaults_and_validation(self):
+        app = self.app
+        app.checksum_timeout_var.set("")
+        app.checksum_index_var.set("")
+        app._target_checksum_read()
+        self.wait_idle()
+        self.assertEqual(self.device.last_checksum_request,
+                         struct.pack("<II", 3000, 0))
+        self.assertEqual(
+            app.checksum_status_var.get(),
+            "Target checksum complete: 0x12345678 (timeout=3000 ms, index=0)")
+
+        app.checksum_timeout_var.set("0")
+        app._target_checksum_read()
+        self.wait_idle()
+        self.assertEqual(self.device.last_checksum_request,
+                         struct.pack("<II", 0, 0))
+
+        cases = [
+            ("120001", "0",
+             "Target checksum timeout must be 0..120000 ms"),
+            ("3000", "0x100000000",
+             "Target checksum index must be 0..0xFFFFFFFF"),
+            ("abc", "0", "Timeout must be an integer (0x prefix supported)"),
+        ]
+        app.checksum_timeout_var.set("3000")
+        app.checksum_index_var.set("0")
+        for timeout_text, index_text, expected in cases:
+            with self.subTest(expected=expected):
+                self.errors.clear()
+                app.checksum_timeout_var.set(timeout_text)
+                app.checksum_index_var.set(index_text)
+                commands_before = len(self.device.commands)
+                app._target_checksum_read()
+                self.assertTrue(self.errors)
+                self.assertIn(expected, self.errors[-1][1][1])
+                self.assertFalse(app.busy)
+                self.assertEqual(len(self.device.commands), commands_before)
+        self.errors.clear()
+        app.checksum_timeout_var.set("3000")
+        app.checksum_index_var.set("0")
+
+    def test_target_checksum_failure_and_gating(self):
+        app = self.app
+        self.device.checksum_status = 5
+        app._target_checksum_read()
+        self.wait_idle(expect_errors=True)
+        self.assertTrue(self.errors)
+        self.assertIn("Target checksum reading or calculation failed",
+                      str(self.errors[-1][1]))
+        self.assertEqual(app.checksum_status_var.get(),
+                         "Target checksum read failed")
+        self.assertEqual(app.checksum_value_var.get(), "-")
+        self.errors.clear()
+        self.device.checksum_status = 0
+
+        app._set_busy(True)
+        self.assertEqual(
+            str(app.checksum_read_button.cget("state")), "disabled")
+        app._set_busy(False)
+        self.assertEqual(
+            str(app.checksum_read_button.cget("state")), "normal")
+        saved_client = app.client
+        app.client = None
+        app._update_conn_buttons()
+        self.assertEqual(
+            str(app.checksum_read_button.cget("state")), "disabled")
+        app.client = saved_client
+        app._update_conn_buttons()
 
 
 if __name__ == "__main__":

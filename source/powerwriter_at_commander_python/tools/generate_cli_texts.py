@@ -57,6 +57,7 @@ ORDER = [
     "write",
     "i2c-write",
     "i2c-read",
+    "target-checksum",
     "write-prepare",
     "erase",
     "erase-sector",

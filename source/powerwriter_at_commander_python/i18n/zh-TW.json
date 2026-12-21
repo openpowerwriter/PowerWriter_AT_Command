@@ -443,6 +443,20 @@
     "sector address": "區地址",
     "sector length": "扇區長度",
     "Page %d / %d": "第 %d / %d 頁",
-    "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.": "載入的檔案按 256 位元組分頁傳送，每頁使用相同 I2C 參數；最後一頁按實際剩餘長度傳送。"
+    "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.": "載入的檔案按 256 位元組分頁傳送，每頁使用相同 I2C 參數；最後一頁按實際剩餘長度傳送。",
+    "Target Checksum": "目標校驗值",
+    "Extension command for specific chips only. Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.": "擴充命令，僅適用於特定晶片。目標校驗值讀取僅在具備特定自訂韌體並面向特定自訂晶片的 PowerWriter 裝置上可用；使用前請與技術支援確認是否支援，並非所有裝置都保證支援。",
+    "Checksum Parameters": "校驗值參數",
+    "Read Target Checksum": "讀取目標校驗值",
+    "Default: timeout 3000 ms, max 120000 ms (0 selects the device default); index 0..0xFFFFFFFF.": "預設：逾時 3000 ms，最大 120000 ms（填 0 使用裝置預設值）；Index 0..0xFFFFFFFF。",
+    "Index is passed to PowerWriter only (e.g. channel index), not sent to the target chip.": "Index 僅傳遞給 PowerWriter（例如通道索引），不會傳送到目標晶片。",
+    "Checksum Result": "校驗值結果",
+    "Checksum value:": "校驗值：",
+    "4-byte value (little-endian):": "4 位元組值（小端序）：",
+    "Target checksum complete: 0x%08X (timeout=%d ms, index=%u)": "目標校驗值讀取完成：0x%08X（逾時=%d ms，Index=%u）",
+    "Target checksum read failed": "目標校驗值讀取失敗",
+    "Target checksum timeout must be 0..%d ms": "目標校驗值逾時必須為 0..%d ms",
+    "Target checksum index must be 0..0x%X": "目標校驗值 Index 必須為 0..0x%X",
+    "Reading...": "讀取中..."
   }
 }

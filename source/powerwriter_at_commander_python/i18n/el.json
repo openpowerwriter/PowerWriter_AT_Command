@@ -443,6 +443,20 @@
     "sector address": "Διεύθυνση τομέα",
     "sector length": "Μήκος τομέα",
     "Page %d / %d": "Page %d / %d",
-    "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.": "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length."
+    "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.": "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.",
+    "Target Checksum": "Target Checksum",
+    "Extension command for specific chips only. Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.": "Extension command for specific chips only. Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.",
+    "Checksum Parameters": "Checksum Parameters",
+    "Read Target Checksum": "Read Target Checksum",
+    "Default: timeout 3000 ms, max 120000 ms (0 selects the device default); index 0..0xFFFFFFFF.": "Default: timeout 3000 ms, max 120000 ms (0 selects the device default); index 0..0xFFFFFFFF.",
+    "Index is passed to PowerWriter only (e.g. channel index), not sent to the target chip.": "Index is passed to PowerWriter only (e.g. channel index), not sent to the target chip.",
+    "Checksum Result": "Checksum Result",
+    "Checksum value:": "Checksum value:",
+    "4-byte value (little-endian):": "4-byte value (little-endian):",
+    "Target checksum complete: 0x%08X (timeout=%d ms, index=%u)": "Target checksum complete: 0x%08X (timeout=%d ms, index=%u)",
+    "Target checksum read failed": "Target checksum read failed",
+    "Target checksum timeout must be 0..%d ms": "Target checksum timeout must be 0..%d ms",
+    "Target checksum index must be 0..0x%X": "Target checksum index must be 0..0x%X",
+    "Reading...": "Reading..."
   }
 }

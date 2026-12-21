@@ -4,6 +4,8 @@ The web client implements the PowerWriter AT wire protocol in TypeScript instead
 
 > [!WARNING]
 > Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+>
+> Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 ## Wire format
 
@@ -36,6 +38,8 @@ The web client implements the PowerWriter AT wire protocol in TypeScript instead
 | Broadcast | 9 + data | Keep-frame + direction + size + data |
 | I2C request (501) | 36 + `m_writeLength` (max 292) | Variable payload: 9 little-endian uint32 fields (including device-side `m_index`) + `m_writeData` |
 | I2C response (502) | 268 | `m_status` + `m_writeLength` + `m_readLength` + 256-byte `m_readData` |
+| Target checksum request (503) | 8 | `m_timeoutMs` (0 = 3000 ms default, max 120000) + device-side `m_index` |
+| Target checksum response (504) | 8 | `m_status` (`E_ATTargetChecksumStatus`) + `m_checksum` (0 on failure) |
 
 ## I2C pass-through extension commands
 
@@ -116,6 +120,67 @@ and log. Demo mode (`?demo=1`) only verifies UI/protocol flow, not real hardware
 The device-side firmware contract, complete status/error tables, response examples and test guidance are in
 [doc/I2C_PASSTHROUGH_DEVICE.md](../../../doc/I2C_PASSTHROUGH_DEVICE.md).
 
+## Target checksum extension commands
+
+`ATCmdReadTargetChecksum = 503` (host → device request) and `ATCmdRspTargetChecksum = 504`
+(device → host response) read a 4-byte checksum value from the target chip.
+
+- Request property (`S_ATCmdReadTargetChecksum`, packed little-endian, fixed 8 bytes): `m_timeoutMs`
+  (offset 0, uint32, device-side operation timeout; 0 selects the device default 3000 ms; valid
+  0..120000 ms), `m_index` (offset 4, uint32, device-side auxiliary/channel index, 0..0xFFFFFFFF,
+  default 0).
+- `m_index` is passed to PowerWriter firmware only (for example a channel index on a multi-channel
+  programmer; other devices may define their own semantics). It is never sent to the target chip and
+  is not echoed in the response. The checksum algorithm/source is defined by the device firmware and
+  target chip and is not fixed by the protocol.
+- Response property (`S_ATCmdRspTargetChecksum`, fixed 8 bytes): `m_status` (offset 0, uint32,
+  `E_ATTargetChecksumStatus` wire value), `m_checksum` (offset 4, uint32, little-endian 4-byte
+  checksum; valid only when `m_status == 0`; the device must write 0 on failure).
+- Host wait timeout is 5000 ms + effective timeout (effective timeout = `m_timeoutMs` when non-zero,
+  otherwise 3000 ms), i.e. 8000 ms by default and 125000 ms at the maximum. Both request and response
+  are 8 bytes, so plaintext and AES128-CBC payloads are 16 bytes (frame length 28) with no padding
+  edge cases.
+
+`E_ATTargetChecksumStatus` wire values:
+
+| Value | Name | Meaning |
+| --- | --- | --- |
+| 0 | `ATTargetChecksumStatusOk` | Checksum read successfully; `m_checksum` is valid |
+| 1 | `ATTargetChecksumStatusInvalidParameter` | Request fields out of range/inconsistent |
+| 2 | `ATTargetChecksumStatusTimeout` | Device/target checksum operation timed out |
+| 3 | `ATTargetChecksumStatusBusy` | Device/target busy |
+| 4 | `ATTargetChecksumStatusNotSupported` | Extension or requested checksum mode unsupported |
+| 5 | `ATTargetChecksumStatusFailed` | Target read/computation failed |
+| 6 | `ATTargetChecksumStatusTransportError` | Host only: no/malformed response (device must not send) |
+| 2147483647 | `ATTargetChecksumStatusUnknown` | Host only: unrecognized status (device must not send) |
+
+Host `E_ATCmdError` codes appended by the extension (existing values unchanged):
+
+| Value | Name | Host trigger |
+| --- | --- | --- |
+| 107 | `ATErrorTargetChecksumInvalidParameter` | Local validation failure or device `m_status=1` |
+| 108 | `ATErrorTargetChecksumNotSupported` | Device `m_status=4` |
+| 109 | `ATErrorTargetChecksumFailed` | Device `m_status=5` |
+
+Device status mapping in the host: 0→`ATErrorNone`(0), 1→107, 2→`ATErrorTimeout`(13),
+3→`ATErrorBusy`(3), 4→108, 5→109, 6 or malformed/unknown response→`ATErrorPacket`(39).
+A device that does not implement 503 replies `ATCmdStatusError(ATErrorCmd=43)`, which maps to
+NotSupported with `ATErrorCmd`(43). Host-side local validation rejects timeout > 120000 ms or
+index > 0xFFFFFFFF with `PowerWriterTargetChecksumError` (`ATErrorTargetChecksumInvalidParameter`)
+before sending. Out-of-range request fields and truncated/oversized responses are rejected as
+`ATErrorPacket` (or the target checksum error for local validation).
+
+The web UI exposes this as the **Target Checksum** sidebar tab (`?tab=checksum` deep link): a warning
+banner, Timeout (ms) default 3000 (0..120000, 0 selects the device default), Index default 0
+(0..0xFFFFFFFF, decimal or `0x` hex, passed to PowerWriter firmware only), a **Read Target Checksum**
+button, and a result card showing the checksum as 8 uppercase hex digits (`0xXXXXXXXX`) and its
+4 little-endian bytes. Operations are disabled while disconnected or busy; invalid parameters show
+inline field errors; device failures and status details appear in the UI and log. Demo mode
+(`?demo=1`) only verifies UI/protocol flow; the mock device's `checksum` option configures
+`value`, `status`, and `supported`. The device-side firmware contract, complete status/error tables,
+frame examples and test guidance are in
+[doc/TARGET_CHECKSUM_DEVICE.md](../../../doc/TARGET_CHECKSUM_DEVICE.md).
+
 ## Verification
 
 `tests/protocol.test.ts` validates:
@@ -132,5 +197,9 @@ The device-side firmware contract, complete status/error tables, response exampl
 transfers (plaintext and encrypted), Renesas OTP flows, and checks that the device-side index is traced
 but never forwarded to simulated slaves. `tests/i2cPanel.test.ts` smoke-tests the I2C page rendering and verifies
 256-byte page splitting and sequential paged writes with shared I2C parameters.
+`tests/checksum.test.ts` covers the 503/504 fixed 8-byte request/response codecs, default/max
+timeout and index validation, status/error mapping (including old firmware `ATErrorCmd` and malformed
+responses), mock-device transfers (plaintext and encrypted), and the Target Checksum panel render,
+defaults, gating and translations.
 
 The remaining hardware-dependent operations still require validation on each supported PowerWriter model and firmware version.

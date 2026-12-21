@@ -72,6 +72,7 @@ from powerwriter_at.constants import (
     BARCODE_PROGRAM_NAMES,
     BARCODE_VALUE_TYPE_NAMES,
     I2C_EXTENSION_NOTICE,
+    TARGET_CHECKSUM_EXTENSION_NOTICE,
     POWERWRITER_AT_I2C_CLOCK_MAX_KHZ,
     POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS,
     POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS_LENGTH,
@@ -82,6 +83,10 @@ from powerwriter_at.constants import (
     POWERWRITER_AT_I2C_PAGE_SIZE,
     POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES,
     POWERWRITER_AT_I2C_TIMEOUT_MAX_MS,
+    POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS,
+    POWERWRITER_AT_TARGET_CHECKSUM_INDEX_DEFAULT,
+    POWERWRITER_AT_TARGET_CHECKSUM_INDEX_MAX,
+    POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS,
 )
 from powerwriter_at.demo import (
     DEFAULT_PROJECT,
@@ -117,6 +122,11 @@ I2C_READ_DESCRIPTION = (
     "Read data from an I2C slave through the I2C pass-through extension command.\n"
     "The read phase uses Repeated START by default; --no-repeated-start uses STOP+START.\n"
     "\n" + I2C_EXTENSION_NOTICE
+)
+TARGET_CHECKSUM_DESCRIPTION = (
+    "Read the 4-byte checksum value from the target chip through the extension command.\n"
+    "The operation timeout defaults to 3000 ms and may be set up to 120000 ms.\n"
+    "\n" + TARGET_CHECKSUM_EXTENSION_NOTICE
 )
 
 
@@ -588,6 +598,25 @@ def cmd_i2c_read(args) -> int:
     return 0
 
 
+def cmd_target_checksum(args) -> int:
+    """Read the 4-byte target chip checksum through the extension command."""
+    timeout_ms = int(args.timeout)
+    index = int(args.index)
+    if not 0 <= timeout_ms <= POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS:
+        raise SystemExit("Target checksum timeout must be 0..%d ms"
+                         % POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS)
+    if not 0 <= index <= POWERWRITER_AT_TARGET_CHECKSUM_INDEX_MAX:
+        raise SystemExit("Target checksum index must be 0..0x%X"
+                         % POWERWRITER_AT_TARGET_CHECKSUM_INDEX_MAX)
+    effective_timeout = (timeout_ms if timeout_ms
+                         else POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS)
+    with open_device(args) as pw:
+        checksum = pw.target_read_checksum(timeout_ms=timeout_ms, index=index)
+    print("Target checksum complete: 0x%08X, timeout=%u ms, index=%u"
+          % (checksum & 0xFFFFFFFF, effective_timeout, index))
+    return 0
+
+
 def cmd_write_prepare(args) -> int:
     with open_device(args) as pw:
         pw.target_write_prepare(args.total)
@@ -854,6 +883,7 @@ CPP_COMMANDS = {
     "-write": "write",
     "-i2c-write": "i2c_write",
     "-i2c-read": "i2c_read",
+    "-target-checksum": "target_checksum",
     "-read-ob": "read_ob",
     "-write-vob": "write_vob",
     "-write-uob": "write_uob",
@@ -912,6 +942,8 @@ Commands:
   -i2c-read -slave ADDR -s LENGTH [-access-address ADDR] [-access-address-length N] [-tenbit]
             [-no-rs] [-clock KHZ] [-t MS] [-index N] [-o FILE]
                        Read from an I2C slave (extension command, chip-specific)
+  -target-checksum [-t MS] [-index N]
+                       Read the target chip 4-byte checksum value (extension command, chip-specific)
   -read-ob             Read the target OptionByte
   -write-vob -t MS     Write the vendor default OptionByte
   -write-uob -t MS     Write the user OptionByte
@@ -961,6 +993,14 @@ I2C extension arguments (-i2c-write / -i2c-read):
 I2C extension warning:
 """ + I2C_EXTENSION_NOTICE + """
 
+Target checksum extension arguments (-target-checksum):
+  -t MS         Device-side operation timeout in ms, 0..120000 (default 3000; 0 = device default)
+  -index N      Device-side auxiliary index 0..0xFFFFFFFF (default 0);
+                passed to PowerWriter only, not to the target chip
+
+Target checksum extension warning:
+""" + TARGET_CHECKSUM_EXTENSION_NOTICE + """
+
 Barcode arguments (-barcode-start):
   -code S      Barcode text value
   -image F     QR/barcode image file
@@ -995,6 +1035,7 @@ Examples:
   powerwriter_at_commander -offline-status
   powerwriter_at_commander -i2c-write -slave 0x49 -access-address 0x10 -data "A5 5A 3C"
   powerwriter_at_commander -i2c-read -slave 0x49 -access-address 0x10 -s 3
+  powerwriter_at_commander -target-checksum -t 3000 -index 0
 
 Note: the original subcommands (info, read, write, etc.) are still available.
 """).strip()
@@ -1295,6 +1336,16 @@ def _run_cpp_command(globals_: dict, flag: str, params: dict) -> int:
             timeout=_cpp_int(params, "-t", POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS),
             index=_cpp_int(params, "-index", POWERWRITER_AT_I2C_INDEX_DEFAULT),
             output=output,
+        ))
+    if action == "target_checksum":
+        return cmd_target_checksum(_cpp_args(
+            globals_,
+            timeout=_cpp_int(
+                params, "-t",
+                POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS),
+            index=_cpp_int(
+                params, "-index",
+                POWERWRITER_AT_TARGET_CHECKSUM_INDEX_DEFAULT),
         ))
     if action == "read_ob":
         return cmd_ob_read(_cpp_args(globals_, output=None))
@@ -1690,6 +1741,26 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--output", metavar="FILE",
                    help="Save the read data to a file (default: print hex dump)")
     p.set_defaults(func=cmd_i2c_read)
+
+    p = sub.add_parser(
+        "target-checksum",
+        help="Read the target checksum (extension command)",
+        description=TARGET_CHECKSUM_DESCRIPTION,
+        formatter_class=_PowerWriterDescriptionHelpFormatter,
+    )
+    add_common(p, suppress=True)
+    p.add_argument("--timeout", type=parse_int,
+                   default=POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS,
+                   metavar="MS",
+                   help="Target checksum operation timeout in ms, 0..120000 "
+                        "(default 3000; 0 = device default)")
+    p.add_argument("--index", type=parse_int,
+                   default=POWERWRITER_AT_TARGET_CHECKSUM_INDEX_DEFAULT,
+                   metavar="N",
+                   help="Device-side auxiliary index 0..0xFFFFFFFF (default 0; "
+                        "e.g. channel index for one-to-many programmers; passed "
+                        "to PowerWriter only, never to the target chip)")
+    p.set_defaults(func=cmd_target_checksum)
 
     p = sub.add_parser("write-prepare", help="Send write prepare command")
     add_common(p, suppress=True)

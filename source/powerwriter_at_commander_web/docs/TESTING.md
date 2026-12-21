@@ -10,7 +10,7 @@ npm test
 npm run build
 ```
 
-Current automated coverage (39 tests):
+Current automated coverage (98 tests):
 
 - CRC32 standard check value.
 - AES-128 FIPS-197 block vector and CBC round-trip.
@@ -22,6 +22,10 @@ Current automated coverage (39 tests):
 - I2C extension command 501/502 codec (36-byte request header with device-side `m_index` at offset 32),
   `index` range validation/defaulting and non-forwarding to simulated slaves, status/error mapping and
   mock-device transfers (plaintext and encrypted), plus I2C page render smoke test.
+- Target checksum extension command 503/504 codec (fixed 8-byte request/response), default timeout 3000 ms
+  and max 120000 ms / index 0..0xFFFFFFFF validation, status/error mapping (including old firmware
+  `ATErrorCmd` and malformed responses), mock-device transfers (plaintext and encrypted), and Target
+  Checksum panel render, defaults, gating and translation.
 - High-level client against the mock device: information, configuration, online operations, project loading, encrypted session, broadcast.
 - Project-name UTF-8/GBK selection.
 - Browser support detection for Chromium, Firefox, missing Web Serial, and old Chromium versions.
@@ -41,11 +45,15 @@ Current automated coverage (39 tests):
    dropdown keyboard/click behavior, custom scrollbars in both themes, log dock visibility, log auto-scroll,
    log coloring, and log save. Also verify the `?tab=i2c` deep link opens the I2C page directly, and that
    Index is sent to the device only and shown in logs/status without being written to the I2C slave.
+   Also verify the Target Checksum tab (warning banner, default Timeout 3000 ms and Index 0, validation
+   errors, read result shown as `0xXXXXXXXX` and little-endian 4-byte value, disabled state when
+   disconnected/busy) and the `?tab=checksum` deep link.
 6. Verify unsafe browser contexts (for example `file://`) are rejected with guidance.
 
 The demo transport only validates UI/protocol behavior; it is not hardware validation. Real I2C
-pass-through behavior (extension commands 501/502) must be validated on a real device supporting the
-extension; not all PowerWriter devices/firmware support it.
+pass-through behavior (extension commands 501/502) and target checksum reading (extension commands
+503/504) must be validated on a real device supporting the extension; not all PowerWriter
+devices/firmware support it.
 
 ## Hardware regression matrix
 

@@ -118,6 +118,8 @@ CMD_START_OFFLINE_WITH_BARCODE = 208
 CMD_BROADCAST = 400
 CMD_I2C_TRANSFER = 501
 CMD_RSP_I2C_TRANSFER = 502
+CMD_READ_TARGET_CHECKSUM = 503
+CMD_RSP_TARGET_CHECKSUM = 504
 
 
 def make_frame(cmd, prop=b""):
@@ -205,6 +207,13 @@ class FakeDevice:
         self.i2c_response_hook = None
         self.last_i2c_result = None
         self.last_i2c_request = None
+        # Target checksum extension (503/504).
+        self.checksum_value = 0x12345678
+        self.checksum_status = 0
+        self.checksum_response_hook = None
+        self.last_checksum_request = None
+        self.last_checksum_timeout = None
+        self.last_checksum_index = None
 
     def handle(self, frame):
         cmd, prop = parse_request(frame)
@@ -330,6 +339,20 @@ class FakeDevice:
             if self.i2c_response_hook is not None:
                 return self.i2c_response_hook(result, payload)
             return make_frame(CMD_RSP_I2C_TRANSFER, payload)
+        if cmd == CMD_READ_TARGET_CHECKSUM:
+            self.last_checksum_request = bytes(prop)
+            if len(prop) < 8:
+                payload = struct.pack("<II", 1, 0)
+            else:
+                timeout_ms, index = struct.unpack_from("<II", prop, 0)
+                self.last_checksum_timeout = timeout_ms
+                self.last_checksum_index = index
+                status = int(self.checksum_status)
+                value = self.checksum_value if status == 0 else 0
+                payload = struct.pack("<II", status, value)
+            if self.checksum_response_hook is not None:
+                return self.checksum_response_hook(payload)
+            return make_frame(CMD_RSP_TARGET_CHECKSUM, payload)
         return err_frame(ATError.CMD)
 
 

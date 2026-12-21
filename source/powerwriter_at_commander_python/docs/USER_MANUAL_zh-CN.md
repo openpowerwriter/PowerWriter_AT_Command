@@ -5,6 +5,8 @@
 
 > [!WARNING]
 > I2C 透传为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+>
+> 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 
 > 适用版本 1.0.0。Windows / Linux / macOS 原生 C++ CLI 与 C# CLI 的命令行为与本手册一致；
 > 平台差异与构建方式见各目录 README 与 [CLI 参考](../../../doc/CLI_REFERENCE.md)。
@@ -13,9 +15,11 @@
 
 - **命令行**：子命令风格与 C++ 扁平参数风格，覆盖信息查询、配置、在线读写擦除、
   OptionByte、复位、离线工程、条码启动、广播、工厂测试与示例流程。
-- **图形界面**：设备信息、设备配置、在线操作、脱机编程、I2C 读写、广播、示例流程与日志。
+- **图形界面**：设备信息、设备配置、在线操作、脱机编程、I2C 读写、目标校验值读取（Target Checksum）、广播、示例流程与日志。
 - **I2C 透传（扩展命令）**：命令行 `i2c-write` / `i2c-read` 与 GUI **I2C** 页支持标准 I2C 读写透传；
   仅特定芯片/设备固件可用，使用前请与技术支持确认。
+- **目标校验值读取（扩展命令）**：命令行 `target-checksum` / `-target-checksum` 与 GUI **Target Checksum** 页
+  读取目标芯片 4 字节校验值，支持可调超时（默认 3000 ms，最大 120000 ms）与设备侧 Index；仅特定芯片/设备固件可用。
 - **协议核心**：统一由 C 核心实现帧、CRC32、AES128-CBC、超时与响应校验。
 - **加密会话**：支持 `--encrypt` 与自定义密钥/IV。
 - **测试传输**：`--port tcp://host:port` 可连接设备模拟器，无需硬件。
@@ -101,6 +105,7 @@ python powerwriter_at_cli.py list --powerwriter
 | 离线 | `project-info`、`project-load`、`project-disable`、`offline-start`、`offline-start-with-barcode`（别名 `barcode-start`）、`offline-status`、`project-switch` |
 | 其它 | `broadcast`、`factory-sram`、`factory-flash`、`benchmark` |
 | I2C 扩展 | `i2c-write`、`i2c-read`（仅特定芯片/设备支持，见 4.9 节） |
+| 目标校验值扩展 | `target-checksum`（仅特定芯片/设备支持，见 4.10 节） |
 
 完整参数、默认值与取值见 [CLI 参考](../../../doc/CLI_REFERENCE.md)。
 
@@ -284,6 +289,46 @@ python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-addres
 python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-address 0x52 --length 4
 ```
 
+### 4.10 目标校验值读取（扩展命令）
+
+> [!WARNING]
+> 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+`target-checksum` 通过设备扩展命令 `ATCmdReadTargetChecksum`（503）/`ATCmdRspTargetChecksum`（504）读取目标芯片的
+**4 字节校验值**，可指定设备侧操作超时与设备侧 Index。校验值算法/来源由设备固件与目标芯片约定（例如 CRC32 或厂商自定义校验和）。
+设备固件未实现该扩展时会报告不支持（NotSupported）。完整参数契约见 [CLI 参考](../../../doc/CLI_REFERENCE.md)，
+设备端实现见 [目标校验值读取扩展设备端开发指南](../../../doc/TARGET_CHECKSUM_DEVICE.md)。
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--timeout MS` | `3000` | 设备侧操作超时（ms），范围 `0`..`120000`；默认 3000 ms，填 `0` 使用设备默认值（3000 ms）；最大 120000 ms（2 分钟），可调 |
+| `--index N` | `0` | 设备侧辅助/通道索引，`0`..`0xFFFFFFFF`；仅传给 PowerWriter 设备固件（例如一对多烧录器的通道号），**不发送到目标芯片**；其它固件可自用或忽略 |
+
+- 有效超时 = `--timeout` 非 0 时为其值，否则为 3000 ms；主机等待响应时间为 `5000 + 有效超时` ms（默认 8000 ms，最大 125000 ms）。
+- 成功输出：`Target checksum complete: 0x%08X, timeout=%u ms, index=%u`（`timeout` 为生效值，`index` 为本次使用的设备侧索引）。
+- 校验值以 8 位大写十六进制显示（例如 `0xA1B2C3D4`）；协议承载为小端 uint32，响应不包含 index。
+- `--index` 越界输出 `Target checksum index must be 0..0xFFFFFFFF`；`--timeout` 越界输出
+  `Target checksum timeout must be 0..120000 ms`；均不发送命令并以退出码 1 结束。
+- 设备返回失败状态（参数无效、超时、忙、不支持、失败）或主机侧错误（旧固件未实现 503、响应畸形、传输错误等）输出错误信息并以退出码 1 结束；
+  参数解析错误退出码 2。
+- 扁平风格等价写法：`-target-checksum [-t MS] [-index N]`（`-t` 对应 `--timeout`，默认 3000，最大 120000，填 0 使用设备默认值）。
+
+常用示例：
+
+```bash
+# 默认超时 3000 ms、默认 index 0
+python powerwriter_at_cli.py --port COM23 target-checksum
+
+# 指定设备侧超时 4500 ms 与通道索引 42
+python powerwriter_at_cli.py --port COM23 target-checksum --timeout 4500 --index 0x2A
+
+# 使用设备默认超时（0）与最大 index
+python powerwriter_at_cli.py --port COM23 target-checksum --timeout 0 --index 0xFFFFFFFF
+
+# C++ 扁平参数写法
+python powerwriter_at_cli.py --port COM23 -target-checksum -t 5000 -index 7
+```
+
 ## 5. 图形界面版本
 
 ```bash
@@ -310,6 +355,7 @@ python powerwriter_at_gui.py
 | Online Operations | 连接、状态、ID、读写、擦除、OptionByte、复位、工厂固件 |
 | Offline Programming | 工程信息、加载、禁用、启动、状态、切换、条码启动 |
 | I2C | I2C 读写（扩展命令）：警告条、共享参数、写数据/文件、读数据转储与保存 |
+| Target Checksum | 目标校验值读取（扩展命令）：警告条、超时/Index 参数、4 字节校验值结果 |
 | Broadcast | 广播发送与响应 |
 | Sample Workflow | 与 `powerwriter_at_samples.c` 对应的完整流程 |
 | Log | 通信帧、错误与进度，可保存 |
@@ -368,6 +414,41 @@ python powerwriter_at_gui.py
 - Index 仅作为设备侧参数传给 PowerWriter 固件，不会发送到 I2C 从机，也不计入读写长度；取值 0..0xFFFFFFFF。
 - 只对特定设备/固件可用，不保证所有芯片/设备支持；即使界面可操作，也要以设备实际能力为准。
 - 界面测试/模拟模式只验证界面与协议流程，真实 I2C 总线行为必须在支持扩展的真机上验证。
+
+### 5.6 Target Checksum 页面
+
+> [!WARNING]
+> 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+**Target Checksum** 页用于读取目标芯片的 **4 字节校验值**，页面顶部固定显示上述扩展警告条。
+使用前请先确认目标 PowerWriter 设备固件支持扩展命令 503/504；不支持时操作会提示失败（不支持）。
+
+页面结构：
+
+- **Checksum Parameters**：
+  - **Timeout (ms)**：设备侧操作超时，默认 `3000`，最大 `120000`（2 分钟）；填 `0` 使用设备默认值（3000 ms）；
+    用于烧录器或目标芯片自行计算校验值可能需要的较长时间。
+  - **Device index**：设备侧辅助/通道索引，默认 `0`，范围 `0..0xFFFFFFFF`（支持十进制或 `0x` 十六进制）；
+    仅传给 PowerWriter 设备固件（例如多通道烧录器的通道号），不会发送到目标芯片，也不会改变校验值算法。
+  - **Read Target Checksum**：读取按钮；未连接设备或设备忙时禁用。
+- **Checksum Result**：
+  - **Checksum value**：8 位大写十六进制数值（例如 `0xA1B2C3D4`）；未读取或失败时显示 `-`；
+  - **4-byte value (little-endian)**：按协议小端序显示的 4 个字节（例如 `D4 C3 B2 A1`）；
+  - 状态行显示读取进度/结果（包含生效超时与 Index）或失败原因，同时写入 Log 页。
+
+使用步骤：
+
+1. 在连接栏连接支持目标校验值读取扩展的设备（或通过测试/模拟传输进行界面验证）。
+2. 打开 **Target Checksum** 页，确认顶部警告并填写 Timeout 与 Device index（默认 `3000` / `0`）。
+3. 点击 **Read Target Checksum**，等待设备返回 4 字节校验值与 4 字节小端序显示。
+4. 失败时根据对话框与 Log 页信息排查：参数无效、超时、忙、不支持或目标读取/计算失败。
+
+限制与提示：
+
+- 校验值 4 字节作为无符号 32 位数值返回；其算法/来源由设备固件与目标芯片约定，协议不限定算法。
+- 默认超时 3000 ms，最大 120000 ms；主机等待时间为 `5000 + 有效超时` ms（默认 8000 ms，最大 125000 ms）。
+- Index 仅作为设备侧参数传给 PowerWriter 固件，不会发送到目标芯片，响应也不回显 index；取值 0..0xFFFFFFFF。
+- 只对特定设备/固件可用，不保证所有芯片/设备支持；真实目标芯片流程必须在支持扩展的真机上验证。
 
 ## 6. 演示案例
 
@@ -442,6 +523,10 @@ python powerwriter_at_gui.py
 | I2C 报超时 | 检查从机是否拉低/时钟拉伸过久或总线被占用，必要时增大 `--timeout`（最大 60000 ms） |
 | I2C 写入长度或数据文件报错 | 单次最多 256 字节；`--length` 不得大于输入数据；`--data` 与 `-f` 只能二选一 |
 | I2C 页按钮不可用 | 未连接设备或设备正忙；先完成连接并等待当前操作结束 |
+| 目标校验值提示不支持 | 设备/固件未实现扩展命令 503/504，或目标/芯片不支持该校验方式；联系技术支持确认 |
+| 目标校验值提示失败/超时 | 检查目标连接与供电；校验值可能由烧录器或目标芯片计算，必要时增大 Timeout（默认 3000 ms，最大 120000 ms） |
+| 目标校验值提示参数无效 | 检查 Timeout（0..120000）与 Index（0..0xFFFFFFFF）；固件按自身策略拒绝该 Index 时也会返回参数无效/不支持 |
+| 目标校验值页按钮不可用 | 未连接设备或设备忙；先完成连接并等待当前操作结束 |
 | I2C `index` 参数错误 | Index/`--index` 取值必须在 `0..0xFFFFFFFF`（CLI 报错 `I2C index must be 0..0xFFFFFFFF`）；该参数仅传给设备，不发送到 I2C 从机 |
 
 ## 8. 安全建议

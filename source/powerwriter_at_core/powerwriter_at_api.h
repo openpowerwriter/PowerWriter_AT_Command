@@ -294,6 +294,79 @@ extern "C"
 	 */
 	extern const char *powerwriter_at_i2c_status_text(E_ATI2cStatus status);
 
+	/**
+	 * @brief Read a 4-byte checksum value from the target chip through PowerWriter.
+	 *
+	 * @details Extension command (ATCmdReadTargetChecksum = 503 /
+	 * ATCmdRspTargetChecksum = 504). Target checksum reading is available only
+	 * with specific custom firmware for specific custom chips. Confirm support
+	 * with technical support before use; this API is not guaranteed to work on
+	 * every device.
+	 *
+	 * The device firmware may obtain the checksum from the target chip or
+	 * compute it on the programmer; the returned value is 4 bytes treated as a
+	 * 32-bit unsigned value (for example CRC32 or a vendor-defined check
+	 * value). The device's effective operation timeout is `timeout_ms` when
+	 * non-zero, otherwise POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS
+	 * (3000 ms). The host waits up to PW_AT_TIMEOUT_BASE (5000 ms) plus the
+	 * effective operation timeout for the device response.
+	 *
+	 * @param[in,out] ch         AT command channel created by powerwriter_at_init.
+	 * @param[in] timeout_ms     Device-side operation timeout in milliseconds.
+	 *                           0 selects POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS
+	 *                           (3000 ms). Valid range is 0..POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS
+	 *                           (120000 ms). Values above the maximum are rejected
+	 *                           locally with ATErrorTargetChecksumInvalidParameter.
+	 * @param[in] index          Device-side auxiliary index, full 32-bit unsigned
+	 *                           range 0x00000000..0xFFFFFFFF
+	 *                           (POWERWRITER_AT_TARGET_CHECKSUM_INDEX_DEFAULT = 0).
+	 *                           It is passed to PowerWriter firmware only (for
+	 *                           example as a channel index on a multi-channel
+	 *                           programmer) and is never sent to the target chip.
+	 *                           Firmware that does not use it must accept and
+	 *                           ignore it.
+	 * @param[out] checksum      Receives the 4-byte checksum value as an unsigned
+	 *                           32-bit integer on success; set to 0 on failure.
+	 *                           Must not be NULL.
+	 * @param[out] status        Optional. Receives the detailed operation status.
+	 *                           Set to ATTargetChecksumStatusOk on success; on a
+	 *                           device-reported failure receives the precise
+	 *                           E_ATTargetChecksumStatus; on a local validation
+	 *                           failure receives ATTargetChecksumStatusInvalidParameter;
+	 *                           on a transport failure receives
+	 *                           ATTargetChecksumStatusTransportError, Timeout,
+	 *                           NotSupported or Busy according to
+	 *                           powerwriter_at_last_error().
+	 *
+	 * @return true only when the device reports success
+	 *         (ATTargetChecksumStatusOk). Returns false for invalid parameters,
+	 *         transport errors, unsupported commands and any non-OK device
+	 *         status. On failure, powerwriter_at_last_error() carries the
+	 *         corresponding E_ATCmdError (for example ATErrorTimeout,
+	 *         ATErrorBusy, ATErrorTargetChecksumFailed,
+	 *         ATErrorTargetChecksumNotSupported or ATErrorTargetChecksumInvalidParameter).
+	 *         Device firmware that does not implement ATCmdReadTargetChecksum may
+	 *         instead answer with ATCmdStatusError(ATErrorCmd); the API maps that
+	 *         to ATTargetChecksumStatusNotSupported.
+	 * @warning Extension command: chip/device-specific, not guaranteed on all
+	 *          PowerWriter devices. Confirm support with technical support.
+	 */
+	extern bool powerwriter_at_target_read_checksum(
+		S_ATChannel *ch,
+		uint32_t timeout_ms,
+		uint32_t index,
+		uint32_t *checksum,
+		E_ATTargetChecksumStatus *status);
+
+	/**
+	 * @brief Get a short English description of a target checksum status code.
+	 *
+	 * @param[in] status E_ATTargetChecksumStatus value.
+	 * @return A constant NUL-terminated string; never NULL.
+	 */
+	extern const char *powerwriter_at_target_checksum_status_text(
+		E_ATTargetChecksumStatus status);
+
 #ifdef __cplusplus
 }
 #endif

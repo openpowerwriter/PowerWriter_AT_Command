@@ -7,6 +7,8 @@ PowerWriter AT 的浏览器客户端。它使用 **Web Serial API** 直接连接
 
 > [!WARNING]
 > I2C 透传为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+>
+> 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 
 在线版：<https://docs.powerwriter.com/at-web/>（在线版可能不是最新版本，最新版本请从仓库源码构建）
 
@@ -37,6 +39,9 @@ PowerWriter AT 的浏览器客户端。它使用 **Web Serial API** 直接连接
   与 Python GUI 一致的只读 **Write buffer** 滑动窗（地址 / 十六进制 / ASCII，每页 256 字节，左右按钮或滑块翻页）、
   二进制文件加载/保存、设备侧索引（Index，仅传给 PowerWriter 固件，不发送到 I2C 从机）；
   从文件写入时按 256 字节页依次发送，最后一页按实际剩余长度发送；仅特定芯片/设备固件支持，页面带扩展警告条
+- 目标校验值读取（扩展命令）：左侧 **Target Checksum** 页（深链 `?tab=checksum`），读取目标芯片 4 字节校验值
+  （8 位十六进制与小端 4 字节显示）；Timeout 默认 3000 ms、最大 120000 ms，Index 默认 0（0..0xFFFFFFFF，仅传给设备固件）；
+  支持失败/超时/不支持等状态显示；仅特定芯片/设备固件支持，页面带扩展警告条
 - 离线工程加载、禁用、切换、启动、状态轮询
 - 条码启动与图片解码（BarcodeDetector 或 ZXing）
 - 广播、工厂 SRAM/Flash 固件测试
@@ -48,8 +53,8 @@ PowerWriter AT 的浏览器客户端。它使用 **Web Serial API** 直接连接
 - PowerWriter 端口过滤：优先按 `0D28:0204` 与 `0483:574E` 筛选，未知型号回退显示全部已授权串口
 - 固定日志栏：位于右侧内容区底部，按级别着色并自动滚动，始终显示当前操作结果
 - 浏览器能力检测和不支持浏览器引导
-- URL 深链：`?tab=<页面 id>` 直接打开指定页面（I2C 页为 `?tab=i2c`）；`?demo=1` 使用内置模拟设备
-  （演示/模拟模式只验证界面与协议流程，真实 I2C 总线行为需在支持扩展的真机上验证）
+- URL 深链：`?tab=<页面 id>` 直接打开指定页面（I2C 页为 `?tab=i2c`，目标校验值页为 `?tab=checksum`）；
+  `?demo=1` 使用内置模拟设备（演示/模拟模式只验证界面与协议流程，真实 I2C 总线行为与目标校验值读取需在支持扩展的真机上验证）
 
 ## 开发
 
@@ -85,6 +90,10 @@ npm run typecheck
 - I2C 透传扩展命令 501/502 结构（`S_ATCmdI2cTransfer` 变长 36+N 字节：9 个 uint32 头共 36 字节，含设备侧 `m_index`，固定结构 292 字节；`S_ATCmdRspI2cTransfer` 固定 268 字节）、
   `E_ATI2cStatus` 状态与 `E_ATCmdError` I2C 错误码；详见 [PROTOCOL_PORT.md](docs/PROTOCOL_PORT.md) 与
   [I2C 透传扩展设备端开发指南](../../doc/I2C_PASSTHROUGH_DEVICE.md)
+- 目标校验值读取扩展命令 503/504 结构（`S_ATCmdReadTargetChecksum` 固定 8 字节：`m_timeoutMs` + 设备侧 `m_index`；
+  `S_ATCmdRspTargetChecksum` 固定 8 字节：`m_status` + `m_checksum`）、`E_ATTargetChecksumStatus` 状态与
+  `E_ATCmdError` 目标校验值错误码；详见 [PROTOCOL_PORT.md](docs/PROTOCOL_PORT.md) 与
+  [目标校验值读取扩展设备端开发指南](../../doc/TARGET_CHECKSUM_DEVICE.md)
 
 测试中包含从真实设备抓取的 golden frames，用来校验帧字节与 C 核心一致。Web 端不调用 C 动态库，因此可以在任意支持 Web Serial 的桌面浏览器运行。
 
@@ -108,6 +117,7 @@ docs/                用户手册、浏览器支持、协议说明
 - 生产环境建议将页面部署在受控 HTTPS 域名，并在使用后通过浏览器站点设置撤销串口权限。
 - 擦除、写入、OptionByte、工程加载和离线启动都会改变设备/目标状态，操作前请确认。
 - I2C 写操作会立即作用于目标 I2C 总线；仅在确认设备固件支持扩展命令后使用。
+- 目标校验值读取依赖设备固件与目标芯片能力，仅在确认设备固件支持扩展命令 503/504 后使用。
 - 不要同时用原生 GUI/CLI 和 Web 页面占用同一个串口。
 
 ## 许可

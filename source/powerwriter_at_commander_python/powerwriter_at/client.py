@@ -35,6 +35,9 @@ from .constants import (
     POWERWRITER_AT_I2C_PAGE_SIZE,
     POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES,
     POWERWRITER_AT_I2C_TIMEOUT_MAX_MS,
+    POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS,
+    POWERWRITER_AT_TARGET_CHECKSUM_INDEX_MAX,
+    POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS,
     PW_AT_DEFAULT_BAUDRATE,
     PW_MAX_FILE_NAME,
     PW_PACKAGE_SIZE,
@@ -45,9 +48,14 @@ from .constants import (
     I2cFlag,
     ResetType,
     SwitchReloadType,
+    TargetChecksumStatus,
     describe_error,
 )
-from .errors import PowerWriterATError, PowerWriterI2cError
+from .errors import (
+    PowerWriterATError,
+    PowerWriterI2cError,
+    PowerWriterTargetChecksumError,
+)
 from .ffi import Bridge, load_library
 from .utils import parse_aes_material
 from .models import (
@@ -792,3 +800,51 @@ class PowerWriterAT:
                 % (int(slave_address), int(access_address),
                    int(access_address_length), len(result.data), int(index)))
             return result.data
+
+    # ------------------------------------------------------------------
+    # Target checksum extension (ATCmdReadTargetChecksum = 503)
+    # ------------------------------------------------------------------
+    def target_read_checksum(self, timeout_ms: int = 0,
+                             index: int = 0) -> int:
+        """Read the 4-byte target checksum (extension command, chip-specific).
+
+        ``timeout_ms`` is the device-side operation timeout in milliseconds:
+        0 selects the default 3000 ms; valid range is 0..120000 ms.
+        ``index`` is a device-side auxiliary index (0..0xFFFFFFFF, default 0)
+        passed to PowerWriter firmware only; it is never sent to the target chip.
+
+        Returns the 4-byte checksum as an unsigned 32-bit integer. Raises
+        PowerWriterTargetChecksumError with the detailed operation status on
+        failure.
+        """
+        timeout_ms = int(timeout_ms)
+        index = int(index)
+        if not 0 <= timeout_ms <= POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS:
+            raise PowerWriterTargetChecksumError(
+                int(ATError.TARGET_CHECKSUM_INVALID_PARAMETER),
+                int(TargetChecksumStatus.INVALID_PARAMETER),
+                "Target checksum timeout must be 0..%d ms"
+                % POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS)
+        if not 0 <= index <= POWERWRITER_AT_TARGET_CHECKSUM_INDEX_MAX:
+            raise PowerWriterTargetChecksumError(
+                int(ATError.TARGET_CHECKSUM_INVALID_PARAMETER),
+                int(TargetChecksumStatus.INVALID_PARAMETER),
+                "Target checksum index must be 0..0x%X"
+                % POWERWRITER_AT_TARGET_CHECKSUM_INDEX_MAX)
+        effective_timeout = (timeout_ms if timeout_ms
+                             else POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS)
+        with self._op_lock:
+            self._require_open()
+            try:
+                checksum = self._bridge.target_read_checksum(
+                    timeout_ms, index)
+            except PowerWriterTargetChecksumError as exc:
+                raise PowerWriterTargetChecksumError(
+                    exc.code, exc.checksum_status,
+                    "target checksum failed: %s" % describe_error(exc.code)) from exc
+            checksum &= 0xFFFFFFFF
+            self._log(
+                "info",
+                "Target checksum: 0x%08X (timeout=%d ms, index=0x%X)"
+                % (checksum, effective_timeout, index))
+            return checksum

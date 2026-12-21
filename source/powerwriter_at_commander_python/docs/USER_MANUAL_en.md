@@ -5,6 +5,8 @@
 
 > [!WARNING]
 > Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+>
+> Target checksum reading is also an extension command, available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 > Version 1.0.0. The Windows / Linux / macOS native C++ CLIs and the C# CLI follow the
 > same command behavior. Platform-specific notes are in each directory's README and in
@@ -16,10 +18,14 @@
   online read/write/erase, OptionByte, reset, offline projects, barcode start, broadcast,
   factory tests and the sample workflow.
 - **GUI**: device information, configuration, online operations, offline programming,
-  I2C read/write, broadcast, sample workflow and logs.
+  I2C read/write, target checksum (Target Checksum), broadcast, sample workflow and logs.
 - **I2C pass-through (extension command)**: the `i2c-write` / `i2c-read` CLI commands and the
   GUI **I2C** page provide standard I2C read/write pass-through. Only specific chips/devices
   and firmware support it; confirm with technical support before use.
+- **Target checksum (extension command)**: the `target-checksum` / `-target-checksum` CLI
+  commands and the GUI **Target Checksum** page read the target chip's 4-byte checksum value,
+  with an adjustable timeout (default 3000 ms, max 120000 ms) and a device-side Index. Only
+  specific chips/devices and firmware support it; confirm with technical support before use.
 - **Protocol core**: framing, CRC32, AES128-CBC, timeouts and response validation are
   implemented once in the C core.
 - **Encrypted sessions**: `--encrypt` with optional key/IV.
@@ -107,6 +113,7 @@ devices cause a prompt and exit code 2.
 | Offline | `project-info`, `project-load`, `project-disable`, `offline-start`, `offline-start-with-barcode` (alias `barcode-start`), `offline-status`, `project-switch` |
 | Other | `broadcast`, `factory-sram`, `factory-flash`, `benchmark` |
 | I2C extension | `i2c-write`, `i2c-read` (only specific chips/devices; see section 4.9) |
+| Target checksum extension | `target-checksum` (only specific chips/devices; see section 4.10) |
 
 See [CLI Reference](../../../doc/CLI_REFERENCE.md) for the complete parameter contract.
 
@@ -294,6 +301,53 @@ python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-addres
 python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-address 0x52 --length 4
 ```
 
+### 4.10 Target checksum (extension command)
+
+> [!WARNING]
+> Target checksum reading is an extension command, available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
+`target-checksum` reads the target chip's **4-byte checksum value** through extension command
+`ATCmdReadTargetChecksum` (503) / `ATCmdRspTargetChecksum` (504), with a device-side operation timeout and a
+device-side Index. The checksum algorithm/source is defined by the device firmware and target chip (for example
+CRC32 or a vendor-defined checksum). Firmware without the extension reports NotSupported.
+See the [CLI Reference](../../../doc/CLI_REFERENCE.md) for the full contract and the
+[target checksum device guide](../../../doc/TARGET_CHECKSUM_DEVICE.md) for device firmware details.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--timeout MS` | `3000` | Device-side operation timeout in ms, range `0`..`120000`; default 3000 ms, `0` selects the device default (3000 ms); max 120000 ms (2 minutes), adjustable |
+| `--index N` | `0` | Device-side auxiliary/channel index, `0`..`0xFFFFFFFF`; passed to PowerWriter firmware only (for example a channel index on a multi-channel programmer), **never sent to the target chip**; other firmware may use or ignore it |
+
+- Effective timeout = the `--timeout` value when non-zero, otherwise 3000 ms; the host waits `5000 + effective timeout` ms
+  for the device response (default 8000 ms, max 125000 ms).
+- Success output: `Target checksum complete: 0x%08X, timeout=%u ms, index=%u` (`timeout` is the effective value,
+  `index` is the device-side index used).
+- The checksum is shown as 8 uppercase hexadecimal digits (for example `0xA1B2C3D4`); it is carried as a little-endian
+  uint32 on the wire; the response does not contain or echo the index.
+- Out-of-range `--index` fails with `Target checksum index must be 0..0xFFFFFFFF`; out-of-range `--timeout` fails with
+  `Target checksum timeout must be 0..120000 ms`; neither sends a command and both exit with code 1.
+- Device failure statuses (invalid parameter, timeout, busy, not supported, failed) and host-side errors
+  (old firmware without 503, malformed response, transport error, etc.) print an error and exit with code 1;
+  argument parse errors exit with code 2.
+- Flat-style equivalent: `-target-checksum [-t MS] [-index N]` (`-t` maps to `--timeout`, default 3000, max 120000,
+  0 selects the device default).
+
+Examples:
+
+```bash
+# Default timeout 3000 ms and default index 0
+python powerwriter_at_cli.py --port COM23 target-checksum
+
+# Device-side timeout 4500 ms and channel index 42
+python powerwriter_at_cli.py --port COM23 target-checksum --timeout 4500 --index 0x2A
+
+# Device default timeout (0) and maximum index
+python powerwriter_at_cli.py --port COM23 target-checksum --timeout 0 --index 0xFFFFFFFF
+
+# C++ flat style
+python powerwriter_at_cli.py --port COM23 -target-checksum -t 5000 -index 7
+```
+
 ## 5. GUI
 
 ```bash
@@ -321,6 +375,7 @@ Encrypted sessions can be configured here.
 | Online Operations | connect, status, ID, read/write, erase, OptionByte, reset, factory firmware |
 | Offline Programming | project info, load, disable, start, status, switch, barcode start |
 | I2C | I2C read/write (extension command): warning banner, shared parameters, write data/file, read dump and save |
+| Target Checksum | Target checksum reading (extension command): warning banner, timeout/Index parameters, 4-byte checksum result |
 | Broadcast | send and receive broadcast data |
 | Sample Workflow | full workflow matching `powerwriter_at_samples.c` |
 | Log | communication frames, errors and progress; can be saved |
@@ -397,6 +452,49 @@ Limitations and notes:
 - Simulated/mock UI testing only verifies the interface and protocol flow; real I2C bus behavior must be
   validated on a real device that supports the extension.
 
+### 5.6 Target Checksum page
+
+> [!WARNING]
+> Target checksum reading is an extension command, available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
+The **Target Checksum** page reads the target chip's **4-byte checksum value** and shows the extension warning
+banner at the top. Confirm first that the PowerWriter device firmware supports extension commands 503/504;
+otherwise operations fail with a not-supported error.
+
+Page layout:
+
+- **Checksum Parameters**:
+  - **Timeout (ms)**: device-side operation timeout, default `3000`, max `120000` (2 minutes); `0` selects the
+    device default (3000 ms). This covers the time the programmer or target chip may take to compute the checksum.
+  - **Device index**: device-side auxiliary/channel index, default `0`, range `0..0xFFFFFFFF` (decimal or `0x` hex);
+    passed to PowerWriter firmware only (for example a channel index on a multi-channel programmer), never sent to the
+    target chip and never changes the checksum algorithm.
+  - **Read Target Checksum**: read button; disabled while disconnected or busy.
+- **Checksum Result**:
+  - **Checksum value**: 8 uppercase hexadecimal digits (for example `0xA1B2C3D4`); shows `-` before reading or on failure;
+  - **4-byte value (little-endian)**: the 4 bytes in protocol little-endian order (for example `D4 C3 B2 A1`);
+  - The status line shows progress/result (including effective timeout and Index) or the failure reason, and is also
+    written to the Log page.
+
+Typical steps:
+
+1. Connect a device that supports the target checksum extension (or use a test/simulated transport for UI verification).
+2. Open the **Target Checksum** page, read the warning banner and fill in Timeout and Device index
+   (defaults `3000` / `0`).
+3. Click **Read Target Checksum** and wait for the 4-byte checksum value and little-endian byte display.
+4. On failure, use the dialog and Log page to diagnose invalid parameter, timeout, busy, not supported, or target
+   read/calculation failure.
+
+Limitations and notes:
+
+- The checksum is a 4-byte unsigned 32-bit value; its algorithm/source is defined by the device firmware and target
+  chip and is not fixed by the protocol.
+- Default timeout 3000 ms, max 120000 ms; host wait time is `5000 + effective timeout` ms (default 8000 ms, max 125000 ms).
+- Index is device-side metadata for PowerWriter firmware only; it is never sent to the target chip and the response does
+  not echo it. Valid range: 0..0xFFFFFFFF.
+- Available only on specific devices/firmware; real target-chip flows must be validated on a real device that supports
+  the extension.
+
 ## 6. Walkthroughs
 
 ### 6.1 UI overview
@@ -471,6 +569,10 @@ Limitations and notes:
 | I2C reports timeout | Check whether the slave holds the bus/clock-stretches too long or the bus is busy; increase `--timeout` if needed (max 60000 ms) |
 | I2C write length or data-file error | At most 256 bytes per transfer; `--length` cannot exceed the input; `--data` and `-f` are mutually exclusive |
 | I2C page buttons disabled | The device is not connected or is busy; connect and wait for the current operation to finish |
+| Target checksum reports NotSupported | The device/firmware does not implement extension commands 503/504, or the target/chip does not support that checksum method; contact technical support |
+| Target checksum reports Failed / Timeout | Check target connection and power; the checksum may be computed by the programmer or target chip, so increase Timeout if needed (default 3000 ms, max 120000 ms) |
+| Target checksum reports InvalidParameter | Check Timeout (0..120000) and Index (0..0xFFFFFFFF); firmware policy may also reject a specific Index with invalid-parameter/not-supported |
+| Target Checksum page buttons disabled | The device is not connected or is busy; connect and wait for the current operation to finish |
 | I2C `index` parameter error | Index/`--index` must be in `0..0xFFFFFFFF` (CLI error `I2C index must be 0..0xFFFFFFFF`); it is passed to the device only and never sent to the I2C slave |
 
 ## 8. Safety

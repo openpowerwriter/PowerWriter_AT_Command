@@ -1,6 +1,6 @@
 /** Error codes and helpers mirroring powerwriter_at_error.h. */
 
-import { I2cStatus } from "./constants";
+import { I2cStatus, TargetChecksumStatus } from "./constants";
 
 export const ATError = {
   None: 0,
@@ -110,6 +110,9 @@ export const ATError = {
   I2cBusError: 104,
   I2cArbitrationLost: 105,
   I2cNotSupported: 106,
+  TargetChecksumInvalidParameter: 107,
+  TargetChecksumNotSupported: 108,
+  TargetChecksumFailed: 109,
 } as const;
 
 const messages: Record<number, string> = {
@@ -187,6 +190,9 @@ const messages: Record<number, string> = {
   104: "I2C bus error",
   105: "I2C arbitration lost",
   106: "I2C pass-through is not supported by this device/firmware or the requested mode/clock is unsupported",
+  107: "Invalid target checksum request parameter",
+  108: "Target checksum reading is not supported by this device/firmware",
+  109: "Target checksum reading or calculation failed",
 };
 
 export function describeError(code: number): string {
@@ -295,6 +301,87 @@ export class PowerWriterI2cError extends PowerWriterError {
     );
     this.name = "PowerWriterI2cError";
     this.i2cStatus = i2cStatus;
+  }
+}
+
+const targetChecksumStatusMessages: Record<number, string> = {
+  0: "OK",
+  1: "invalid parameter",
+  2: "timeout",
+  3: "busy",
+  4: "not supported",
+  5: "failed",
+  6: "transport error",
+  2147483647: "unknown status",
+};
+
+/** Return a short English description for a target checksum status wire value. */
+export function describeTargetChecksumStatus(status: number): string {
+  const value = status >>> 0;
+  return targetChecksumStatusMessages[value]
+    ?? `unknown status (0x${value.toString(16).toUpperCase().padStart(8, "0")})`;
+}
+
+/**
+ * Map a device-reported target checksum status to the host ATError code.
+ * Mirrors `_targetChecksumStatusToError` in powerwriter_at_api.c.
+ */
+export function targetChecksumStatusToError(status: number): number {
+  switch (status) {
+    case TargetChecksumStatus.Ok:
+      return ATError.None;
+    case TargetChecksumStatus.InvalidParameter:
+      return ATError.TargetChecksumInvalidParameter;
+    case TargetChecksumStatus.Timeout:
+      return ATError.Timeout;
+    case TargetChecksumStatus.Busy:
+      return ATError.Busy;
+    case TargetChecksumStatus.NotSupported:
+      return ATError.TargetChecksumNotSupported;
+    case TargetChecksumStatus.Failed:
+      return ATError.TargetChecksumFailed;
+    case TargetChecksumStatus.TransportError:
+      return ATError.Packet;
+    default:
+      return ATError.Packet;
+  }
+}
+
+/**
+ * Map a host-side ATError code to a target checksum status when no valid 504
+ * response is available. Mirrors `_targetChecksumTransportStatus` in the core.
+ */
+export function targetChecksumStatusForHostError(code: number): number {
+  switch (code) {
+    case ATError.Timeout:
+      return TargetChecksumStatus.Timeout;
+    case ATError.Cmd:
+    case ATError.Type:
+    case ATError.TargetChecksumNotSupported:
+      return TargetChecksumStatus.NotSupported;
+    case ATError.Busy:
+      return TargetChecksumStatus.Busy;
+    default:
+      return TargetChecksumStatus.TransportError;
+  }
+}
+
+/**
+ * Target checksum failure carrying both the mapped host ATError code and the
+ * detailed E_ATTargetChecksumStatus wire/transport status.
+ */
+export class PowerWriterTargetChecksumError extends PowerWriterError {
+  readonly checksumStatus: number;
+
+  constructor(code: number, checksumStatus: number, message?: string, bytes?: Uint8Array) {
+    super(
+      code,
+      message
+        ?? `${describeError(code)} [target checksum status ${checksumStatus}: ${describeTargetChecksumStatus(checksumStatus)}]`,
+      bytes,
+    );
+    this.name = "PowerWriterTargetChecksumError";
+    this.checksumStatus = checksumStatus;
   }
 }
 

@@ -605,3 +605,41 @@ POWERWRITER_AT_API int powerwriter_at_bridge_i2c_read(
     }
     return result;
 }
+
+/* ------------------------------------------------------------------ */
+/* Target checksum extension (ATCmdReadTargetChecksum = 503)           */
+/* ------------------------------------------------------------------ */
+POWERWRITER_AT_API int powerwriter_at_bridge_target_read_checksum(
+    void *handle, uint32_t timeout_ms, uint32_t index,
+    uint32_t *checksum, uint32_t *status)
+{
+    E_ATTargetChecksumStatus value = ATTargetChecksumStatusInvalidParameter;
+    uint32_t result_checksum = 0;
+    int result;
+
+    if (checksum)
+    {
+        *checksum = 0;
+    }
+    if (status)
+    {
+        *status = (uint32_t)ATTargetChecksumStatusInvalidParameter;
+    }
+    if (!handle)
+    {
+        return 0;
+    }
+    result = powerwriter_at_target_read_checksum(&CTX(handle)->ch,
+                                                timeout_ms, index,
+                                                &result_checksum,
+                                                &value) ? 1 : 0;
+    if (checksum)
+    {
+        *checksum = result_checksum;
+    }
+    if (status)
+    {
+        *status = (uint32_t)value;
+    }
+    return result;
+}

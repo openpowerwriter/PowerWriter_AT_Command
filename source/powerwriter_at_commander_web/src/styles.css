@@ -1158,6 +1158,26 @@ button:disabled {
   white-space: nowrap;
 }
 
+.checksum-result-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.checksum-value {
+  margin-top: 6px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+}
+
+.checksum-bytes {
+  margin-top: 6px;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
 @media (min-width: 3000px) {
   .content-stack > .i2c-notice,
   .content-stack > .i2c-params-card {

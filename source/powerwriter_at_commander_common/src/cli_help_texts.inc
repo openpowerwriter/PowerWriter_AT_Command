@@ -34,6 +34,7 @@ positional arguments:
     write               Write target memory
     i2c-write           Write data to an I2C slave (extension command)
     i2c-read            Read data from an I2C slave (extension command)
+    target-checksum     Read the target checksum (extension command)
     write-prepare       Send write prepare command
     erase               Full-chip erase the target chip
     erase-sector        Erase target sector
@@ -366,6 +367,32 @@ options:
                         to PowerWriter only, never to the I2C slave)
   -o FILE, --output FILE
                         Save the read data to a file (default: print hex dump)
+)POWERWRITER_AT"},
+    {"target-checksum", R"POWERWRITER_AT(usage: powerwriter_at_commander target-checksum [-h] [--port PORT] [--baud BAUD]
+                                                [--encrypt] [--encrypt-key HEX]
+                                                [--encrypt-iv HEX] [--debug]
+                                                [--quiet] [--timeout MS]
+                                                [--index N]
+
+Read the 4-byte checksum value from the target chip through the extension command.
+The operation timeout defaults to 3000 ms and may be set up to 120000 ms.
+
+Extension command for specific chips only. Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
+options:
+  -h, --help         show this help message and exit
+  --port PORT        Serial port, e.g. COM3 or /dev/ttyACM0
+  --baud BAUD        Baud rate (default 9600)
+  --encrypt          Enable AES128-CBC encrypted communication
+  --encrypt-key HEX  AES key: 32 hex digits (requires --encrypt)
+  --encrypt-iv HEX   AES IV: 32 hex digits (requires --encrypt)
+  --debug            Output communication debug logs
+  --quiet            Only output warnings and errors
+  --timeout MS       Target checksum operation timeout in ms, 0..120000 (default
+                     3000; 0 = device default)
+  --index N          Device-side auxiliary index 0..0xFFFFFFFF (default 0; e.g.
+                     channel index for one-to-many programmers; passed to
+                     PowerWriter only, never to the target chip)
 )POWERWRITER_AT"},
     {"write-prepare", R"POWERWRITER_AT(usage: powerwriter_at_commander write-prepare [-h] [--port PORT] [--baud BAUD]
                                               [--encrypt] [--encrypt-key HEX]
@@ -798,6 +825,8 @@ Commands:
   -i2c-read -slave ADDR -s LENGTH [-access-address ADDR] [-access-address-length N] [-tenbit]
             [-no-rs] [-clock KHZ] [-t MS] [-index N] [-o FILE]
                        Read from an I2C slave (extension command, chip-specific)
+  -target-checksum [-t MS] [-index N]
+                       Read the target chip 4-byte checksum value (extension command, chip-specific)
   -read-ob             Read the target OptionByte
   -write-vob -t MS     Write the vendor default OptionByte
   -write-uob -t MS     Write the user OptionByte
@@ -847,6 +876,14 @@ I2C extension arguments (-i2c-write / -i2c-read):
 I2C extension warning:
 Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
+Target checksum extension arguments (-target-checksum):
+  -t MS         Device-side operation timeout in ms, 0..120000 (default 3000; 0 = device default)
+  -index N      Device-side auxiliary index 0..0xFFFFFFFF (default 0);
+                passed to PowerWriter only, not to the target chip
+
+Target checksum extension warning:
+Extension command for specific chips only. Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
 Barcode arguments (-barcode-start):
   -code S      Barcode text value
   -image F     QR/barcode image file
@@ -881,6 +918,7 @@ Examples:
   powerwriter_at_commander -offline-status
   powerwriter_at_commander -i2c-write -slave 0x49 -access-address 0x10 -data "A5 5A 3C"
   powerwriter_at_commander -i2c-read -slave 0x49 -access-address 0x10 -s 3
+  powerwriter_at_commander -target-checksum -t 3000 -index 0
 
 Note: the original subcommands (info, read, write, etc.) are still available.
 )POWERWRITER_AT";

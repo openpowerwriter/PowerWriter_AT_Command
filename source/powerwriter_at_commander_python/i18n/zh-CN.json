@@ -443,6 +443,20 @@
     "sector address": "扇区地址",
     "sector length": "扇区长度",
     "Page %d / %d": "第 %d / %d 页",
-    "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.": "加载的文件按 256 字节分页发送，每页使用相同 I2C 参数；最后一页按实际剩余长度发送。"
+    "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.": "加载的文件按 256 字节分页发送，每页使用相同 I2C 参数；最后一页按实际剩余长度发送。",
+    "Target Checksum": "目标校验值",
+    "Extension command for specific chips only. Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.": "扩展命令，仅适用于特定芯片。目标校验值读取仅在具备特定定制固件并面向特定定制芯片的 PowerWriter 设备上可用；使用前请与技术支持确认是否支持，并非所有设备都保证支持。",
+    "Checksum Parameters": "校验值参数",
+    "Read Target Checksum": "读取目标校验值",
+    "Default: timeout 3000 ms, max 120000 ms (0 selects the device default); index 0..0xFFFFFFFF.": "默认：超时 3000 ms，最大 120000 ms（填 0 使用设备默认值）；Index 0..0xFFFFFFFF。",
+    "Index is passed to PowerWriter only (e.g. channel index), not sent to the target chip.": "Index 仅传递给 PowerWriter（例如通道索引），不会发送到目标芯片。",
+    "Checksum Result": "校验值结果",
+    "Checksum value:": "校验值：",
+    "4-byte value (little-endian):": "4 字节值（小端序）：",
+    "Target checksum complete: 0x%08X (timeout=%d ms, index=%u)": "目标校验值读取完成：0x%08X（超时=%d ms，Index=%u）",
+    "Target checksum read failed": "目标校验值读取失败",
+    "Target checksum timeout must be 0..%d ms": "目标校验值超时必须为 0..%d ms",
+    "Target checksum index must be 0..0x%X": "目标校验值 Index 必须为 0..0x%X",
+    "Reading...": "读取中..."
   }
 }

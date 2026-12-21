@@ -43,6 +43,9 @@ namespace PowerWriterAT.Cli
         public bool I2cTenBit;
         public bool I2cNoRepeatedStart;
         public byte[] I2cWriteData = Array.Empty<byte>();
+        public bool ChecksumPrepared;
+        public long ChecksumTimeout = 3000;
+        public long ChecksumIndex;
     }
 
     internal sealed class AtDevice : IDisposable
@@ -368,6 +371,11 @@ namespace PowerWriterAT.Cli
                 new OptionSpec("index", null, null, null, ArgKind.IntegerAuto),
                 new OptionSpec("output", "-o", null, null, ArgKind.Text),
             }, Array.Empty<PositionalSpec>()),
+            new("target-checksum", new[]
+            {
+                new OptionSpec("timeout", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("index", null, null, null, ArgKind.IntegerAuto),
+            }, Array.Empty<PositionalSpec>()),
             new("write-prepare", Array.Empty<OptionSpec>(), new[] { new PositionalSpec("total", ArgKind.IntegerAuto) }),
             new("erase", new[]
             {
@@ -447,7 +455,7 @@ namespace PowerWriterAT.Cli
         {
             "list", "doctor", "about", "guide", "info", "config-get", "config-set",
             "set-baud", "connect", "status", "id", "read", "write", "i2c-write",
-            "i2c-read", "write-prepare", "erase", "erase-sector", "ob-read",
+            "i2c-read", "target-checksum", "write-prepare", "erase", "erase-sector", "ob-read",
             "ob-write-vendor", "ob-write-user", "reset", "project-info",
             "project-load", "project-disable", "offline-start",
             "offline-start-with-barcode", "barcode-start", "offline-status",
@@ -1668,7 +1676,8 @@ namespace PowerWriterAT.Cli
         private static readonly HashSet<string> CppCommands = new()
         {
             "-info", "-cfg", "-setcfg", "-setbaud", "-connect", "-status", "-cid",
-            "-read", "-erase", "-write", "-i2c-write", "-i2c-read", "-read-ob",
+            "-read", "-erase", "-write", "-i2c-write", "-i2c-read",
+            "-target-checksum", "-read-ob",
             "-write-vob", "-write-uob", "-reset", "-prj-info", "-prj-ld", "-prj-sw",
             "-prj-dis", "-start", "-barcode-start", "-offline-status",
             "-factory-sram-fw", "-factory-flash-fw", "-bcst", "-sleep", "-scan",
@@ -1872,6 +1881,10 @@ namespace PowerWriterAT.Cli
             if (command == "i2c-read")
             {
                 PrepareI2cRead(options);
+            }
+            if (command == "target-checksum")
+            {
+                PrepareTargetChecksum(options);
             }
             if (command == "read")
             {
@@ -2162,6 +2175,7 @@ namespace PowerWriterAT.Cli
                 "write" => CommandWrite(options, device),
                 "i2c-write" => CommandI2cWrite(options, device),
                 "i2c-read" => CommandI2cRead(options, device),
+                "target-checksum" => CommandTargetChecksum(options, device),
                 "write-prepare" => CommandWritePrepare(options, device),
                 "erase" => CommandErase(options, device),
                 "erase-sector" => CommandEraseSector(options, device),

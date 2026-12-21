@@ -24,6 +24,10 @@ import {
   I2C_RESPONSE_SIZE,
   I2C_TIMEOUT_MAX_MS,
   I2cFlag,
+  TARGET_CHECKSUM_INDEX_MAX,
+  TARGET_CHECKSUM_REQUEST_SIZE,
+  TARGET_CHECKSUM_RESPONSE_SIZE,
+  TARGET_CHECKSUM_TIMEOUT_MAX_MS,
   PAYLOAD_ALIGN,
   PW_MAX_FILE_NAME,
   PW_PACKAGE_SIZE,
@@ -135,6 +139,26 @@ export interface I2cTransferResponse {
   writeLength: number;
   readLength: number;
   readData: Uint8Array;
+}
+
+/**
+ * Request payload for ATCmdReadTargetChecksum (503).
+ * Fixed 8-byte property: `timeoutMs` (0 = default 3000 ms, max 120000 ms)
+ * followed by `index` (device-side auxiliary index, 0..0xFFFFFFFF).
+ */
+export interface ReadTargetChecksumRequest {
+  timeoutMs: number;
+  index: number;
+}
+
+/**
+ * Decoded response payload for ATCmdRspTargetChecksum (504).
+ * `checksum` is the 4-byte checksum value carried as a little-endian uint32;
+ * it is valid only when `status` is 0 (OK).
+ */
+export interface TargetChecksumResponse {
+  status: number;
+  checksum: number;
 }
 
 export interface DecodedFrame {
@@ -475,6 +499,76 @@ export function decodeI2cTransferResponse(property: Uint8Array): I2cTransferResp
     writeLength,
     readLength,
     readData: property.slice(12, 12 + readLength),
+  };
+}
+
+function validateTargetChecksumRequest(request: ReadTargetChecksumRequest): void {
+  const timeoutMs = requireUint32(request.timeoutMs, "Target checksum timeout");
+  if (timeoutMs > TARGET_CHECKSUM_TIMEOUT_MAX_MS) {
+    throw new ProtocolError(`Target checksum timeout must be 0..${TARGET_CHECKSUM_TIMEOUT_MAX_MS} ms`);
+  }
+  const index = requireUint32(request.index, "Target checksum index");
+  if (index > TARGET_CHECKSUM_INDEX_MAX) {
+    throw new ProtocolError(`Target checksum index must be 0..0x${TARGET_CHECKSUM_INDEX_MAX.toString(16).toUpperCase()}`);
+  }
+}
+
+/**
+ * Encode the fixed 8-byte ATCmdReadTargetChecksum request property.
+ * @throws ProtocolError when a field is out of range.
+ */
+export function encodePropertyReadTargetChecksum(request: ReadTargetChecksumRequest): Uint8Array {
+  validateTargetChecksumRequest(request);
+  const result = new Uint8Array(TARGET_CHECKSUM_REQUEST_SIZE);
+  const view = new DataView(result.buffer);
+  view.setUint32(0, request.timeoutMs >>> 0, true);
+  view.setUint32(4, request.index >>> 0, true);
+  return result;
+}
+
+/**
+ * Decode the fixed 8-byte ATCmdReadTargetChecksum request property.
+ * @throws ProtocolError when the property size is not exactly 8 bytes or a field is invalid.
+ */
+export function decodePropertyReadTargetChecksum(property: Uint8Array): ReadTargetChecksumRequest {
+  if (property.length !== TARGET_CHECKSUM_REQUEST_SIZE) {
+    throw new ProtocolError(`Target checksum request must be exactly ${TARGET_CHECKSUM_REQUEST_SIZE} bytes`);
+  }
+  const view = new DataView(property.buffer, property.byteOffset, property.byteLength);
+  const request: ReadTargetChecksumRequest = {
+    timeoutMs: view.getUint32(0, true),
+    index: view.getUint32(4, true),
+  };
+  validateTargetChecksumRequest(request);
+  return request;
+}
+
+/**
+ * Encode the fixed 8-byte ATCmdRspTargetChecksum response property.
+ * @throws ProtocolError when a field is out of range.
+ */
+export function encodePropertyTargetChecksumResponse(response: TargetChecksumResponse): Uint8Array {
+  const status = requireUint32(response.status, "Target checksum response status");
+  const checksum = requireUint32(response.checksum, "Target checksum value");
+  const result = new Uint8Array(TARGET_CHECKSUM_RESPONSE_SIZE);
+  const view = new DataView(result.buffer);
+  view.setUint32(0, status, true);
+  view.setUint32(4, checksum, true);
+  return result;
+}
+
+/**
+ * Decode the fixed 8-byte ATCmdRspTargetChecksum response property.
+ * @throws ProtocolError when the property size is not exactly 8 bytes.
+ */
+export function decodePropertyTargetChecksumResponse(property: Uint8Array): TargetChecksumResponse {
+  if (property.length !== TARGET_CHECKSUM_RESPONSE_SIZE) {
+    throw new ProtocolError(`Target checksum response must be exactly ${TARGET_CHECKSUM_RESPONSE_SIZE} bytes`);
+  }
+  const view = new DataView(property.buffer, property.byteOffset, property.byteLength);
+  return {
+    status: view.getUint32(0, true),
+    checksum: view.getUint32(4, true),
   };
 }
 

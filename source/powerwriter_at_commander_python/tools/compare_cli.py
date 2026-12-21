@@ -106,6 +106,12 @@ CASES = [
     ("cxx-i2c-read-access-address", ["-i2c-read", "-slave", "0x49",
                                      "-access-address", "0x13",
                                      "-access-address-length", "1", "-s", "2"]),
+    ("target-checksum-default", ["target-checksum"]),
+    ("target-checksum-options", ["target-checksum", "--timeout", "4500",
+                                 "--index", "0x2A"]),
+    ("target-checksum-zero-timeout", ["target-checksum", "--timeout", "0"]),
+    ("cxx-target-checksum", ["-target-checksum", "-t", "5000", "-index", "7"]),
+    ("cxx-target-checksum-default", ["-target-checksum"]),
     ("ob-write-vendor", ["ob-write-vendor", "-y"]),
     ("ob-write-user", ["ob-write-user", "-y"]),
     ("reset", ["reset"]),
@@ -138,6 +144,7 @@ CASES = [
     ("help-barcode", ["barcode-start", "--help"]),
     ("help-i2c-write", ["i2c-write", "--help"]),
     ("help-i2c-read", ["i2c-read", "--help"]),
+    ("help-target-checksum", ["target-checksum", "--help"]),
     ("version", ["-V"]),
     ("cpp-help", ["-help"]),
 ]
@@ -214,6 +221,13 @@ PARAM_ERROR_CASES = [
                                         "-access-address", "zz"]),
     ("err-cxx-i2c-legacy-bad-number", ["-i2c-write", "-slave", "0x49",
                                        "-register", "zz"]),
+    ("err-target-checksum-timeout", ["target-checksum", "--timeout", "120001"]),
+    ("err-target-checksum-timeout-negative", ["target-checksum", "--timeout", "-1"]),
+    ("err-target-checksum-index-negative", ["target-checksum", "--index", "-1"]),
+    ("err-target-checksum-index-large", ["target-checksum", "--index", "0x100000000"]),
+    ("err-target-checksum-int", ["target-checksum", "--timeout", "abc"]),
+    ("err-cxx-target-checksum-timeout", ["-target-checksum", "-t", "120001"]),
+    ("err-cxx-target-checksum-index", ["-target-checksum", "-index", "-1"]),
     ("err-cpp-invalid-timeout", ["-erase", "-t", "abc"]),
     ("err-cpp-unknown", ["-frobnicate"]),
     ("err-encrypt-without-flag",
@@ -244,6 +258,15 @@ ERROR_CASES = [
      {}),
 ]
 
+CHECKSUM_ERROR_CASES = [
+    ("err-checksum-failed", ["target-checksum"], {"checksum": {"status": 5}}),
+    ("err-checksum-invalid-parameter", ["target-checksum"], {"checksum": {"status": 1}}),
+    ("err-checksum-timeout-status", ["target-checksum"], {"checksum": {"status": 2}}),
+    ("err-checksum-busy", ["target-checksum"], {"checksum": {"status": 3}}),
+    ("err-checksum-not-supported", ["target-checksum"], {"checksum": {"enabled": False}}),
+    ("err-cxx-checksum-failed", ["-target-checksum"], {"checksum": {"status": 5}}),
+]
+
 CUSTOM_KEY = "00112233445566778899AABBCCDDEEFF"
 CUSTOM_IV = "0102030405060708090A0B0C0D0E0F10"
 
@@ -263,6 +286,9 @@ ENCRYPT_CASES = [
     ("encrypted-i2c-read",
      ["--encrypt", "i2c-read", "--slave", "0x49", "--register", "0x10",
       "--length", "2", "--index", "5"],
+     {"encrypt": True}),
+    ("encrypted-target-checksum",
+     ["--encrypt", "target-checksum", "--timeout", "4000", "--index", "5"],
      {"encrypt": True}),
 ]
 
@@ -408,6 +434,7 @@ def main():
     # a 10-bit register slave for the I2C ten-bit command cases.
     scenario.setdefault("i2c", {}).setdefault("register_slaves", []).append(
         {"address": "0x2A5", "memory_size": 256, "ten_bit": True, "initial": 0})
+    scenario.setdefault("checksum", {})["value"] = "0xCAFEBABE"
 
     reference_command = ([sys.executable, str(ROOT / "powerwriter_at_cli.py")]
                          if args.reference is None else args.reference.split())
@@ -457,6 +484,17 @@ def main():
     for name, arguments in PARAM_ERROR_CASES:
         expected = run_error_case(reference_command, name, arguments, {})
         actual = run_error_case(candidate_command, name, arguments, {})
+        problems = compare([expected], [actual])
+        status = "PASS" if not problems else "FAIL"
+        print("%-4s %-24s" % (status, name))
+        if problems:
+            failures.extend(problems)
+            if args.verbose:
+                show_diff(expected, actual)
+
+    for name, arguments, overrides in CHECKSUM_ERROR_CASES:
+        expected = run_error_case(reference_command, name, arguments, overrides)
+        actual = run_error_case(candidate_command, name, arguments, overrides)
         problems = compare([expected], [actual])
         status = "PASS" if not problems else "FAIL"
         print("%-4s %-24s" % (status, name))

@@ -1474,6 +1474,47 @@ namespace PowerWriterAT.Cli
             return 0;
         }
 
+        /// <summary>Validate target checksum options before opening the device.</summary>
+        private static void PrepareTargetChecksum(CliOptions options)
+        {
+            if (!ReadI2cNumber(options, "timeout", 3000, out long timeout) ||
+                !ReadI2cNumber(options, "index", 0, out long index))
+            {
+                throw new CliException("Invalid target checksum option value");
+            }
+            if (timeout < 0 || timeout > 120000)
+            {
+                throw new CliException("Target checksum timeout must be 0..120000 ms");
+            }
+            if (index < 0 || index > 0xFFFFFFFFL)
+            {
+                throw new CliException("Target checksum index must be 0..0xFFFFFFFF");
+            }
+            options.ChecksumTimeout = timeout;
+            options.ChecksumIndex = index;
+            options.ChecksumPrepared = true;
+        }
+
+        /// <summary>Read the target chip 4-byte checksum through the extension command.</summary>
+        private static int CommandTargetChecksum(CliOptions options, AtDevice device)
+        {
+            uint timeoutMs = unchecked((uint)options.ChecksumTimeout);
+            uint index = unchecked((uint)options.ChecksumIndex);
+            uint checksum = 0;
+            uint status = 0;
+            if (Bridge.powerwriter_at_bridge_target_read_checksum(
+                    device.Handle, timeoutMs, index, out checksum, out status) == 0)
+            {
+                return Fail(device, "target checksum");
+            }
+            uint effectiveTimeout = timeoutMs != 0 ? timeoutMs : 3000u;
+            Log(options, "info",
+                $"Target checksum: 0x{checksum:X8} timeout={effectiveTimeout} ms index=0x{index:X}");
+            Console.WriteLine(
+                $"Target checksum complete: 0x{checksum:X8}, timeout={effectiveTimeout} ms, index={index}");
+            return 0;
+        }
+
         /// <summary>Run factory SRAM or Flash firmware.</summary>
         private static int CommandFactory(CliOptions options, AtDevice device)
         {
@@ -1496,7 +1537,7 @@ namespace PowerWriterAT.Cli
         private static bool IsCppCommand(string token) => token is
             "-info" or "-cfg" or "-setcfg" or "-setbaud" or "-connect" or "-status" or "-cid"
             or "-read" or "-erase" or "-write" or "-i2c-write" or "-i2c-read"
-            or "-read-ob" or "-write-vob" or "-write-uob"
+            or "-target-checksum" or "-read-ob" or "-write-vob" or "-write-uob"
             or "-reset" or "-prj-info" or "-prj-ld" or "-prj-sw" or "-prj-dis" or "-start"
             or "-barcode-start" or "-offline-status" or "-factory-sram-fw" or "-factory-flash-fw"
             or "-bcst" or "-sleep" or "-scan";
@@ -1775,6 +1816,16 @@ namespace PowerWriterAT.Cli
                         adjusted.Values.Remove("output");
                     }
                     return Dispatch(For("i2c-read"));
+                }
+                case "-target-checksum":
+                {
+                    long timeout = CppInt64("timeout", 3000, "t");
+                    long index = CppInt64("index", 0, "index");
+                    adjusted.Values["timeout"] =
+                        timeout.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["index"] =
+                        index.ToString(CultureInfo.InvariantCulture);
+                    return Dispatch(For("target-checksum"));
                 }
                 case "-read-ob": return Dispatch(For("ob-read"));
                 case "-write-vob":

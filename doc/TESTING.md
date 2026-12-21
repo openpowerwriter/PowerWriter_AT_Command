@@ -40,6 +40,35 @@ python -m unittest discover -s tests
 模拟器只建模数字协议与寄存器行为，不建模 OTP 高压/CC 供电、电气特性和真实时钟时序；
 设备固件真机验收场景与清单见 [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
 
+### 1.2 目标校验值读取扩展测试
+
+> [!WARNING]
+> 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+目标校验值读取（`ATCmdReadTargetChecksum = 503` / `ATCmdRspTargetChecksum = 504`）有独立的仿真测试套件：
+
+```bash
+cd source/powerwriter_at_commander_python
+
+# 目标校验值专项测试
+python -m unittest tests.test_target_checksum -v
+
+# 与全量测试一起执行
+python -m unittest discover -s tests
+```
+
+测试分层与覆盖内容：
+
+| 测试/工具 | 覆盖内容 |
+| --- | --- |
+| `tests/test_target_checksum.py` | C 核心请求属性布局（固定 8 字节：`m_timeoutMs` 偏移 0、`m_index` 偏移 4，`m_cmdSize = 8`）、默认超时 3000 ms / 最大 120000 ms / index 0..0xFFFFFFFF 与越界本地拒绝、全部设备状态到错误码/状态映射（1/2/3/4/5）、旧固件 `ATCmdStatusError(43)` → 不支持、畸形响应（错误类型/长度/未知状态/线值 6）、状态文本、Python 客户端与 bridge、CLI/flat 输出与错误、AES128-CBC 加密会话、`device_sim.py` 联调；Web 端由 `tests/checksum.test.ts` 覆盖 |
+| `tools/device_sim.py` | 处理 503/504（格式非法也返回 504）；默认返回校验值 `0x12345678`；场景 JSON `checksum.enabled` / `value` / `status` / `delay_ms` 可模拟不支持、失败与超时；记录 `last_checksum_request`（`timeout_ms`、`index`）且不向目标发送 index |
+| `tools/test_sim.py` | 503/504 成功、默认超时/index、截断请求、超时参数越界、自定义校验值、index 记录、失败状态、未启用、超时状态 |
+| `tools/run_sim_cli_smoke.py` | Python CLI `target-checksum` 与扁平 `-target-checksum` 子进程联调（默认参数、`--timeout`/`--index`、越界错误） |
+| `tools/compare_cli.py` | 四端 CLI 对拍包含 `target-checksum` / `-target-checksum` 成功、参数错误、设备失败状态、帮助文本与加密会话 |
+
+设备固件真机验收场景与清单见 [目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
+
 ## 2. 真机 golden
 
 `tools/capture_golden.py` 通过真实设备录制帧级会话（tx/rx、分包、时间戳与错误码），

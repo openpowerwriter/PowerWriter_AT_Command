@@ -85,6 +85,23 @@ static  uint8_t m_at_encrypt_iv_[] = { 0x4b, 0xfe, 0xb6, 0x18, 0xb2, 0xf1, 0xf1,
 #define POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS 1000
 /** @brief Device-side auxiliary index used when no index is specified. */
 #define POWERWRITER_AT_I2C_INDEX_DEFAULT 0u
+
+/* ------------------------------------------------------------------------- */
+/* Target checksum extension constants                                       */
+/*                                                                           */
+/* ATCmdReadTargetChecksum/ATCmdRspTargetChecksum are extension commands for */
+/* specific custom firmware and specific custom chips. These limits and     */
+/* defaults are part of the host-device wire contract.                       */
+/* ------------------------------------------------------------------------- */
+/** @brief Size of the target checksum value in bytes. */
+#define POWERWRITER_AT_TARGET_CHECKSUM_VALUE_BYTES 4u
+/** @brief Target checksum timeout in milliseconds used when request timeout is 0. */
+#define POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS 3000u
+/** @brief Maximum accepted target checksum timeout in milliseconds. */
+#define POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS 120000u
+/** @brief Device-side auxiliary index used when no index is specified. */
+#define POWERWRITER_AT_TARGET_CHECKSUM_INDEX_DEFAULT 0u
+
 #define PW_AT_DEFAULT_PASSWORD 0x00             // Default powerwriter project key
 /* multi threading */
 #ifndef __arm__

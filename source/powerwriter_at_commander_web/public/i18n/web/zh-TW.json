@@ -204,6 +204,19 @@
     "I2C write data was not acknowledged (NACK)": "I2C 寫入資料未被應答（NACK）",
     "I2C bus error": "I2C 匯流排錯誤",
     "I2C arbitration lost": "I2C 仲裁遺失",
-    "I2C pass-through is not supported by this device/firmware or the requested mode/clock is unsupported": "目前裝置/韌體不支援 I2C 透傳，或要求的模式/時脈不受支援"
+    "I2C pass-through is not supported by this device/firmware or the requested mode/clock is unsupported": "目前裝置/韌體不支援 I2C 透傳，或要求的模式/時脈不受支援",
+    "Target Checksum": "目標校驗值",
+    "Extension command for specific chips only. Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.": "擴充命令，僅適用於特定晶片。目標校驗值讀取僅在具備特定自訂韌體並面向特定自訂晶片的 PowerWriter 裝置上可用；使用前請與技術支援確認是否支援，並非所有裝置都保證支援。",
+    "Checksum parameters": "校驗值參數",
+    "Default 3000 ms, max 120000 ms; 0 selects the device default": "預設 3000 ms，最大 120000 ms；填 0 使用裝置預設值",
+    "Timeout must be 0..120000 ms": "逾時必須為 0..120000 ms",
+    "Passed to PowerWriter only (e.g. channel index); not sent to the target chip": "僅傳遞給 PowerWriter（例如通道索引）；不會傳送到目標晶片",
+    "Read Target Checksum": "讀取目標校驗值",
+    "Target checksum status": "目標校驗值狀態",
+    "Target checksum complete: 0x{checksum} (timeout={timeout} ms, index={index})": "目標校驗值讀取完成：0x{checksum}（逾時={timeout} ms，Index={index}）",
+    "Target checksum read failed": "目標校驗值讀取失敗",
+    "Checksum result": "校驗值結果",
+    "Checksum value": "校驗值",
+    "4-byte value (little-endian)": "4 位元組值（小端序）"
   }
 }

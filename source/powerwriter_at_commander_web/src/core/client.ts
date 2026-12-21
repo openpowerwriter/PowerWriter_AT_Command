@@ -29,15 +29,22 @@ import {
   PW_PROJECT_PWD_SIZE,
   ResetType,
   SwitchReloadType,
+  TARGET_CHECKSUM_INDEX_MAX,
+  TARGET_CHECKSUM_TIMEOUT_DEFAULT_MS,
+  TARGET_CHECKSUM_TIMEOUT_MAX_MS,
+  TargetChecksumStatus,
   hex32,
 } from "./constants";
 import {
   ATError,
   PowerWriterError,
   PowerWriterI2cError,
+  PowerWriterTargetChecksumError,
   ProtocolError,
   i2cStatusForHostError,
   i2cStatusToError,
+  targetChecksumStatusForHostError,
+  targetChecksumStatusToError,
 } from "./errors";
 import {
   BarcodeOptions,
@@ -47,6 +54,7 @@ import {
   I2cTransferResponse,
   MemoryBlock,
   OfflineStatus,
+  TargetChecksumResponse,
   OptionByte,
   ProjectInfo,
   TargetChipId,
@@ -57,6 +65,7 @@ import {
   decodeOfflineStatus,
   decodeOptionByte,
   decodeProjectInfo,
+  decodePropertyTargetChecksumResponse,
   decodeStatusError,
   decodeTargetChipId,
   decodeTargetMemory,
@@ -68,6 +77,7 @@ import {
   encodePropertyEraseSector,
   encodePropertyI2cTransfer,
   encodePropertyLoadProject,
+  encodePropertyReadTargetChecksum,
   encodePropertyLoadProjectSend,
   encodePropertyRead,
   encodePropertySwitchProject,
@@ -130,6 +140,20 @@ export interface I2cWriteOptions {
    * Device-side auxiliary index passed to PowerWriter firmware only (for
    * example a channel index on a multi-channel programmer), 0..0xFFFFFFFF.
    * Defaults to 0. It is never sent to the I2C slave.
+   */
+  index?: number;
+}
+
+export interface TargetChecksumOptions {
+  /**
+   * Device-side operation timeout in ms, 0 selects the default 3000 ms;
+   * maximum 120000 ms.
+   */
+  timeoutMs?: number;
+  /**
+   * Device-side auxiliary index passed to PowerWriter firmware only (for
+   * example a channel index on a multi-channel programmer), 0..0xFFFFFFFF.
+   * Defaults to 0. It is never sent to the target chip.
    */
   index?: number;
 }
@@ -856,6 +880,105 @@ export class PowerWriterClient {
       `access-address-length=${accessAddressLength} read=${response.readLength} byte(s) index=${hexValue(index)}`,
     );
     return response.readData;
+  }
+
+  /**
+   * Read the target chip 4-byte checksum through the extension command
+   * (ATCmdReadTargetChecksum = 503 / ATCmdRspTargetChecksum = 504).
+   *
+   * The command is available only on specific PowerWriter devices/firmware.
+   * Returns the checksum as an unsigned 32-bit number. Any non-OK status,
+   * StatusError reply, malformed response or transport failure rejects with a
+   * PowerWriterTargetChecksumError carrying both the mapped ATError code and
+   * the detailed E_ATTargetChecksumStatus.
+   */
+  async targetReadChecksum(options: TargetChecksumOptions = {}): Promise<number> {
+    const timeoutMs = options.timeoutMs ?? 0;
+    const index = options.index ?? 0;
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > TARGET_CHECKSUM_TIMEOUT_MAX_MS) {
+      throw new PowerWriterTargetChecksumError(
+        ATError.TargetChecksumInvalidParameter,
+        TargetChecksumStatus.InvalidParameter,
+        `Target checksum timeout must be 0..${TARGET_CHECKSUM_TIMEOUT_MAX_MS} ms`,
+      );
+    }
+    if (!Number.isInteger(index) || index < 0 || index > TARGET_CHECKSUM_INDEX_MAX) {
+      throw new PowerWriterTargetChecksumError(
+        ATError.TargetChecksumInvalidParameter,
+        TargetChecksumStatus.InvalidParameter,
+        `Target checksum index must be 0..0x${TARGET_CHECKSUM_INDEX_MAX.toString(16).toUpperCase()}`,
+      );
+    }
+    let property: Uint8Array;
+    try {
+      property = encodePropertyReadTargetChecksum({ timeoutMs, index });
+    } catch (error) {
+      if (error instanceof ProtocolError) {
+        throw new PowerWriterTargetChecksumError(
+          ATError.TargetChecksumInvalidParameter,
+          TargetChecksumStatus.InvalidParameter,
+          error.message,
+        );
+      }
+      throw error;
+    }
+    const effectiveTimeoutMs = timeoutMs || TARGET_CHECKSUM_TIMEOUT_DEFAULT_MS;
+    const waitTimeoutMs = Math.max(PW_AT_TIMEOUT_BASE + effectiveTimeoutMs, this.timeoutMs);
+    let frame: DecodedFrame;
+    try {
+      frame = await this.enqueue(() => this.sendCommand(Cmd.ReadTargetChecksum, property, waitTimeoutMs));
+    } catch (error) {
+      if (error instanceof PowerWriterTargetChecksumError) throw error;
+      if (error instanceof PowerWriterError) {
+        throw new PowerWriterTargetChecksumError(
+          error.code,
+          targetChecksumStatusForHostError(error.code),
+          error.message,
+          error.bytes,
+        );
+      }
+      throw error;
+    }
+    if (frame.command === Cmd.StatusError) {
+      const code = decodeStatusError(frame.property);
+      this.lastErrorCode = code;
+      throw new PowerWriterTargetChecksumError(code, targetChecksumStatusForHostError(code));
+    }
+    if (frame.command !== Cmd.RspTargetChecksum) {
+      this.lastErrorCode = ATError.Packet;
+      throw new PowerWriterTargetChecksumError(
+        ATError.Packet,
+        TargetChecksumStatus.TransportError,
+        `Expected response 0x${Cmd.RspTargetChecksum.toString(16)}, got 0x${(frame.command >>> 0).toString(16)}`,
+      );
+    }
+    let response: TargetChecksumResponse;
+    try {
+      response = decodePropertyTargetChecksumResponse(frame.property);
+    } catch (error) {
+      if (error instanceof ProtocolError) {
+        this.lastErrorCode = ATError.Packet;
+        throw new PowerWriterTargetChecksumError(
+          ATError.Packet, TargetChecksumStatus.TransportError, error.message);
+      }
+      throw error;
+    }
+    if (response.status > TargetChecksumStatus.TransportError) {
+      this.lastErrorCode = ATError.Packet;
+      throw new PowerWriterTargetChecksumError(ATError.Packet, TargetChecksumStatus.Unknown);
+    }
+    if (response.status !== TargetChecksumStatus.Ok) {
+      const code = targetChecksumStatusToError(response.status);
+      this.lastErrorCode = code;
+      throw new PowerWriterTargetChecksumError(code, response.status);
+    }
+    this.lastErrorCode = ATError.None;
+    const checksum = response.checksum >>> 0;
+    this.info(
+      `Target checksum: 0x${checksum.toString(16).toUpperCase().padStart(8, "0")} ` +
+      `(timeout=${effectiveTimeoutMs} ms, index=${hexValue(index)})`,
+    );
+    return checksum;
   }
 
   factoryRunSram(timeoutMs = 5000): Promise<void> {
