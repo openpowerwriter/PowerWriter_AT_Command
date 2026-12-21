@@ -887,7 +887,7 @@ class PowerWriterGui:
         self._render_target_status()
         self._render_limit_enable()
         self._render_project_state()
-        if hasattr(self, "i2c_write_text"):
+        if hasattr(self, "i2c_write_hex_text"):
             self._update_i2c_write_data_info()
         if self.client is not None:
             self.info_vars["encrypt"].set(
@@ -1061,6 +1061,8 @@ class PowerWriterGui:
         self.i2c_write_status_var = tk.StringVar(value="")
         self.i2c_read_length_var = tk.StringVar(value="1")
         self.i2c_read_info_var = tk.StringVar(value="")
+        self._i2c_loaded_data = None
+        self._i2c_updating_input = False
 
         self.show_frames_var = tk.BooleanVar(value=False)
         self.status_var = tk.StringVar(value="Ready")
@@ -1664,21 +1666,28 @@ class PowerWriterGui:
         write = ttk.LabelFrame(tab, text="I2C Write", padding=8)
         write.grid(row=2, column=0, sticky="nsew", padx=(0, 4))
         write.columnconfigure(0, weight=1)
+        write.rowconfigure(4, weight=1)
 
         ttk.Label(write, text="Write data (hex, e.g. 01 02 0A):")\
             .grid(row=0, column=0, sticky="w")
-        self.i2c_write_text = tk.Text(
-            write, height=5, wrap="word", font=("Consolas", 10))
-        self.i2c_write_text._i18n_skip = True
-        self.i2c_write_text.grid(row=1, column=0, sticky="ew", pady=(4, 2))
-        self.i2c_write_text.bind("<<Modified>>", self._on_i2c_write_data_changed)
+        self.i2c_write_hex_text = tk.Text(
+            write, height=3, wrap="word", font=("Consolas", 10))
+        self.i2c_write_hex_text._i18n_skip = True
+        self.i2c_write_hex_text.grid(row=1, column=0, sticky="ew", pady=(4, 2))
+        self.i2c_write_hex_text.bind("<<Modified>>", self._on_i2c_write_data_changed)
         self.i2c_write_data_info_label = ttk.Label(
             write, textvariable=self.i2c_write_data_info_var, style="Hint.TLabel")
         self.i2c_write_data_info_label._i18n_skip = True
         self.i2c_write_data_info_label.grid(row=2, column=0, sticky="w")
+        ttk.Label(write, text="Write buffer:")\
+            .grid(row=3, column=0, sticky="w", pady=(4, 0))
+        self.i2c_write_buffer_text = scrolledtext.ScrolledText(
+            write, height=8, wrap="none", font=("Consolas", 9), state="disabled")
+        self.i2c_write_buffer_text._i18n_skip = True
+        self.i2c_write_buffer_text.grid(row=4, column=0, sticky="nsew", pady=(4, 2))
 
         load = ttk.Frame(write)
-        load.grid(row=3, column=0, sticky="ew", pady=(6, 0))
+        load.grid(row=5, column=0, sticky="ew", pady=(6, 0))
         self.i2c_load_button = ttk.Button(
             load, text="Load from file...", command=self._i2c_load_write_file)
         self.i2c_load_button.pack(side="left")
@@ -1688,7 +1697,7 @@ class PowerWriterGui:
             .pack(side="left")
 
         actions = ttk.Frame(write)
-        actions.grid(row=4, column=0, sticky="ew", pady=(8, 0))
+        actions.grid(row=6, column=0, sticky="ew", pady=(8, 0))
         self.i2c_write_button = ttk.Button(
             actions, text="Write", command=self._i2c_write)
         self.i2c_write_button.pack(side="left")
@@ -2323,19 +2332,27 @@ class PowerWriterGui:
         self._set_progress(self.read_progress, self.read_info_var, "Read", 0, size)
         self._run(task)
 
+    def _set_hex_buffer(self, widget, data: bytes, base: int = 0,
+                        limit=None, notice=None) -> None:
+        """Show bytes in the shared address/hex/ASCII buffer format."""
+        display = data if limit is None else data[:limit]
+        text = hexdump(display, base)
+        if notice:
+            text = text + "\n" + notice if text else notice
+        widget.configure(state="normal")
+        widget.delete("1.0", "end")
+        widget.insert("1.0", text)
+        widget.configure(state="disabled")
+
     def _show_memory(self, address: int, data: bytes) -> None:
         self._last_read = (address, data)
         limit = 64 * 1024
-        display = data[:limit]
-        text = hexdump(display, address)
+        notice = None
         if len(data) > limit:
-            text += "\n" + self._t(
+            notice = self._t(
                 "... showing first %d bytes only (of %d bytes); save to a file for the full content",
                 limit, len(data))
-        self.read_text.configure(state="normal")
-        self.read_text.delete("1.0", "end")
-        self.read_text.insert("1.0", text)
-        self.read_text.configure(state="disabled")
+        self._set_hex_buffer(self.read_text, data, address, limit, notice)
         self.read_info_var.set("%d bytes @ 0x%08X" % (len(data), address))
 
     def _save_memory(self) -> None:
@@ -2970,23 +2987,43 @@ class PowerWriterGui:
     # ==================================================================
     # I2C pass-through extension (chip-specific)
     # ==================================================================
+    def _i2c_current_write_data(self) -> bytes:
+        """Return loaded-file bytes or the directly entered hex bytes."""
+        raw = self.i2c_write_hex_text.get("1.0", "end")
+        if self._i2c_loaded_data is not None and not raw.strip():
+            return self._i2c_loaded_data
+        if self._i2c_loaded_data is not None and raw.strip():
+            self._i2c_loaded_data = None
+        return parse_hex_bytes(raw)
+
     def _update_i2c_write_data_info(self) -> None:
-        if not hasattr(self, "i2c_write_text"):
+        if not hasattr(self, "i2c_write_hex_text"):
             return
-        raw = self.i2c_write_text.get("1.0", "end")
         try:
-            data = parse_hex_bytes(raw)
+            data = self._i2c_current_write_data()
         except ValueError as exc:
             self.i2c_write_data_info_var.set(
                 self._t("Invalid hex format: %s", self._t(str(exc))))
+            self._set_hex_buffer(self.i2c_write_buffer_text, b"")
             return
         self.i2c_write_data_info_var.set(self._t("%d bytes", len(data)))
+        limit = POWERWRITER_AT_I2C_PAGE_SIZE
+        notice = None
+        if len(data) > limit:
+            notice = self._t(
+                "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes",
+                limit, len(data), limit)
+        self._set_hex_buffer(
+            self.i2c_write_buffer_text, data, 0, limit, notice)
 
     def _on_i2c_write_data_changed(self, _event=None) -> None:
-        widget = self.i2c_write_text
+        widget = self.i2c_write_hex_text
         if not widget.edit_modified():
             return
         widget.edit_modified(False)
+        if self._i2c_updating_input:
+            return
+        self._i2c_loaded_data = None
         self._update_i2c_write_data_info()
 
     def _parse_i2c_common(self) -> tuple[int, int, int, int, int, bool, int]:
@@ -3072,10 +3109,11 @@ class PowerWriterGui:
             messagebox.showerror(
                 self._t("File error"), self._t("File is empty"))
             return
-        self.i2c_write_text.delete("1.0", "end")
-        self.i2c_write_text.insert(
-            "1.0", " ".join("%02X" % value for value in data))
-        self.i2c_write_text.edit_modified(False)
+        self._i2c_updating_input = True
+        self.i2c_write_hex_text.delete("1.0", "end")
+        self.i2c_write_hex_text.edit_modified(False)
+        self._i2c_updating_input = False
+        self._i2c_loaded_data = data
         self._update_i2c_write_data_info()
         self._append_log(
             "info", self._t("Loaded %d bytes from %s", len(data), path))
@@ -3092,9 +3130,8 @@ class PowerWriterGui:
         except ValueError as exc:
             messagebox.showerror(self._t("Invalid parameter"), str(exc))
             return
-        raw = self.i2c_write_text.get("1.0", "end")
         try:
-            data = parse_hex_bytes(raw)
+            data = self._i2c_current_write_data()
         except ValueError as exc:
             messagebox.showerror(
                 self._t("Data format error"),
@@ -3198,11 +3235,8 @@ class PowerWriterGui:
     def _show_i2c_read(self, slave_address: int,
                        access_address: int, data: bytes) -> None:
         self._last_i2c_read = bytes(data)
-        text = hexdump(self._last_i2c_read, access_address)
-        self.i2c_read_text.configure(state="normal")
-        self.i2c_read_text.delete("1.0", "end")
-        self.i2c_read_text.insert("1.0", text)
-        self.i2c_read_text.configure(state="disabled")
+        self._set_hex_buffer(
+            self.i2c_read_text, self._last_i2c_read, access_address)
         message = self._t("I2C read completed (%d bytes)", len(data))
         self.i2c_read_info_var.set(message)
         self._append_log("info", message)

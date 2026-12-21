@@ -355,7 +355,11 @@ Page layout:
   not change the bus transaction. Write and read share the same Index. Firmware that does not use it must
   accept and ignore it; device policy may reject a value with invalid-parameter/not-supported. Values
   outside 0..0xFFFFFFFF show a parameter error and prevent sending; logs and results display the Index.
-- **Write area**: hex write-data input, load binary file, optional write length, **Write** button.
+- **Write area**: direct hex input, a read-only **Write buffer**, load binary file, optional write length, **Write** button.
+  The write buffer shares the same address / hex / ASCII dump format as the online read buffer (starting at base 0);
+  direct input and file load replace each other as the active data source. One transfer writes at most 256 bytes:
+  large files stay in memory while the buffer previews only the first 256 bytes with a truncation note; set
+  "Write length" to 0..256 to select how many leading bytes of a loaded file to send.
   With no data: access address length 1 (default) writes the access-address prefix only; access address length 0 performs
   an address probe.
 - **Read area**: read length (1..256), **Read** button, hex dump buffer (address / hex / ASCII columns),

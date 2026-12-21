@@ -492,8 +492,9 @@ class GuiSimulationTests(unittest.TestCase):
         app.i2c_repeated_start_var.set(True)
         app.i2c_write_length_var.set("")
         app.i2c_read_length_var.set("1")
-        app.i2c_write_text.delete("1.0", "end")
-        app.i2c_write_text.insert("1.0", write_text)
+        app.i2c_write_hex_text.delete("1.0", "end")
+        app.i2c_write_hex_text.insert("1.0", write_text)
+        app._i2c_loaded_data = None
         self.root.update()
 
     def test_i2c_tab_layout_warning_and_defaults(self):
@@ -682,8 +683,8 @@ class GuiSimulationTests(unittest.TestCase):
         app.i2c_slave_var.set("0x2A5")
         app.i2c_access_address_var.set("0x20")
         app.i2c_access_address_length_var.set("1")
-        app.i2c_write_text.delete("1.0", "end")
-        app.i2c_write_text.insert("1.0", "AB CD")
+        app.i2c_write_hex_text.delete("1.0", "end")
+        app.i2c_write_hex_text.insert("1.0", "AB CD")
         app._i2c_write()
         self.wait_idle()
         self.assertEqual(bytes(self.device.ten_bit_slave.memory[0x20:0x22]),
@@ -708,8 +709,10 @@ class GuiSimulationTests(unittest.TestCase):
                     return_value=path) as ask:
                 app._i2c_load_write_file()
             self.assertTrue(ask.called)
-            self.assertEqual(app.i2c_write_text.get("1.0", "end").strip(),
-                             "11 22 33 44 55")
+            self.assertEqual(app.i2c_write_hex_text.get("1.0", "end").strip(), "")
+            buffer_text = app.i2c_write_buffer_text.get("1.0", "end")
+            self.assertIn("00000000  11 22 33 44 55", buffer_text)
+            self.assertIn("|", buffer_text)
             self.assertEqual(app.i2c_write_data_info_var.get(),
                              app._t("%d bytes", 5))
             self.assertIn("Loaded 5 bytes from",
@@ -736,6 +739,35 @@ class GuiSimulationTests(unittest.TestCase):
             self.assertFalse(app.busy)
             self.assertEqual(len(self.device.commands), commands_before)
             self.errors.clear()
+        finally:
+            os.unlink(path)
+
+    def test_i2c_large_file_preview_is_bounded(self):
+        app = self.app
+        payload = bytes((index * 7 + 3) & 0xFF for index in range(64 * 1024))
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as fp:
+            fp.write(payload)
+            path = fp.name
+        try:
+            with mock.patch.object(
+                    gui_module.filedialog, "askopenfilename",
+                    return_value=path):
+                start = time.monotonic()
+                app._i2c_load_write_file()
+                elapsed = time.monotonic() - start
+            self.assertLess(elapsed, 2.0)
+            self.assertEqual(app.i2c_write_hex_text.get("1.0", "end").strip(), "")
+            self.assertEqual(app._i2c_loaded_data, payload)
+            self.assertEqual(app.i2c_write_data_info_var.get(),
+                             app._t("%d bytes", len(payload)))
+            buffer_text = app.i2c_write_buffer_text.get("1.0", "end")
+            self.assertIn("00000000  03 0A 11 18", buffer_text)
+            self.assertIn("000000F0", buffer_text)
+            self.assertIn("one I2C transfer supports at most 256 bytes",
+                          buffer_text)
+            self.assertNotIn("00000100", buffer_text)
+            self.assertIn("Loaded 65536 bytes from",
+                          app.log_text.get("1.0", "end"))
         finally:
             os.unlink(path)
 
@@ -802,12 +834,12 @@ class GuiSimulationTests(unittest.TestCase):
              "I2C index must be 0..0xFFFFFFFF"),
             ("write", lambda: app.i2c_index_var.set("xyz"),
              "Device index must be an integer"),
-            ("write", lambda: app.i2c_write_text.insert("1.0", "0G"),
+            ("write", lambda: app.i2c_write_hex_text.insert("1.0", "0G"),
              "Invalid hex format"),
-            ("write", lambda: (app.i2c_write_text.delete("1.0", "end"),
-                               app.i2c_write_text.insert("1.0", "0")),
+            ("write", lambda: (app.i2c_write_hex_text.delete("1.0", "end"),
+                               app.i2c_write_hex_text.insert("1.0", "0")),
              "Invalid hex format"),
-            ("write", lambda: app.i2c_write_text.insert(
+            ("write", lambda: app.i2c_write_hex_text.insert(
                 "1.0", " ".join(["00"] * 257)), "at most 256 bytes"),
             ("write", lambda: app.i2c_write_length_var.set("257"),
              "Write length must be 0..256"),
