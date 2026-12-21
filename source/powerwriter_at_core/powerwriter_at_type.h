@@ -88,7 +88,7 @@ extern "C"
 		 * @details Extension commands provide chip/device-specific
 		 * capabilities and are not guaranteed to be available on every
 		 * PowerWriter device. I2C pass-through is currently provided only by
-		 * specific firmware (for example certain Renesas custom targets).
+		 * specific custom firmware for specific custom chips.
 		 * Confirm support with technical support before relying on these
 		 * commands.
 		 */
@@ -420,10 +420,10 @@ extern "C"
 	/**
 	 * @brief Request payload for ATCmdI2cTransfer (501).
 	 *
-	 * @details Extension command: I2C pass-through is available only on
-	 * specific PowerWriter devices/firmware (for example certain Renesas
-	 * custom targets). Confirm support with technical support before use; the
-	 * command is not guaranteed to be available on every device.
+	 * @details Extension command: I2C pass-through is available only with
+	 * specific custom firmware for specific custom chips. Confirm support with
+	 * technical support before use; the command is not guaranteed to be
+	 * available on every device.
 	 *
 	 * A transfer is executed as one I2C transaction:
 	 * 1. START and the slave address with write direction.

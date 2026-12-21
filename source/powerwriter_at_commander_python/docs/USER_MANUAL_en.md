@@ -4,7 +4,7 @@
 > PowerWriter AT is disabled by default. Before using this tool, open the PowerWriter client software and enable AT under **Settings → Device Preferences**. Otherwise, the device may not be discovered or the AT serial connection cannot be established.
 
 > [!WARNING]
-> Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+> Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 > Version 1.0.0. The Windows / Linux / macOS native C++ CLIs and the C# CLI follow the
 > same command behavior. Platform-specific notes are in each directory's README and in
@@ -188,7 +188,7 @@ python powerwriter_at_cli.py --port COM23 -setcfg -f config.json
 ### 4.9 I2C pass-through (extension command)
 
 > [!WARNING]
-> Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+> Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 `i2c-write` and `i2c-read` send one standard I2C transaction through the device extension command
 `ATCmdI2cTransfer` (501): 7/10-bit addressing, 0..4 register-prefix bytes, up to 256 write or read bytes,
@@ -338,7 +338,7 @@ Encrypted sessions can be configured here.
 ### 5.5 I2C page
 
 > [!WARNING]
-> Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+> Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 The **I2C** page combines read and write in a single unified page with the extension warning banner at the
 top. Confirm first that the PowerWriter device firmware supports extension commands 501/502; otherwise

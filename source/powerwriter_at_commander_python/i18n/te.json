@@ -158,7 +158,7 @@
     "Erase": "తుడుచు తీయండి",
     "Erase mode:": "తుడిచే విధానం:",
     "Erase sector": "సెక్టార్ తుడుచు తీయండి",
-    "Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.": "Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.",
+    "Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.": "Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.",
     "External supply": "బాహ్య విద్యుత్ సరఫరా",
     "Factory Test": "ఫ్యాక్టరీ పరీక్ష",
     "Failed to decode image: %s": "Failed to decode image: %s",

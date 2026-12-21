@@ -64,8 +64,8 @@ static  uint8_t m_at_encrypt_iv_[] = { 0x4b, 0xfe, 0xb6, 0x18, 0xb2, 0xf1, 0xf1,
 /* I2C pass-through extension constants                                      */
 /*                                                                           */
 /* ATCmdI2cTransfer/ATCmdRspI2cTransfer are extension commands for specific  */
-/* devices/firmware (for example certain Renesas custom targets). These      */
-/* limits and defaults are part of the host-device wire contract.            */
+/* custom firmware and specific custom chips. These limits and defaults are  */
+/* part of the host-device wire contract.                                    */
 /* ------------------------------------------------------------------------- */
 /** @brief Maximum I2C write-data or read-data bytes per transfer. */
 #define POWERWRITER_AT_I2C_PAGE_SIZE 256

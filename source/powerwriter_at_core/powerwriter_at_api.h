@@ -106,8 +106,8 @@ extern "C"
 	 * @brief Write bytes to an I2C slave through PowerWriter pass-through.
 	 *
 	 * @details Extension command (ATCmdI2cTransfer = 501). I2C pass-through is
-	 * available only on specific PowerWriter devices/firmware (for example
-	 * certain Renesas custom targets). Confirm support with technical support
+	 * available only with specific custom firmware for specific custom chips.
+	 * Confirm support with technical support
 	 * before use; this API is not guaranteed to work on every device.
 	 *
 	 * The transfer sends START, the slave address with write direction, the
@@ -195,8 +195,8 @@ extern "C"
 	 * @brief Read bytes from an I2C slave through PowerWriter pass-through.
 	 *
 	 * @details Extension command (ATCmdI2cTransfer = 501). I2C pass-through is
-	 * available only on specific PowerWriter devices/firmware (for example
-	 * certain Renesas custom targets). Confirm support with technical support
+	 * available only with specific custom firmware for specific custom chips.
+	 * Confirm support with technical support
 	 * before use; this API is not guaranteed to work on every device.
 	 *
 	 * The transfer sends START, the slave address with write direction and

@@ -158,7 +158,7 @@
     "Erase": "Pyyhi",
     "Erase mode:": "Pyyhintätapa:",
     "Erase sector": "Pyyhi sektori",
-    "Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.": "Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.",
+    "Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.": "Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.",
     "External supply": "Ulkoisen virransyötön kautta",
     "Factory Test": "Tehdastesti",
     "Failed to decode image: %s": "Failed to decode image: %s",

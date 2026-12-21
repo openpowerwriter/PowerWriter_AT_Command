@@ -253,8 +253,8 @@ export type I2cStatusValue = (typeof I2cStatus)[keyof typeof I2cStatus];
 /** User-facing notice for the chip-specific I2C pass-through extension command. */
 export const I2C_EXTENSION_NOTICE =
   "Extension command for specific chips only. I2C pass-through is available " +
-  "only on certain PowerWriter devices/firmware (for example specific Renesas " +
-  "custom targets); confirm support with technical support before use. It is " +
+  "only on PowerWriter devices with specific custom firmware for specific " +
+  "custom chips; confirm support with technical support before use. It is " +
   "not guaranteed on all devices.";
 
 export const ATSupportedBrowsers = [

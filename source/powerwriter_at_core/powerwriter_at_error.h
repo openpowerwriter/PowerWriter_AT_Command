@@ -139,8 +139,8 @@ extern "C"
 		/**
 		 * @brief I2C pass-through extension errors.
 		 * @details These are extension-command errors; I2C pass-through is
-		 * available only on specific devices/firmware (for example certain
-		 * Renesas custom targets). Detailed bus status is also returned in
+		 * available only with specific custom firmware for specific custom
+		 * chips. Detailed bus status is also returned in
 		 * E_ATI2cStatus by powerwriter_at_i2c_write/read.
 		 */
 		ATErrorI2cInvalidParameter, /**< I2C request parameter is out of range or inconsistent. */

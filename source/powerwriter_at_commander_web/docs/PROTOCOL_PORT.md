@@ -3,7 +3,7 @@
 The web client implements the PowerWriter AT wire protocol in TypeScript instead of calling the C bridge. The C core remains the reference implementation.
 
 > [!WARNING]
-> Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+> Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 ## Wire format
 

@@ -143,7 +143,7 @@
     "Project password must be at most 16 bytes": "工程密碼最多 16 位元組",
     "AT CLI": "AT CLI",
     "I2C Pass-through": "I2C 透傳",
-    "Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.": "擴充命令，僅適用於特定晶片。I2C 透傳僅在部分 PowerWriter 裝置/韌體上可用（例如特定的瑞薩（Renesas）客製目標），使用前請與技術支援確認是否支援；並非所有裝置都保證支援。",
+    "Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.": "擴充命令，僅適用於特定晶片。I2C 透傳僅在具備特定客製韌體並面向特定客製晶片的 PowerWriter 裝置上可用；使用前請與技術支援確認是否支援；並非所有裝置都保證支援。",
     "Bus parameters": "匯流排參數",
     "Slave address": "從機位址",
     "7-bit 0x00..0x7F; 10-bit 0x000..0x3FF": "7 位元 0x00..0x7F；10 位元 0x000..0x3FF",

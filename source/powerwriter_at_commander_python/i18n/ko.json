@@ -158,7 +158,7 @@
     "Erase": "지우기",
     "Erase mode:": "지우기 방법:",
     "Erase sector": "섹터 지우기",
-    "Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.": "Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.",
+    "Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.": "Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.",
     "External supply": "외부 전원 공급 장치",
     "Factory Test": "공장 테스트",
     "Failed to decode image: %s": "Failed to decode image: %s",

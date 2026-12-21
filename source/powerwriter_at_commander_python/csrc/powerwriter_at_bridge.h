@@ -185,9 +185,9 @@ POWERWRITER_AT_API int powerwriter_at_bridge_factory_run_flash_fw(void *handle, 
 /* ------------------------------------------------------------------ */
 /* I2C pass-through extension (ATCmdI2cTransfer = 501)                  */
 /*                                                                      */
-/* Extension command: available only on specific devices/firmware       */
-/* (for example certain Renesas custom targets). Not guaranteed on all  */
-/* PowerWriter devices; confirm support with technical support.         */
+/* Extension command: available only with specific custom firmware for  */
+/* specific custom chips. Not guaranteed on all PowerWriter devices;    */
+/* confirm support with technical support.                              */
 /* ------------------------------------------------------------------ */
 
 /**

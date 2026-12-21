@@ -290,7 +290,7 @@ options:
 Write data to an I2C slave through the I2C pass-through extension command.
 Without --data or --data-file, only the register prefix or address probe is sent.
 
-Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 options:
   -h, --help            show this help message and exit
@@ -329,7 +329,7 @@ options:
 Read data from an I2C slave through the I2C pass-through extension command.
 The read phase uses Repeated START by default; --no-repeated-start uses STOP+START.
 
-Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 options:
   -h, --help            show this help message and exit
@@ -829,7 +829,7 @@ I2C extension arguments (-i2c-write / -i2c-read):
   -o FILE       Save the read data to a file (default: print hex dump)
 
 I2C extension warning:
-Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 Barcode arguments (-barcode-start):
   -code S      Barcode text value

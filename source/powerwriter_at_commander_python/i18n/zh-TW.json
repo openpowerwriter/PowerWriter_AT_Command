@@ -158,7 +158,7 @@
     "Erase": "擦除",
     "Erase mode:": "擦除方式：",
     "Erase sector": "擦除扇區",
-    "Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.": "擴展命令僅適用於特定晶片。I2C 直通功能僅在特定 PowerWriter 裝置/韌體上提供（例如特定瑞薩客製目標）；使用前請與技術支援確認是否支援，並非所有裝置都保證可用。",
+    "Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.": "擴展命令僅適用於特定晶片。I2C 直通功能僅在具備特定客製韌體並面向特定客製晶片的 PowerWriter 裝置上提供；使用前請與技術支援確認是否支援，並非所有裝置都保證可用。",
     "External supply": "外部供電",
     "Factory Test": "工廠測試",
     "Failed to decode image: %s": "Failed to decode image: %s",

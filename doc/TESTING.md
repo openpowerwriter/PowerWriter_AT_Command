@@ -14,7 +14,7 @@ python -m unittest discover -s tests
 ### 1.1 I2C 透传扩展测试
 
 > [!WARNING]
-> I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，使用前请与技术支持确认。
+> I2C 透传为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 
 I2C 透传（`ATCmdI2cTransfer = 501` / `ATCmdRspI2cTransfer = 502`）有独立的仿真测试套件：
 

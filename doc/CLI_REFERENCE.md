@@ -138,12 +138,12 @@ I2C 透传命令的取值校验失败、设备返回的非 OK I2C 状态（地�
 ## I2C 透传（扩展命令）
 
 > [!WARNING]
-> I2C 透传为扩展命令，仅特定芯片/设备可用（例如部分瑞萨定制芯片），不保证所有芯片/设备都支持，使用前请与技术支持确认。
+> I2C 透传为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 
 I2C 子命令的帮助/执行提示包含以下英文扩展警告：
 
 ```text
-Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 ```
 
 | 命令 | 参数 | 说明 |

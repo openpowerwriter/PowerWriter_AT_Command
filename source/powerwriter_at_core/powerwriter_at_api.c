@@ -1086,8 +1086,8 @@ bool powerwriter_at_run_factory_flash_fw(
 /* ------------------------------------------------------------------------- */
 /* I2C pass-through extension (ATCmdI2cTransfer = 501 / response 502)         */
 /*                                                                           */
-/* Extension command: available only on specific devices/firmware (for       */
-/* example certain Renesas custom targets). Not guaranteed on all devices.   */
+/* Extension command: available only with specific custom firmware for      */
+/* specific custom chips. Not guaranteed on all devices.                    */
 /* ------------------------------------------------------------------------- */
 
 /**

@@ -398,8 +398,8 @@ const zhCN: Record<string, string> = {
   "Device returned 0 bytes of data": "设备返回 0 字节数据",
     "Project password must be at most 16 bytes": "工程密码最多 16 字节",
   "I2C Pass-through": "I2C 透传",
-  "Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.":
-    "扩展命令，仅适用于特定芯片。I2C 透传仅在部分 PowerWriter 设备/固件上可用（例如特定的瑞萨（Renesas）定制目标），使用前请与技术支持确认是否支持；并非所有设备都保证支持。",
+  "Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.":
+    "扩展命令，仅适用于特定芯片。I2C 透传仅在具备特定定制固件并面向特定定制芯片的 PowerWriter 设备上可用；使用前请与技术支持确认是否支持，并非所有设备都保证支持。",
   "Bus parameters": "总线参数",
   "Slave address": "从机地址",
   "7-bit 0x00..0x7F; 10-bit 0x000..0x3FF": "7 位 0x00..0x7F；10 位 0x000..0x3FF",

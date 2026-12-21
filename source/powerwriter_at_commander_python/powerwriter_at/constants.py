@@ -30,8 +30,8 @@ PW_AT_TIMEOUT_BASE = 5000      # Default command timeout (ms)
 
 # I2C pass-through extension constants (mirror powerwriter_at_config.h).
 # ATCmdI2cTransfer = 501 / ATCmdRspI2cTransfer = 502 are extension commands
-# available only on specific devices/firmware (for example certain Renesas
-# custom targets); confirm support with technical support before use.
+# available only with specific custom firmware for specific custom chips;
+# confirm support with technical support before use.
 POWERWRITER_AT_I2C_PAGE_SIZE = 256           # Maximum write-data or read bytes per transfer
 POWERWRITER_AT_I2C_REGISTER_MAX_BYTES = 4    # Maximum register-prefix length
 POWERWRITER_AT_I2C_CLOCK_MAX_KHZ = 3400      # Standard I2C maximum SCL (Hs-mode)
@@ -44,8 +44,8 @@ POWERWRITER_AT_I2C_INDEX_MAX = 0xFFFFFFFF    # Maximum device-side auxiliary ind
 # Shared user-facing notice for the chip-specific extension commands.
 I2C_EXTENSION_NOTICE = (
     "Extension command for specific chips only. I2C pass-through is available "
-    "only on certain PowerWriter devices/firmware (for example specific Renesas "
-    "custom targets); confirm support with technical support before use. It is "
+    "only on PowerWriter devices with specific custom firmware for specific "
+    "custom chips; confirm support with technical support before use. It is "
     "not guaranteed on all devices."
 )
 

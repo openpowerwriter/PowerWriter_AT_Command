@@ -4,7 +4,7 @@
 > PowerWriter AT is disabled by default. Before using this tool, open the PowerWriter client software and enable AT under **Settings → Device Preferences**. Otherwise, the device may not be discovered or the AT serial connection cannot be established.
 
 > [!WARNING]
-> Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+> Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 PowerWriter AT Web is a browser client for the PowerWriter® AT interface. It uses the Web Serial API and does not require Python, .NET, or a local service.
 
@@ -61,7 +61,7 @@ Auto reconnect also retries after a physical replug. With multiple authorized de
 ## I2C pass-through (extension command)
 
 > [!WARNING]
-> Extension command for specific chips only. I2C pass-through is available only on certain PowerWriter devices/firmware (for example specific Renesas custom targets); confirm support with technical support before use. It is not guaranteed on all devices.
+> Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 The left sidebar includes an **I2C** tab. Deep links are supported: `?tab=i2c` opens the I2C page directly
 (for example `https://<site>/?tab=i2c`; it can be combined with `?demo=1`, `?theme=dark`, etc.).
