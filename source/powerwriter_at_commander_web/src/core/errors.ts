@@ -105,7 +105,7 @@ export const ATError = {
   FwExceeded: 99,
   I2cInvalidParameter: 100,
   I2cAddressNack: 101,
-  I2cRegisterNack: 102,
+  I2cAccessNack: 102,
   I2cDataNack: 103,
   I2cBusError: 104,
   I2cArbitrationLost: 105,
@@ -182,7 +182,7 @@ const messages: Record<number, string> = {
   99: "Firmware count exceeds the limit",
   100: "Invalid I2C transfer parameter",
   101: "I2C slave address was not acknowledged (NACK)",
-  102: "I2C register address was not acknowledged (NACK)",
+  102: "I2C access address was not acknowledged (NACK)",
   103: "I2C write data was not acknowledged (NACK)",
   104: "I2C bus error",
   105: "I2C arbitration lost",
@@ -198,7 +198,7 @@ const i2cStatusMessages: Record<number, string> = {
   0: "OK",
   1: "invalid parameter",
   2: "slave address not acknowledged (NACK)",
-  3: "register address not acknowledged (NACK)",
+  3: "access address not acknowledged (NACK)",
   4: "write data not acknowledged (NACK)",
   5: "timeout",
   6: "bus error",
@@ -228,8 +228,8 @@ export function i2cStatusToError(status: number): number {
       return ATError.I2cInvalidParameter;
     case I2cStatus.AddressNack:
       return ATError.I2cAddressNack;
-    case I2cStatus.RegisterNack:
-      return ATError.I2cRegisterNack;
+    case I2cStatus.AccessNack:
+      return ATError.I2cAccessNack;
     case I2cStatus.DataNack:
       return ATError.I2cDataNack;
     case I2cStatus.Timeout:

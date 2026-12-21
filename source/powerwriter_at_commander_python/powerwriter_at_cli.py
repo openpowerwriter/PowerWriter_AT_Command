@@ -73,11 +73,14 @@ from powerwriter_at.constants import (
     BARCODE_VALUE_TYPE_NAMES,
     I2C_EXTENSION_NOTICE,
     POWERWRITER_AT_I2C_CLOCK_MAX_KHZ,
+    POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS,
+    POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS_LENGTH,
     POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ,
     POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS,
+    POWERWRITER_AT_I2C_INDEX_DEFAULT,
     POWERWRITER_AT_I2C_INDEX_MAX,
     POWERWRITER_AT_I2C_PAGE_SIZE,
-    POWERWRITER_AT_I2C_REGISTER_MAX_BYTES,
+    POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES,
     POWERWRITER_AT_I2C_TIMEOUT_MAX_MS,
 )
 from powerwriter_at.demo import (
@@ -107,7 +110,7 @@ BOOL_MAP = {"on": 1, "off": 0, "1": 1, "0": 0}
 
 I2C_WRITE_DESCRIPTION = (
     "Write data to an I2C slave through the I2C pass-through extension command.\n"
-    "Without --data or --data-file, only the register prefix or address probe is sent.\n"
+    "Without --data or --data-file, only the access-address prefix or address probe is sent.\n"
     "\n" + I2C_EXTENSION_NOTICE
 )
 I2C_READ_DESCRIPTION = (
@@ -458,7 +461,7 @@ def cmd_write(args) -> int:
     return 0
 
 
-def _validate_i2c_common(slave, ten_bit, register_length, register_address,
+def _validate_i2c_common(slave, ten_bit, access_address_length, access_address,
                          clock_khz, timeout_ms, index) -> None:
     """Validate the I2C options shared by the write and read commands.
 
@@ -470,15 +473,15 @@ def _validate_i2c_common(slave, ten_bit, register_length, register_address,
         raise SystemExit(
             "I2C slave address must be 0x00..0x7F "
             "(or 0x000..0x3FF with --ten-bit)")
-    if not 0 <= register_length <= POWERWRITER_AT_I2C_REGISTER_MAX_BYTES:
-        raise SystemExit("I2C register length must be 0..%d"
-                         % POWERWRITER_AT_I2C_REGISTER_MAX_BYTES)
-    if register_length > 0:
-        register_maximum = (1 << (8 * register_length)) - 1
-        if not 0 <= register_address <= register_maximum:
+    if not 0 <= access_address_length <= POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES:
+        raise SystemExit("I2C access address length must be 0..%d"
+                         % POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES)
+    if access_address_length > 0:
+        access_maximum = (1 << (8 * access_address_length)) - 1
+        if not 0 <= access_address <= access_maximum:
             raise SystemExit(
-                "I2C register address does not fit in %d byte(s)"
-                % register_length)
+                "I2C access address does not fit in %d byte(s)"
+                % access_address_length)
     if not 0 <= clock_khz <= POWERWRITER_AT_I2C_CLOCK_MAX_KHZ:
         raise SystemExit("I2C clock must be 0..%d kHz"
                          % POWERWRITER_AT_I2C_CLOCK_MAX_KHZ)
@@ -511,13 +514,13 @@ def _load_i2c_write_data(args) -> bytes:
 def cmd_i2c_write(args) -> int:
     """Write data to an I2C slave through the extension command."""
     ten_bit = bool(args.ten_bit)
-    register_length = int(args.register_length)
-    register_address = int(args.register)
+    access_address_length = int(args.access_address_length)
+    access_address = int(args.access_address)
     clock_khz = int(args.clock)
     timeout_ms = int(args.timeout)
     index = int(args.index)
-    _validate_i2c_common(args.slave, ten_bit, register_length,
-                         register_address, clock_khz, timeout_ms, index)
+    _validate_i2c_common(args.slave, ten_bit, access_address_length,
+                         access_address, clock_khz, timeout_ms, index)
     input_data = _load_i2c_write_data(args)
     if args.length is not None:
         length = int(args.length)
@@ -533,20 +536,20 @@ def cmd_i2c_write(args) -> int:
         length = len(input_data)
     write_data = input_data[:length]
     flags = int(I2cFlag.TEN_BIT_ADDRESS) if ten_bit else 0
-    effective_register = register_address if register_length > 0 else 0
+    effective_access_address = access_address if access_address_length > 0 else 0
     effective_clock = (clock_khz if clock_khz
                        else POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ)
     effective_timeout = (timeout_ms if timeout_ms
                          else POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS)
     with open_device(args) as pw:
         pw.i2c_write(args.slave, write_data,
-                     register_address=effective_register,
-                     register_length=register_length,
+                     access_address=effective_access_address,
+                     access_address_length=access_address_length,
                      flags=flags, clock_khz=clock_khz,
                      timeout_ms=timeout_ms, index=index)
-    print("I2C write complete: slave=0x%X, register=0x%X, register-length=%d, "
+    print("I2C write complete: slave=0x%X, access-address=0x%X, access-address-length=%d, "
           "data=%d byte(s), clock=%u kHz, timeout=%u ms, index=%u"
-          % (args.slave, effective_register, register_length, len(write_data),
+          % (args.slave, effective_access_address, access_address_length, len(write_data),
              effective_clock, effective_timeout, index))
     return 0
 
@@ -554,18 +557,18 @@ def cmd_i2c_write(args) -> int:
 def cmd_i2c_read(args) -> int:
     """Read data from an I2C slave through the extension command."""
     ten_bit = bool(args.ten_bit)
-    register_length = int(args.register_length)
-    register_address = int(args.register)
+    access_address_length = int(args.access_address_length)
+    access_address = int(args.access_address)
     clock_khz = int(args.clock)
     timeout_ms = int(args.timeout)
     index = int(args.index)
     length = int(args.length)
-    _validate_i2c_common(args.slave, ten_bit, register_length,
-                         register_address, clock_khz, timeout_ms, index)
+    _validate_i2c_common(args.slave, ten_bit, access_address_length,
+                         access_address, clock_khz, timeout_ms, index)
     if not 1 <= length <= POWERWRITER_AT_I2C_PAGE_SIZE:
         raise SystemExit("I2C read length must be 1..%d"
                          % POWERWRITER_AT_I2C_PAGE_SIZE)
-    effective_register = register_address if register_length > 0 else 0
+    effective_access_address = access_address if access_address_length > 0 else 0
     flags = 0
     if ten_bit:
         flags |= int(I2cFlag.TEN_BIT_ADDRESS)
@@ -573,8 +576,8 @@ def cmd_i2c_read(args) -> int:
         flags |= int(I2cFlag.REPEATED_START)
     with open_device(args) as pw:
         data = pw.i2c_read(args.slave, length,
-                           register_address=effective_register,
-                           register_length=register_length,
+                           access_address=effective_access_address,
+                           access_address_length=access_address_length,
                            flags=flags, clock_khz=clock_khz,
                            timeout_ms=timeout_ms, index=index)
     if args.output:
@@ -873,6 +876,7 @@ CPP_VALUE_PARAMS = (
     "-f", "-pwd", "-b", "-type", "-addr", "-s", "-t",
     "-data", "-dir", "-kf", "-wtrsp", "-fw-num", "-mode",
     "-code", "-image", "-barcode-type", "-program", "-align-to", "-padding",
+    "-access-address", "-access-address-length",
     "-slave", "-register", "-reglen", "-len", "-clock", "-o", "-index",
 )
 
@@ -902,10 +906,10 @@ Commands:
                        Sector erase
   -write -addr ADDR -f FILE
                        Write target memory (only .bin is supported currently)
-  -i2c-write -slave ADDR [-register ADDR] [-reglen N] [-tenbit]
+  -i2c-write -slave ADDR [-access-address ADDR] [-access-address-length N] [-tenbit]
             [-data HEX | -f FILE] [-len N] [-clock KHZ] [-t MS] [-index N]
                        Write to an I2C slave (extension command, chip-specific)
-  -i2c-read -slave ADDR -s LENGTH [-register ADDR] [-reglen N] [-tenbit]
+  -i2c-read -slave ADDR -s LENGTH [-access-address ADDR] [-access-address-length N] [-tenbit]
             [-no-rs] [-clock KHZ] [-t MS] [-index N] [-o FILE]
                        Read from an I2C slave (extension command, chip-specific)
   -read-ob             Read the target OptionByte
@@ -939,11 +943,15 @@ Arguments:
 
 I2C extension arguments (-i2c-write / -i2c-read):
   -slave ADDR   I2C slave address (7-bit 0x00..0x7F; 10-bit 0x000..0x3FF with -tenbit)
-  -register ADDR
-                I2C register address (default 0)
-  -reglen N     I2C register address length in bytes, 0..4 (default 1)
+  -access-address ADDR
+                I2C access address prefix (register, command, or memory address; default 0)
+                Legacy alias: -register ADDR
+  -access-address-length N
+                I2C access address length in bytes, 0..4 (default 1)
+                Legacy alias: -reglen N
   -len N        Number of input bytes to write (default: all input bytes)
-  -clock KHZ    I2C SCL clock in kHz, 0..3400 (0 = default 100)
+  -clock KHZ    I2C SCL clock in kHz, 0..3400 (default 100; 0 = device default)
+  -t MS         I2C bus timeout in ms, 0..60000 (default 1000; 0 = device default)
   -tenbit       Use a 10-bit I2C slave address
   -no-rs        Use STOP+START instead of Repeated START for the read phase
   -index N      Device-side auxiliary index 0..0xFFFFFFFF (default 0);
@@ -985,8 +993,8 @@ Examples:
   powerwriter_at_commander -barcode-start -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
   powerwriter_at_commander -barcode-start -image qr.png -addr 0x08001000 -y
   powerwriter_at_commander -offline-status
-  powerwriter_at_commander -i2c-write -slave 0x49 -register 0x10 -data "A5 5A 3C"
-  powerwriter_at_commander -i2c-read -slave 0x49 -register 0x10 -s 3
+  powerwriter_at_commander -i2c-write -slave 0x49 -access-address 0x10 -data "A5 5A 3C"
+  powerwriter_at_commander -i2c-read -slave 0x49 -access-address 0x10 -s 3
 
 Note: the original subcommands (info, read, write, etc.) are still available.
 """).strip()
@@ -1085,6 +1093,8 @@ def _cpp_parse_params(tokens: list[str]) -> dict:
                     break
         if value is not None:
             value = value.strip().strip('"')
+        key = {"-register": "-access-address",
+               "-reglen": "-access-address-length"}.get(key, key)
         params[key] = value
         i += 1
     return params
@@ -1247,15 +1257,19 @@ def _run_cpp_command(globals_: dict, flag: str, params: dict) -> int:
         return cmd_i2c_write(_cpp_args(
             globals_,
             slave=_cpp_int(params, "-slave", 0),
-            register=_cpp_int(params, "-register", 0),
-            register_length=_cpp_int(params, "-reglen", 1),
+            access_address=_cpp_int(
+                params, "-access-address",
+                POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS),
+            access_address_length=_cpp_int(
+                params, "-access-address-length",
+                POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS_LENGTH),
             ten_bit="-tenbit" in params,
             data=params.get("-data") if "-data" in params else None,
             data_file=params.get("-f") if "-f" in params else None,
             length=length,
-            clock=_cpp_int(params, "-clock", 0),
-            timeout=_cpp_int(params, "-t", 0),
-            index=_cpp_int(params, "-index", 0),
+            clock=_cpp_int(params, "-clock", POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ),
+            timeout=_cpp_int(params, "-t", POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS),
+            index=_cpp_int(params, "-index", POWERWRITER_AT_I2C_INDEX_DEFAULT),
         ))
     if action == "i2c_read":
         if params.get("-slave") in (None, ""):
@@ -1268,14 +1282,18 @@ def _run_cpp_command(globals_: dict, flag: str, params: dict) -> int:
         return cmd_i2c_read(_cpp_args(
             globals_,
             slave=_cpp_int(params, "-slave", 0),
-            register=_cpp_int(params, "-register", 0),
-            register_length=_cpp_int(params, "-reglen", 1),
+            access_address=_cpp_int(
+                params, "-access-address",
+                POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS),
+            access_address_length=_cpp_int(
+                params, "-access-address-length",
+                POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS_LENGTH),
             ten_bit="-tenbit" in params,
             length=_cpp_int(params, "-s", 0),
             no_repeated_start="-no-rs" in params,
-            clock=_cpp_int(params, "-clock", 0),
-            timeout=_cpp_int(params, "-t", 0),
-            index=_cpp_int(params, "-index", 0),
+            clock=_cpp_int(params, "-clock", POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ),
+            timeout=_cpp_int(params, "-t", POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS),
+            index=_cpp_int(params, "-index", POWERWRITER_AT_I2C_INDEX_DEFAULT),
             output=output,
         ))
     if action == "read_ob":
@@ -1590,10 +1608,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--slave", type=parse_int, required=True, metavar="ADDRESS",
                    help="I2C slave address (7-bit 0x00..0x7F, or 10-bit "
                         "0x000..0x3FF with --ten-bit)")
-    p.add_argument("--register", type=parse_int, default=0, metavar="ADDRESS",
-                   help="I2C register address (default 0)")
-    p.add_argument("--register-length", type=parse_int, default=1, metavar="N",
-                   help="I2C register address length in bytes, 0..4 (default 1)")
+    p.add_argument("--access-address", "--register", dest="access_address",
+                   type=parse_int,
+                   default=POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS,
+                   metavar="ADDRESS",
+                   help="I2C access address prefix (register, command, or "
+                        "memory address; default 0)")
+    p.add_argument("--access-address-length", "--register-length",
+                   dest="access_address_length", type=parse_int,
+                   default=POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS_LENGTH,
+                   metavar="N",
+                   help="I2C access address length in bytes, 0..4 (default 1)")
     p.add_argument("--ten-bit", action="store_true",
                    help="Use a 10-bit slave address")
     source = p.add_mutually_exclusive_group()
@@ -1603,11 +1628,18 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Binary file containing the write data")
     p.add_argument("--length", type=parse_int, default=None, metavar="N",
                    help="Number of input bytes to write (default: all input bytes)")
-    p.add_argument("--clock", type=parse_int, default=0, metavar="KHZ",
-                   help="I2C clock in kHz, 0..3400 (0 = default 100)")
-    p.add_argument("--timeout", type=parse_int, default=0, metavar="MS",
-                   help="I2C bus timeout in ms, 0..60000 (0 = default 1000)")
-    p.add_argument("--index", type=parse_int, default=0, metavar="N",
+    p.add_argument("--clock", type=parse_int,
+                   default=POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ,
+                   metavar="KHZ",
+                   help="I2C clock in kHz, 0..3400 (default 100; "
+                        "0 = device default)")
+    p.add_argument("--timeout", type=parse_int,
+                   default=POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS,
+                   metavar="MS",
+                   help="I2C bus timeout in ms, 0..60000 (default 1000; "
+                        "0 = device default)")
+    p.add_argument("--index", type=parse_int,
+                   default=POWERWRITER_AT_I2C_INDEX_DEFAULT, metavar="N",
                    help="Device-side auxiliary index 0..0xFFFFFFFF (default 0; "
                         "e.g. channel index for one-to-many programmers; passed "
                         "to PowerWriter only, never to the I2C slave)")
@@ -1623,21 +1655,35 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--slave", type=parse_int, required=True, metavar="ADDRESS",
                    help="I2C slave address (7-bit 0x00..0x7F, or 10-bit "
                         "0x000..0x3FF with --ten-bit)")
-    p.add_argument("--register", type=parse_int, default=0, metavar="ADDRESS",
-                   help="I2C register address (default 0)")
-    p.add_argument("--register-length", type=parse_int, default=1, metavar="N",
-                   help="I2C register address length in bytes, 0..4 (default 1)")
+    p.add_argument("--access-address", "--register", dest="access_address",
+                   type=parse_int,
+                   default=POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS,
+                   metavar="ADDRESS",
+                   help="I2C access address prefix (register, command, or "
+                        "memory address; default 0)")
+    p.add_argument("--access-address-length", "--register-length",
+                   dest="access_address_length", type=parse_int,
+                   default=POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS_LENGTH,
+                   metavar="N",
+                   help="I2C access address length in bytes, 0..4 (default 1)")
     p.add_argument("--ten-bit", action="store_true",
                    help="Use a 10-bit slave address")
     p.add_argument("--length", type=parse_int, required=True, metavar="N",
                    help="Number of bytes to read, 1..256")
     p.add_argument("--no-repeated-start", action="store_true",
                    help="Use STOP+START instead of Repeated START")
-    p.add_argument("--clock", type=parse_int, default=0, metavar="KHZ",
-                   help="I2C clock in kHz, 0..3400 (0 = default 100)")
-    p.add_argument("--timeout", type=parse_int, default=0, metavar="MS",
-                   help="I2C bus timeout in ms, 0..60000 (0 = default 1000)")
-    p.add_argument("--index", type=parse_int, default=0, metavar="N",
+    p.add_argument("--clock", type=parse_int,
+                   default=POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ,
+                   metavar="KHZ",
+                   help="I2C clock in kHz, 0..3400 (default 100; "
+                        "0 = device default)")
+    p.add_argument("--timeout", type=parse_int,
+                   default=POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS,
+                   metavar="MS",
+                   help="I2C bus timeout in ms, 0..60000 (default 1000; "
+                        "0 = device default)")
+    p.add_argument("--index", type=parse_int,
+                   default=POWERWRITER_AT_I2C_INDEX_DEFAULT, metavar="N",
                    help="Device-side auxiliary index 0..0xFFFFFFFF (default 0; "
                         "e.g. channel index for one-to-many programmers; passed "
                         "to PowerWriter only, never to the I2C slave)")

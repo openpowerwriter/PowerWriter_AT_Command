@@ -43,7 +43,7 @@ powerwriter_at_cli_python [全局选项] <command> [参数...]
 | 130 | 用户中断（Ctrl+C） |
 
 运行期参数语义校验（例如非法复位类型、读取长度为 0 或负数）和写入后校验失败属于执行失败，返回 1。
-I2C 透传命令的取值校验失败、设备返回的非 OK I2C 状态（地址/寄存器/数据 NACK、超时、总线错误、
+I2C 透传命令的取值校验失败、设备返回的非 OK I2C 状态（地址/访问地址/数据 NACK、超时、总线错误、
 不支持、忙等）以及设备未实现扩展等情况同样属于执行失败，返回 1。
 
 ### 测试传输
@@ -151,30 +151,33 @@ Extension command for specific chips only. I2C pass-through is available only on
 | `i2c-write` | 见下表 | 向 I2C 从机发起一次写事务（扩展命令 501/502） |
 | `i2c-read` | 见下表 | 向 I2C 从机发起一次读事务（扩展命令 501/502） |
 
+> 访问地址前缀是紧跟从机地址之后发送的可选 0..4 字节前缀，可表示寄存器地址、命令码或存储器地址等，读事务与写事务均适用。
+> 兼容别名：`--register` 等价于 `--access-address`，`--register-length` 等价于 `--access-address-length`；C++ 扁平参数 `-register`、`-reglen` 分别等价于 `-access-address`、`-access-address-length`。
+
 `i2c-write` 选项：
 
 | 选项 | 默认值 | 说明 |
 | --- | --- | --- |
 | `--slave ADDRESS` | 必填 | 从机地址（未左移）；7 位 `0x00`..`0x7F`，10 位 `0x000`..`0x3FF`（配 `--ten-bit`） |
-| `--register ADDRESS` | `0` | 寄存器前缀值；`--register-length 0` 时忽略 |
-| `--register-length N` | `1` | 寄存器前缀字节数 `0`..`4`；前缀按大端（MSB 在前）发送；`0` 不发送前缀 |
+| `--access-address ADDRESS` | `0` | 访问地址前缀值；`--access-address-length 0` 时忽略 |
+| `--access-address-length N` | `1` | 访问地址前缀字节数 `0`..`4`；前缀按大端（MSB 在前）发送；`0` 不发送前缀 |
 | `--ten-bit` | 关 | 使用 10 位从机地址 |
 | `--data HEX` | 无 | 内联十六进制写数据（如 `DEADBEEF`） |
 | `-f`, `--data-file FILE` | 无 | 从二进制文件读取写数据；与 `--data` 互斥 |
 | `--length N` | 全部输入 | 实际写入字节数 `0`..`256`，默认写入全部输入，且不得大于输入长度 |
-| `--clock KHZ` | `0` | 请求 SCL 频率（kHz）；`0` 表示默认 100 kHz，最大 3400 |
-| `--timeout MS` | `0` | 设备总线超时（ms）；`0` 表示默认 1000 ms，最大 60000 |
+| `--clock KHZ` | `100` | 请求 SCL 频率（kHz）；默认 100，最大 3400；填 `0` 使用设备默认值 |
+| `--timeout MS` | `1000` | 设备总线超时（ms）；默认 1000，最大 60000；填 `0` 使用设备默认值 |
 | `--index N` | `0` | 设备侧辅助索引，取值 `0`..`0xFFFFFFFF`；仅传给 PowerWriter 设备固件（例如一对多烧录器的通道号），**不发送到 I2C 从机**；其它固件可自用或忽略 |
 
-- `--data` 与 `-f/--data-file` 均未提供时：写数据为空。配合默认 `--register-length 1` 是**仅写寄存器指针**；
-  配合 `--register-length 0` 是**地址探测**（只检查从机是否应答地址）。
+- `--data` 与 `-f/--data-file` 均未提供时：写数据为空。配合默认 `--access-address-length 1` 是**仅写访问地址前缀**；
+  配合 `--access-address-length 0` 是**地址探测**（只检查从机是否应答地址）。
 - `i2c-write` 不需要 `-y` 确认（写操作直接作用于 I2C 总线并立即生效，无额外提示）。
 - `--index` 是设备侧不透明参数（默认 0），不会出现在 I2C 总线数据中，也不影响耗时/错误计数；具体设备固件可把它
   用作通道索引或其它用途，也可忽略；若固件按其策略拒绝该 index 取值，会返回 `InvalidParameter` 或 `NotSupported`。
-- 成功输出（`clock`、`timeout` 为生效值：0 会替换为默认值 100/1000；`register-length 0` 时 `register=0x0`）：
+- 成功输出（`clock`、`timeout` 为生效值：0 会替换为默认值 100/1000；`access-address-length 0` 时 `access-address=0x0`）：
 
 ```text
-I2C write complete: slave=0x%X, register=0x%X, register-length=%d, data=%d byte(s), clock=%u kHz, timeout=%u ms, index=%u
+I2C write complete: slave=0x%X, access-address=0x%X, access-address-length=%d, data=%d byte(s), clock=%u kHz, timeout=%u ms, index=%u
 ```
 
 `i2c-read` 选项：
@@ -182,18 +185,18 @@ I2C write complete: slave=0x%X, register=0x%X, register-length=%d, data=%d byte(
 | 选项 | 默认值 | 说明 |
 | --- | --- | --- |
 | `--slave ADDRESS` | 必填 | 从机地址（未左移）；7 位 `0x00`..`0x7F`，10 位 `0x000`..`0x3FF`（配 `--ten-bit`） |
-| `--register ADDRESS` | `0` | 寄存器前缀值；`--register-length 0` 时忽略 |
-| `--register-length N` | `1` | 寄存器前缀字节数 `0`..`4`；前缀按大端发送；`0` 不发送前缀（直接读） |
+| `--access-address ADDRESS` | `0` | 访问地址前缀值；`--access-address-length 0` 时忽略 |
+| `--access-address-length N` | `1` | 访问地址前缀字节数 `0`..`4`；前缀按大端发送；`0` 不发送前缀（直接读） |
 | `--ten-bit` | 关 | 使用 10 位从机地址 |
 | `--length N` | 必填 | 读取字节数 `1`..`256` |
-| `--no-repeated-start` | 关 | 读阶段使用 STOP + START；默认在写阶段（如寄存器前缀）后使用 Repeated START |
-| `--clock KHZ` | `0` | 请求 SCL 频率（kHz）；`0` 表示默认 100 kHz，最大 3400 |
-| `--timeout MS` | `0` | 设备总线超时（ms）；`0` 表示默认 1000 ms，最大 60000 |
+| `--no-repeated-start` | 关 | 读阶段使用 STOP + START；默认在写阶段（如访问地址前缀）后使用 Repeated START |
+| `--clock KHZ` | `100` | 请求 SCL 频率（kHz）；默认 100，最大 3400；填 `0` 使用设备默认值 |
+| `--timeout MS` | `1000` | 设备总线超时（ms）；默认 1000，最大 60000；填 `0` 使用设备默认值 |
 | `--index N` | `0` | 设备侧辅助索引 `0`..`0xFFFFFFFF`；仅传给 PowerWriter 设备固件（例如通道号），**不发送到 I2C 从机**；其它固件可自用或忽略 |
 | `-o`, `--output FILE` | 无 | 将读数据保存为二进制文件；未指定时在标准输出打印十六进制转储（基址 0） |
 
-- 默认使用 Repeated START；`--no-repeated-start` 改为 STOP + 新 START（寄存器前缀已写入后切换读方向时）。
-  当 `--register-length 0` 为直接读时没有写阶段，Repeated START 标志不产生作用。
+- 默认使用 Repeated START；`--no-repeated-start` 改为 STOP + 新 START（访问地址前缀已写入后切换读方向时）。
+  当 `--access-address-length 0` 为直接读时没有写阶段，Repeated START 标志不产生作用。
 - `--index` 语义与 `i2c-write` 相同：设备侧辅助参数，不进入 I2C 总线字节流。
 - 指定 `-o/--output FILE` 时成功输出：`Saved %d bytes to %s`；否则输出以 0 为基址的 `hexdump(data)`。
 - 写/读数据单次上限均为 256 字节（写阶段总线最多 4 字节前缀 + 256 字节数据）；**不自动分包**，
@@ -202,10 +205,10 @@ I2C write complete: slave=0x%X, register=0x%X, register-length=%d, data=%d byte(
 参数校验与错误：
 
 - 参数解析错误（缺少 `--slave` / `--length`、`--data` 与 `-f` 同时给出、未知选项、缺少选项值、非法数值等）
-  返回退出码 2；运行期取值校验（地址越界、`register-length` 不在 0..4、寄存器值超出前缀长度、
+  返回退出码 2；运行期取值校验（地址越界、`access-address-length` 不在 0..4、访问地址值超出前缀长度、
   `length` 越界、`clock` > 3400、`timeout` > 60000、`index` 不在 `0..0xFFFFFFFF`、读/写数据文件错误）
   与设备/I2C 状态错误返回退出码 1。`--index` 越界时的错误消息为 `I2C index must be 0..0xFFFFFFFF`。
-- 设备返回的错误状态（地址 NACK、寄存器 NACK、数据 NACK、超时、总线错误、仲裁丢失、不支持、忙、
+- 设备返回的错误状态（地址 NACK、访问地址 NACK、数据 NACK、超时、总线错误、仲裁丢失、不支持、忙、
   参数非法）与主机侧错误（设备未实现扩展 501、响应畸形、传输错误等）都会输出错误信息并以退出码 1 结束。
 - 仅特定设备/固件支持本扩展；未实现扩展的设备通常回复 `ATCmdStatusError(43)`，CLI 报告不支持。
   各状态与错误码对照见 [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
@@ -213,77 +216,77 @@ I2C write complete: slave=0x%X, register=0x%X, register-length=%d, data=%d byte(
 常用示例：
 
 ```bash
-# 单次寄存器写（写 1 字节数据）
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5
+# 单次访问地址写（写 1 字节数据）
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --access-address 0x10 --data A5
 
-# 连续写（2 字节寄存器前缀 0x1234 按 0x12、0x34 发送）
+# 连续写（2 字节访问地址前缀 0x1234 按 0x12、0x34 发送）
 powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 \
-  --register 0x1234 --register-length 2 --data DEADBEEF
+  --access-address 0x1234 --access-address-length 2 --data DEADBEEF
 
-# 寄存器读 / 连续读（默认 Repeated START）
-powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4
+# 访问地址读 / 连续读（默认 Repeated START）
+powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --access-address 0x10 --length 4
 
-# 仅写寄存器指针（无写数据），随后直接读复用指针
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --register 0x10
-powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --register-length 0 --length 4
+# 仅写访问地址前缀（无写数据），随后直接读复用指针
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --access-address 0x10
+powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --access-address-length 0 --length 4
 
-# 地址探测（不写寄存器也不写数据）
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --register-length 0
+# 地址探测（不写访问地址也不写数据）
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --access-address-length 0
 
-# 直接原始写 / 直接读（无寄存器前缀）
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --register-length 0 --data 0102
-powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --register-length 0 --length 8
+# 直接原始写 / 直接读（无访问地址前缀）
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --access-address-length 0 --data 0102
+powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --access-address-length 0 --length 8
 
 # Repeated START 与 STOP + START 对比
-powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4
-powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4 --no-repeated-start
+powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --access-address 0x10 --length 4
+powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --access-address 0x10 --length 4 --no-repeated-start
 
 # 10 位从机地址
 powerwriter_at_cli_python --port COM23 i2c-write --slave 0x2A5 --ten-bit --data 01
-powerwriter_at_cli_python --port COM23 i2c-read --slave 0x2A5 --ten-bit --register 0x00 --length 2
+powerwriter_at_cli_python --port COM23 i2c-read --slave 0x2A5 --ten-bit --access-address 0x00 --length 2
 
 # 写数据来自二进制文件，只写入前 16 字节；并指定时钟与超时
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --register 0x20 \
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --access-address 0x20 \
   -f payload.bin --length 16 --clock 400 --timeout 2000
 
 # 读数据保存到二进制文件（不加 -o 时在终端打印十六进制转储）
-powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --register 0x20 --length 16 -o readback.bin
+powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --access-address 0x20 --length 16 -o readback.bin
 
 # 设备侧辅助索引（例如一对多烧录器的通道 2）；仅传给设备，不发送到 I2C 从机
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5 --index 2
-powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4 --index 2
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5 --index 0xFFFFFFFF
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --access-address 0x10 --data A5 --index 2
+powerwriter_at_cli_python --port COM23 i2c-read --slave 0x50 --access-address 0x10 --length 4 --index 2
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x50 --access-address 0x10 --data A5 --index 0xFFFFFFFF
 ```
 
 瑞萨（RRW30100）寄存器/OTP 流程示例（仅作协议用法示意，从机地址 0x49；实际电压/时序由板级流程保证）：
 
 ```bash
 # 解锁 OTP：0x31=0x3E，0x32=0x59
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --register 0x31 --data 3E
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --register 0x32 --data 59
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --access-address 0x31 --data 3E
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --access-address 0x32 --data 59
 
 # 字节模式写入单个 OTP 字节：0x46=0x10；地址写 0x44(低)/0x45(高)；数据写 0x40；状态 0x33，FIFO 0x37
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --register 0x46 --data 10
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --register 0x44 --data 0000
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --register 0x40 --data 5A
-powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --register 0x33 --length 1
-powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --register 0x37 --length 1
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --access-address 0x46 --data 10
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --access-address 0x44 --data 0000
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --access-address 0x40 --data 5A
+powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --access-address 0x33 --length 1
+powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --access-address 0x37 --length 1
 
 # OTP 读字：向 0x44..0x46 写字地址低/高与 0x20，再从 0x40 读 4 字节
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --register 0x44 --data 000020
-powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --register 0x40 --length 4
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --access-address 0x44 --data 000020
+powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --access-address 0x40 --length 4
 
 # RAM 模式：长度-1 写 0x36(高)/0x37(低)，0x46=0xE0，4 字节字写 0x40..0x43；状态 0x48（bit7 分块/bit6 完成）
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --register 0x36 --data 00
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --register 0x37 --data 0F
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --register 0x46 --data E0
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --register 0x40 --data 10203040
-powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --register 0x48 --length 1
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --access-address 0x36 --data 00
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --access-address 0x37 --data 0F
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --access-address 0x46 --data E0
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --access-address 0x40 --data 10203040
+powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --access-address 0x48 --length 1
 
 # CRC 校验：0x46=0xA0 后轮询 0x46（0xA6 成功 / 0xA4 失败），CRC 寄存器 0x52..0x55
-powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --register 0x46 --data A0
-powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --register 0x46 --length 1
-powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --register 0x52 --length 4
+powerwriter_at_cli_python --port COM23 i2c-write --slave 0x49 --access-address 0x46 --data A0
+powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --access-address 0x46 --length 1
+powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --access-address 0x52 --length 4
 ```
 
 说明：RAM 模式每次最多 2048 字节分块；OTP 总长 16324 字节（含 CRC32），其后为 19 字节 FUSE 区
@@ -304,25 +307,25 @@ powerwriter_at_cli_python --port COM23 i2c-read  --slave 0x49 --register 0x52 --
 | `-start`、`-barcode-start -code CODE \| -image FILE -addr ADDR ...`、`-offline-status` | 离线烧录 |
 | `-factory-sram-fw -t MS`、`-factory-flash-fw -t MS` | 工厂测试 |
 | `-bcst -data TEXT \| -f FILE -dir usbtouart\|uarttousb [-kf B] [-wtrsp B] [-t MS]` | 广播 |
-| `-i2c-write -slave N [-register N] [-reglen N] [-tenbit] [-data HEX \| -f FILE] [-len N] [-clock KHZ] [-t MS] [-index N]` | I2C 写（扩展命令） |
-| `-i2c-read -slave N -s LENGTH [-register N] [-reglen N] [-tenbit] [-no-rs] [-clock KHZ] [-t MS] [-index N] [-o FILE]` | I2C 读（扩展命令） |
+| `-i2c-write -slave N [-access-address N] [-access-address-length N] [-tenbit] [-data HEX \| -f FILE] [-len N] [-clock KHZ] [-t MS] [-index N]` | I2C 写（扩展命令） |
+| `-i2c-read -slave N -s LENGTH [-access-address N] [-access-address-length N] [-tenbit] [-no-rs] [-clock KHZ] [-t MS] [-index N] [-o FILE]` | I2C 读（扩展命令） |
 | `-sleep -t MS` | 主机等待 |
 | `-scan` | 仅扫描 PowerWriter |
 | `-help`、`-h` | 扁平参数帮助 |
 
 值参数：`-f`、`-pwd`、`-b`、`-type`、`-addr`、`-s`、`-t`、`-data`、`-dir`、
 `-kf`、`-wtrsp`、`-fw-num`、`-mode`、`-code`、`-image`、`-barcode-type`、
-`-program`、`-align-to`、`-padding`、`-slave`、`-register`、`-reglen`、`-len`、`-clock`、`-o`、`-index`；
+`-program`、`-align-to`、`-padding`、`-slave`、`-access-address`、`-access-address-length`、`-len`、`-clock`、`-o`、`-index`（兼容别名：`-register`、`-reglen`）；
 开关参数：`-align`、`-y`/`--yes`、`-tenbit`、`-no-rs`。
 
-I2C 扁平参数与子命令等价（`-reglen` 对应 `--register-length`，`-len` 对应 `--length`，`-t` 对应 `--timeout`，
+I2C 扁平参数与子命令等价（`-access-address` 对应 `--access-address`，`-access-address-length` 对应 `--access-address-length`，兼容别名 `-register`、`-reglen`；`-len` 对应 `--length`，`-t` 对应 `--timeout`（默认 1000，填 0 使用设备默认值），`-clock` 默认 100，
 `-no-rs` 对应 `--no-repeated-start`，`-index` 对应 `--index`），同样受扩展命令限制与警告约束：
 
 ```bash
-powerwriter_at_cli_python --port COM23 -i2c-write -slave 0x50 -register 0x10 -data A5
-powerwriter_at_cli_python --port COM23 -i2c-read -slave 0x50 -register 0x10 -s 4 -o readback.bin
-powerwriter_at_cli_python --port COM23 -i2c-write -slave 0x50 -register 0x10 -data A5 -index 2
-powerwriter_at_cli_python --port COM23 -i2c-read -slave 0x50 -register 0x10 -s 4 -index 2
+powerwriter_at_cli_python --port COM23 -i2c-write -slave 0x50 -access-address 0x10 -data A5
+powerwriter_at_cli_python --port COM23 -i2c-read -slave 0x50 -access-address 0x10 -s 4 -o readback.bin
+powerwriter_at_cli_python --port COM23 -i2c-write -slave 0x50 -access-address 0x10 -data A5 -index 2
+powerwriter_at_cli_python --port COM23 -i2c-read -slave 0x50 -access-address 0x10 -s 4 -index 2
 ```
 
 示例：

@@ -145,8 +145,8 @@ python powerwriter_at_cli.py --port COM23 -write -addr 0x08001000 -f app.bin
 python powerwriter_at_cli.py --port COM23 -prj-ld -f project.pkg
 python powerwriter_at_cli.py --port COM23 -start
 python powerwriter_at_cli.py --port COM23 -bcst -data hello -dir usbtouart
-python powerwriter_at_cli.py --port COM23 -i2c-write -slave 0x50 -register 0x10 -data A5
-python powerwriter_at_cli.py --port COM23 -i2c-read -slave 0x50 -register 0x10 -s 4
+python powerwriter_at_cli.py --port COM23 -i2c-write -slave 0x50 -access-address 0x10 -data A5
+python powerwriter_at_cli.py --port COM23 -i2c-read -slave 0x50 -access-address 0x10 -s 4
 ```
 
 ### 4.6 Recommended flow
@@ -191,7 +191,7 @@ python powerwriter_at_cli.py --port COM23 -setcfg -f config.json
 > Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 `i2c-write` and `i2c-read` send one standard I2C transaction through the device extension command
-`ATCmdI2cTransfer` (501): 7/10-bit addressing, 0..4 register-prefix bytes, up to 256 write or read bytes,
+`ATCmdI2cTransfer` (501): 7/10-bit addressing, 0..4 access-address prefix bytes, up to 256 write or read bytes,
 Repeated START or STOP+START. Devices/firmware without the extension report NotSupported.
 See the [CLI Reference](../../../doc/CLI_REFERENCE.md) for the full contract and the
 [I2C pass-through device guide](../../../doc/I2C_PASSTHROUGH_DEVICE.md) for device firmware details.
@@ -201,13 +201,13 @@ See the [CLI Reference](../../../doc/CLI_REFERENCE.md) for the full contract and
 | Command | Option | Description |
 | --- | --- | --- |
 | `i2c-write` | `--slave ADDR` (required) | Unshifted slave address; add `--ten-bit` for 10-bit addresses |
-| | `--register ADDR` / `--register-length N` | Register-prefix value (default 0) and byte count (default 1, 0..4, sent MSB first) |
+| | `--access-address ADDR` / `--access-address-length N` | Access-address prefix value (default 0) and byte count (default 1, 0..4, sent MSB first; legacy aliases `--register` / `--register-length`) |
 | | `--data HEX` or `-f FILE` | Inline hex data or binary file (mutually exclusive); neither means no data |
 | | `--length N` | Optional bytes to write (0..256, default all input) |
-| | `--clock KHZ` / `--timeout MS` | 0 means default 100 kHz / 1000 ms; max 3400 kHz / 60000 ms |
+| | `--clock KHZ` / `--timeout MS` | Defaults 100 kHz / 1000 ms (0 selects the device default); max 3400 kHz / 60000 ms |
 | | `--index N` | Device-side auxiliary index, 0..0xFFFFFFFF, default 0; passed to PowerWriter firmware only, never sent to the I2C slave |
 | `i2c-read` | `--slave ADDR` (required) | Slave address; add `--ten-bit` for 10-bit addresses |
-| | `--register ADDR` / `--register-length N` | Same as write |
+| | `--access-address ADDR` / `--access-address-length N` | Same as write (legacy aliases `--register` / `--register-length`) |
 | | `--length N` (required) | Bytes to read, 1..256 |
 | | `--no-repeated-start` | Use STOP + START for the read phase (default: Repeated START) |
 | | `-o FILE` | Save read data as a binary file; otherwise print a hex dump |
@@ -224,42 +224,42 @@ and are not sent.
 
 ```bash
 # Single-byte write, continuous write, single/continuous read
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address 0x10 --data A5
 python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 \
-  --register 0x1234 --register-length 2 --data DEADBEEF
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4
+  --access-address 0x1234 --access-address-length 2 --data DEADBEEF
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address 0x10 --length 4
 
-# Register-pointer-only write (no data), then direct read reusing the pointer; address probe
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register-length 0 --length 4
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register-length 0
+# Access-address-only write (no data), then direct read reusing the pointer; address probe
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address 0x10
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address-length 0 --length 4
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address-length 0
 
-# Direct raw write/read (no register prefix)
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register-length 0 --data 0102
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register-length 0 --length 8
+# Direct raw write/read (no access-address prefix)
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address-length 0 --data 0102
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address-length 0 --length 8
 
 # Repeated START versus STOP + START
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4 --no-repeated-start
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address 0x10 --length 4
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address 0x10 --length 4 --no-repeated-start
 
 # 10-bit address
 python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x2A5 --ten-bit --data 01
 
 # Write the first 16 bytes of a binary file; save read data to a file
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x20 \
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address 0x20 \
   -f payload.bin --length 16 --clock 400 --timeout 2000
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x20 --length 16 -o readback.bin
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address 0x20 --length 16 -o readback.bin
 
 # Device-side auxiliary index (for example channel 2 on a one-to-many programmer; passed to the device only)
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5 --index 2
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --register 0x10 --length 4 --index 2
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10 --data A5 -index 0xFFFFFFFF
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address 0x10 --data A5 --index 2
+python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address 0x10 --length 4 --index 2
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address 0x10 --data A5 -index 0xFFFFFFFF
 ```
 
 **Output and limitations:**
 
-- Write success prints `I2C write complete: slave=0x%X, register=0x%X, register-length=%d, data=%d byte(s), clock=%u kHz, timeout=%u ms, index=%u`
-  (effective clock/timeout values; `register=0x0` when register-length is 0; `index` is the device-side index used);
+- Write success prints `I2C write complete: slave=0x%X, access-address=0x%X, access-address-length=%d, data=%d byte(s), clock=%u kHz, timeout=%u ms, index=%u`
+  (effective clock/timeout values; `access-address=0x0` when access-address-length is 0; `index` is the device-side index used);
 - Read/log output also records the index used; out-of-range `--index` fails with `I2C index must be 0..0xFFFFFFFF`;
 - Read success: `Saved %d bytes to %s` with `-o`, otherwise a hex dump at base 0;
 - One call transfers at most 256 read/write bytes (write phase up to 4 prefix + 256 data bytes) with
@@ -272,26 +272,26 @@ python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --register 0x10
 
 ```bash
 # Unlock: 0x31=0x3E, 0x32=0x59
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x31 --data 3E
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x32 --data 59
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x31 --data 3E
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x32 --data 59
 # Byte-mode OTP write: 0x46=0x10; address 0x44/0x45; data 0x40; status 0x33, FIFO 0x37
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x46 --data 10
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x44 --data 0000
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x40 --data 5A
-python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x33 --length 1
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x46 --data 10
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x44 --data 0000
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x40 --data 5A
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-address 0x33 --length 1
 # OTP word read: write address low/high + 0x20 to 0x44..0x46, then read 4 bytes at 0x40
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x44 --data 000020
-python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x40 --length 4
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x44 --data 000020
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-address 0x40 --length 4
 # RAM mode: length-1 at 0x36/0x37, 0x46=0xE0, 4-byte words at 0x40..0x43, status 0x48
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x36 --data 00
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x37 --data 0F
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x46 --data E0
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x40 --data 10203040
-python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x48 --length 1
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x36 --data 00
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x37 --data 0F
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x46 --data E0
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x40 --data 10203040
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-address 0x48 --length 1
 # CRC: 0x46=0xA0, poll 0x46 for 0xA6/0xA4, CRC registers 0x52..0x55
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --register 0x46 --data A0
-python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x46 --length 1
-python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --register 0x52 --length 4
+python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x46 --data A0
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-address 0x46 --length 1
+python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-address 0x52 --length 4
 ```
 
 ## 5. GUI
@@ -346,8 +346,8 @@ operations fail with a not-supported error.
 
 Page layout:
 
-- **Shared parameters**: slave address (decimal or `0x` hex), 10-bit address, register address, register
-  length (0..4), clock kHz (0 = default 100 kHz, max 3400), timeout ms (0 = default 1000 ms, max 60000),
+- **Shared parameters**: slave address (decimal or `0x` hex), 10-bit address, access address, access
+  address length (0..4), clock kHz (default 100, max 3400; 0 selects the device default), timeout ms (default 1000, max 60000; 0 selects the device default),
   device-side **Index** (0..0xFFFFFFFF, default 0, decimal or `0x` hex),
   and the Repeated START option (for reads; enabled by default, disable to use STOP + START).
 - **Index (device-side index)**: passed to PowerWriter firmware only (for example a channel index on a
@@ -356,7 +356,7 @@ Page layout:
   accept and ignore it; device policy may reject a value with invalid-parameter/not-supported. Values
   outside 0..0xFFFFFFFF show a parameter error and prevent sending; logs and results display the Index.
 - **Write area**: hex write-data input, load binary file, optional write length, **Write** button.
-  With no data: register length 1 (default) writes the register pointer only; register length 0 performs
+  With no data: access address length 1 (default) writes the access-address prefix only; access address length 0 performs
   an address probe.
 - **Read area**: read length (1..256), **Read** button, hex dump buffer (address / hex / ASCII columns),
   and a button to save the read data as a binary file.
@@ -369,7 +369,7 @@ Typical steps:
 1. Connect a device that supports the I2C pass-through extension (or use a test/simulated transport for UI
    verification) from the connection bar.
 2. Open the **I2C** page, read the warning banner and fill in the shared parameters (for example `0x50`,
-   register `0x10`, length 1, Index `0`).
+   access address `0x10`, length 1, Index `0`).
 3. Write: enter hex data (for example `A5` or `DEADBEEF`) or load a binary file, optionally set the write
    length, and click **Write**.
 4. Read: enter the read length, click **Read**, inspect the hex dump, and save it as a binary file if needed.
@@ -378,7 +378,7 @@ Typical steps:
 
 Limitations and notes:
 
-- One call transfers at most 256 bytes (write may include up to 4 register-prefix bytes). The page does not
+- One call transfers at most 256 bytes (write may include up to 4 access-address prefix bytes). The page does not
   chunk larger transfers automatically; split them into multiple operations.
 - Index is device-side metadata for PowerWriter firmware only; it is never sent to the I2C slave and is not
   counted in write/read lengths. Valid range: 0..0xFFFFFFFF.
@@ -435,11 +435,11 @@ Limitations and notes:
 
 1. Confirm the device firmware supports the I2C pass-through extension (otherwise a not-supported error
    is shown).
-2. Open the **I2C** page and set slave address `0x50`, register `0x10`, register length `1`.
+2. Open the **I2C** page and set slave address `0x50`, access address `0x10`, access address length `1`.
 3. Enter `DEADBEEF` in the write area and click **Write**; the CLI equivalent is
-   `i2c-write --slave 0x50 --register 0x10 --data DEADBEEF`.
+   `i2c-write --slave 0x50 --access-address 0x10 --data DEADBEEF`.
 4. Enter read length `4` and click **Read** to inspect and save the read data.
-5. For raw direct transfers set register length to `0`; to use STOP+START disable the Repeated START option;
+5. For raw direct transfers set access address length to `0`; to use STOP+START disable the Repeated START option;
    on a multi-channel device enter `2` in Index (passed to the device only, never to the slave).
 
 ## 7. FAQ
@@ -456,7 +456,7 @@ Limitations and notes:
 | Encrypted session times out | Confirm encryption is enabled and key/IV match |
 | `--image` fails | Install OpenCV or use `--code` |
 | I2C reports NotSupported | Device/firmware does not implement extension commands 501/502, or 10-bit addressing/Repeated START/requested clock is unsupported; confirm with technical support |
-| I2C reports AddressNack / RegisterNack / DataNack | Check the slave address (unshifted), wiring/pull-ups, register-prefix length and whether the slave is ready |
+| I2C reports AddressNack / AccessNack / DataNack | Check the slave address (unshifted), wiring/pull-ups, access-address prefix length and whether the slave is ready |
 | I2C reports timeout | Check whether the slave holds the bus/clock-stretches too long or the bus is busy; increase `--timeout` if needed (max 60000 ms) |
 | I2C write length or data-file error | At most 256 bytes per transfer; `--length` cannot exceed the input; `--data` and `-f` are mutually exclusive |
 | I2C page buttons disabled | The device is not connected or is busy; connect and wait for the current operation to finish |

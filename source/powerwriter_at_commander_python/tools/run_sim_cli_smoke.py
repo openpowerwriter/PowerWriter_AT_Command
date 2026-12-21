@@ -128,8 +128,9 @@ def main():
     i2c_out.unlink(missing_ok=True)
     check("i2c-write-data",
           ["i2c-write", "--slave", "0x49", "--register", "0x10", "--data", "A5 5A 3C"],
-          {0}, ["I2C write complete", "slave=0x49", "register=0x10",
-                "data=3 byte(s)", "clock=100 kHz", "timeout=1000 ms"])
+          {0}, ["I2C write complete", "slave=0x49", "access-address=0x10",
+                "access-address-length=1", "data=3 byte(s)", "clock=100 kHz",
+                "timeout=1000 ms"])
     check("i2c-read-register",
           ["i2c-read", "--slave", "0x49", "--register", "0x10", "--length", "3"],
           {0}, ["00000000  A5 5A 3C"])
@@ -169,6 +170,14 @@ def main():
           ["-i2c-read", "-slave", "0x49", "-register", "0x11", "-s", "1",
            "-index", "7"],
           {0}, ["00000000"])
+    check("i2c-write-access",
+          ["i2c-write", "--slave", "0x49", "--access-address", "0x10",
+           "--access-address-length", "1", "--data", "5A"],
+          {0}, ["access-address=0x10, access-address-length=1", "data=1 byte(s)"])
+    check("cxx-i2c-read-access",
+          ["-i2c-read", "-slave", "0x49", "-access-address", "0x10",
+           "-access-address-length", "1", "-s", "1"],
+          {0}, ["00000000  5A"])
     check("i2c-write-nack",
           ["i2c-write", "--slave", "0x21", "--register", "0x10", "--data", "01"],
           {1}, ["i2c write failed", "I2C slave address was not acknowledged"])

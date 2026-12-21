@@ -44,8 +44,8 @@ one standard I2C transaction. `ATCmdSleep = 500` is unchanged.
 
 - Request property (`S_ATCmdI2cTransfer`, packed little-endian, 9 uint32 header = 36 bytes,
   `cmdSize = 36 + m_writeLength`, fixed struct size 292): `m_flags` (offset 0), `m_slaveAddress` (4,
-  unshifted 7-bit 0x00..0x7F or 10-bit 0x000..0x3FF), `m_registerLength` (8, 0..4),
-  `m_registerAddress` (12, low `registerLength` bytes sent MSB first), `m_writeLength` (16, 0..256),
+  unshifted 7-bit 0x00..0x7F or 10-bit 0x000..0x3FF), `m_accessAddressLength` (8, 0..4),
+  `m_accessAddress` (12, low `accessAddressLength` bytes sent MSB first), `m_writeLength` (16, 0..256),
   `m_readLength` (20, 0..256), `m_clockKhz` (24, 0 = 100 kHz default, max 3400), `m_timeoutMs`
   (28, 0 = 1000 ms default, max 60000), `m_index` (32, device-side auxiliary index 0..0xFFFFFFFF,
   default 0), `m_writeData[256]` (36).
@@ -58,12 +58,12 @@ one standard I2C transaction. `ATCmdSleep = 500` is unchanged.
 - Flags: bit0 `ATI2cFlagTenBitAddress` (0x01), bit1 `ATI2cFlagRepeatedStart` (0x02). Repeated START applies
   only when both a write phase and a read phase exist; it is ignored for direct reads with no write phase and
   for write-only transfers.
-- Transaction: START + address(W) + [register prefix] + [write data]; if `m_readLength > 0`, either
+- Transaction: START + address(W) + [access-address prefix] + [write data]; if `m_readLength > 0`, either
   Repeated START or STOP + START, then address(R) + read `m_readLength` bytes + STOP; else STOP.
   No prefix and no data with `m_readLength == 0` is an address-only probe. One call transfers at most
   256 data bytes (write phase up to 4 + 256 = 260 bytes on the bus); there is no auto-chunking.
 - Response property (`S_ATCmdRspI2cTransfer`, fixed 268 bytes): `m_status` (`E_ATI2cStatus` wire value),
-  `m_writeLength` (ACKed request `m_writeData` bytes, register prefix excluded; OK = requested writeLength;
+  `m_writeLength` (ACKed request `m_writeData` bytes, access-address prefix excluded; OK = requested writeLength;
   failure = data bytes ACKed before the error), `m_readLength` (valid bytes in `m_readData`; OK = requested
   readLength; failure = partial count 0..request), `m_readData[256]` (trailing bytes zero).
   For write requests `m_readLength` is always 0.
@@ -77,7 +77,7 @@ one standard I2C transaction. `ATCmdSleep = 500` is unchanged.
 | 0 | `ATI2cStatusOk` | Transfer completed successfully |
 | 1 | `ATI2cStatusInvalidParameter` | Request fields out of range/inconsistent (no bus activity) |
 | 2 | `ATI2cStatusAddressNack` | Slave did not ACK its address (write or read address) |
-| 3 | `ATI2cStatusRegisterNack` | Slave did not ACK a register-prefix byte |
+| 3 | `ATI2cStatusAccessNack` | Slave did not ACK a access-address prefix byte |
 | 4 | `ATI2cStatusDataNack` | Slave did not ACK a write-data byte |
 | 5 | `ATI2cStatusTimeout` | Bus/clock-stretch/wait timeout |
 | 6 | `ATI2cStatusBusError` | Bus error (e.g. misplaced START/STOP) |
@@ -93,7 +93,7 @@ Host `E_ATCmdError` codes appended by the extension (existing values unchanged):
 | --- | --- | --- |
 | 100 | `ATErrorI2cInvalidParameter` | Local validation failure or device `m_status=1` |
 | 101 | `ATErrorI2cAddressNack` | Device `m_status=2` |
-| 102 | `ATErrorI2cRegisterNack` | Device `m_status=3` |
+| 102 | `ATErrorI2cAccessNack` | Device `m_status=3` |
 | 103 | `ATErrorI2cDataNack` | Device `m_status=4` |
 | 104 | `ATErrorI2cBusError` | Device `m_status=6` |
 | 105 | `ATErrorI2cArbitrationLost` | Device `m_status=7` |
@@ -105,7 +105,7 @@ host wait timeout is 5000 ms + effective bus timeout. A device that does not imp
 `ATCmdStatusError(ATErrorCmd=43)`, which maps to NotSupported with `ATErrorCmd`(43).
 
 The web UI exposes this as the **I2C** sidebar tab (`?tab=i2c` deep link): a warning banner, shared
-parameters (slave address, 10-bit, register address, register length, clock kHz, timeout ms, device-side
+parameters (slave address, 10-bit, access address, access address length, clock kHz, timeout ms, device-side
 index, Repeated START), hex write-data input / binary file load / optional write length / Write, read length /
 Read, hex dump buffer (address/hex/ASCII), and save read data binary. Index accepts the full unsigned
 32-bit range 0..0xFFFFFFFF (decimal or `0x` hex) and is passed to both write and read requests; it is

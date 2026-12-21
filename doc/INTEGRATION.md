@@ -142,7 +142,7 @@ uint32_t GetCrc32(const void *data, size_t size);
 bool powerwriter_at_i2c_write(
     S_ATChannel *ch,
     uint32_t flags, uint32_t slave_address,
-    uint32_t register_address, uint32_t register_length,
+    uint32_t access_address, uint32_t access_address_length,
     const void *write_data, size_t write_length,
     uint32_t clock_khz, uint32_t timeout_ms,
     uint32_t index, E_ATI2cStatus *status);
@@ -150,7 +150,7 @@ bool powerwriter_at_i2c_write(
 bool powerwriter_at_i2c_read(
     S_ATChannel *ch,
     uint32_t flags, uint32_t slave_address,
-    uint32_t register_address, uint32_t register_length,
+    uint32_t access_address, uint32_t access_address_length,
     void *read_buffer, size_t read_buffer_size,
     uint32_t requested_length, size_t *read_length,
     uint32_t clock_khz, uint32_t timeout_ms,
@@ -166,7 +166,7 @@ uint8_t buffer[256];
 size_t received = 0;
 E_ATI2cStatus status = ATI2cStatusOk;
 
-/* 写：slave=0x50，register=0x10（1 字节前缀），数据 0xA5，400 kHz，总线超时 2000 ms，
+/* 写：slave=0x50，access-address=0x10（1 字节前缀），数据 0xA5，400 kHz，总线超时 2000 ms，
  * index=2 为设备侧辅助参数（例如多通道烧录器通道号，不发送到 I2C 从机；不需要时传 0） */
 if (!powerwriter_at_i2c_write(&g_channel, ATI2cFlagNone, 0x50, 0x10, 1,
                               "\xA5", 1, 400, 2000, 2, &status)) {
@@ -174,7 +174,7 @@ if (!powerwriter_at_i2c_write(&g_channel, ATI2cFlagNone, 0x50, 0x10, 1,
     /* status 为 E_ATI2cStatus，error 为 E_ATCmdError */
 }
 
-/* 读：带寄存器前缀 + Repeated START，读 4 字节；默认 100 kHz / 1000 ms 传 0 即可，index=0 */
+/* 读：带访问地址前缀 + Repeated START，读 4 字节；默认 100 kHz / 1000 ms 传 0 即可，index=0 */
 if (powerwriter_at_i2c_read(&g_channel, ATI2cFlagRepeatedStart, 0x50, 0x10, 1,
                             buffer, sizeof(buffer), 4, &received, 0, 0, 0, &status)) {
     /* 成功：buffer[0..received-1]，received == 4 */
@@ -189,26 +189,26 @@ if (powerwriter_at_i2c_read(&g_channel, ATI2cFlagRepeatedStart, 0x50, 0x10, 1,
 | --- | --- | --- |
 | `flags` | `ATI2cFlagTenBitAddress`(0x01)、`ATI2cFlagRepeatedStart`(0x02) | 写 API 仅接受 `TenBitAddress`（传 `RepeatedStart` 被判非法）；读 API 两者均可 |
 | `slave_address` | 7 位 `0x00`..`0x7F`；10 位 `0x000`..`0x3FF`（置 10 位标志） | 未左移地址，驱动负责加 R/W 位 |
-| `register_address` / `register_length` | `length` 0..4；`address` 的低 `length` 字节按 MSB 在前发送 | `length=0` 忽略 `address` 且不发前缀；1..3 字节时值不得越出该长度 |
-| `write_data` / `write_length` | 0..256；`write_length=0` 时 `write_data` 可为 NULL | 写数据最多一页（256 字节）；`register_length=0` 且 `write_length=0` 为地址探测；`register_length>0` 且 `write_length=0` 为仅写寄存器指针 |
+| `access_address` / `access_address_length` | `length` 0..4；`address` 的低 `length` 字节按 MSB 在前发送 | `length=0` 忽略 `address` 且不发前缀；1..3 字节时值不得越出该长度 |
+| `write_data` / `write_length` | 0..256；`write_length=0` 时 `write_data` 可为 NULL | 写数据最多一页（256 字节）；`access_address_length=0` 且 `write_length=0` 为地址探测；`access_address_length>0` 且 `write_length=0` 为仅写访问地址前缀 |
 | `read_buffer` / `read_buffer_size` / `requested_length` / `read_length` | `requested_length` 1..256；`read_buffer_size >= requested_length` | 缓冲区与 `read_length` 指针不能为空；`read_length` 输出实际有效字节数 |
 | `clock_khz` | 0..3400；0 = 默认 100 kHz | 请求 SCL 频率（kHz）；设备不支持该频率时返回 `ATI2cStatusNotSupported` |
 | `timeout_ms` | 0..60000；0 = 默认 1000 ms | 设备总线超时（ms）；主机等待超时 = `5000 + 有效超时` ms |
-| `index` | uint32 `0..0xFFFFFFFF`；默认 `0` | 设备侧辅助索引（不透明）：仅传给 PowerWriter 设备固件（例如一对多烧录器的通道索引），**绝不发送到 I2C 从机**，不进入地址/寄存器/写读数据流；设备固件可自用或忽略，也可按自身策略返回 `InvalidParameter`/`NotSupported`。C API 参数类型为 `uint32_t`，任意取值均合法 |
+| `index` | uint32 `0..0xFFFFFFFF`；默认 `0` | 设备侧辅助索引（不透明）：仅传给 PowerWriter 设备固件（例如一对多烧录器的通道索引），**绝不发送到 I2C 从机**，不进入地址/访问地址/写读数据流；设备固件可自用或忽略，也可按自身策略返回 `InvalidParameter`/`NotSupported`。C API 参数类型为 `uint32_t`，任意取值均合法 |
 
 - 请求属性头为 36 字节（9 个 uint32，`m_index` 位于偏移 32，`m_writeData` 位于偏移 36），
   `m_cmdSize = 36 + write_length`（最大 292），响应仍固定 268 字节且不回显 index。
-- 单次调用最多写 256 字节数据（加最多 4 字节寄存器前缀，总线上写阶段最多 260 字节）或读 256 字节；
+- 单次调用最多写 256 字节数据（加最多 4 字节访问地址前缀，总线上写阶段最多 260 字节）或读 256 字节；
   **不会自动分包**，更长的连续传输由应用拆成多次调用。
 - 写操作直接作用于总线并立即生效。
-- `ATI2cFlagRepeatedStart` 仅在写阶段与读阶段同时存在时生效；直接读（无寄存器前缀）时忽略。
+- `ATI2cFlagRepeatedStart` 仅在写阶段与读阶段同时存在时生效；直接读（无访问地址前缀）时忽略。
 
 返回值与状态/错误处理：
 
 - 两个 API 仅在设备返回 `ATI2cStatusOk`（且长度完整一致）时返回 `true`；其它情况返回 `false`。
 - `status` 为可选输出，接收 `E_ATI2cStatus`（0..10 以及主机侧 `ATI2cStatusUnknown`）；
   `powerwriter_at_last_error(&g_channel)` 给出 `E_ATCmdError`。新增错误码：
-  `ATErrorI2cInvalidParameter(100)`、`ATErrorI2cAddressNack(101)`、`ATErrorI2cRegisterNack(102)`、
+  `ATErrorI2cInvalidParameter(100)`、`ATErrorI2cAddressNack(101)`、`ATErrorI2cAccessNack(102)`、
   `ATErrorI2cDataNack(103)`、`ATErrorI2cBusError(104)`、`ATErrorI2cArbitrationLost(105)`、
   `ATErrorI2cNotSupported(106)`；原有错误码（如 `ATErrorTimeout(13)`、`ATErrorBusy(3)`、
   `ATErrorSize(37)`、`ATErrorPacket(39)`、`ATErrorCmd(43)`、`ATErrorNullValue(44)`）复用。
@@ -285,14 +285,14 @@ I2C 透传扩展的 bridge 导出（`powerwriter_at_bridge.h`，扩展命令仅�
 ```c
 int powerwriter_at_bridge_i2c_write(
     void *handle, uint32_t flags, uint32_t slave_address,
-    uint32_t register_address, uint32_t register_length,
+    uint32_t access_address, uint32_t access_address_length,
     const uint8_t *data, uint32_t data_length,
     uint32_t clock_khz, uint32_t timeout_ms, uint32_t index,
     uint32_t *status);
 
 int powerwriter_at_bridge_i2c_read(
     void *handle, uint32_t flags, uint32_t slave_address,
-    uint32_t register_address, uint32_t register_length,
+    uint32_t access_address, uint32_t access_address_length,
     uint8_t *buffer, uint32_t buffer_size, uint32_t requested_length,
     uint32_t *actual_length, uint32_t clock_khz, uint32_t timeout_ms,
     uint32_t index, uint32_t *status);
@@ -312,41 +312,41 @@ from powerwriter_at import PowerWriterAT, I2cFlag, PowerWriterI2cError
 with PowerWriterAT() as device:
     device.open_serial("COM23", baudrate=9600)
 
-    # 写：register=0x10，写 1 字节 0xA5，400 kHz；index=0 表示默认/不使用设备侧索引
-    device.i2c_write(0x50, b"\xA5", register_address=0x10, register_length=1,
+    # 写：access-address=0x10，写 1 字节 0xA5，400 kHz；index=0 表示默认/不使用设备侧索引
+    device.i2c_write(0x50, b"\xA5", access_address=0x10, access_address_length=1,
                      clock_khz=400, index=0)
 
-    # 读：带寄存器前缀（flags=None 且 register_length>0 时默认使用 Repeated START）
-    data = device.i2c_read(0x50, 4, register_address=0x10, register_length=1)
+    # 读：带访问地址前缀（flags=None 且 access_address_length>0 时默认使用 Repeated START）
+    data = device.i2c_read(0x50, 4, access_address=0x10, access_address_length=1)
     print(data.hex())
 
     # 设备侧索引示例（例如多通道烧录器的通道 2）；仅传给 PowerWriter 设备
-    device.i2c_write(0x50, b"\xA5", register_address=0x10, register_length=1, index=2)
-    data = device.i2c_read(0x50, 4, register_address=0x10, register_length=1, index=2)
+    device.i2c_write(0x50, b"\xA5", access_address=0x10, access_address_length=1, index=2)
+    data = device.i2c_read(0x50, 4, access_address=0x10, access_address_length=1, index=2)
 
-    # 直接读（无寄存器前缀）、指定 10 位地址/时钟/超时
-    raw = device.i2c_read(0x50, 8, register_length=0, clock_khz=400, timeout_ms=2000)
+    # 直接读（无访问地址前缀）、指定 10 位地址/时钟/超时
+    raw = device.i2c_read(0x50, 8, access_address_length=0, clock_khz=400, timeout_ms=2000)
 
     # STOP + START 代替 Repeated START
     try:
-        value = device.i2c_read(0x7F, 1, register_address=0x00, register_length=1,
+        value = device.i2c_read(0x7F, 1, access_address=0x00, access_address_length=1,
                                 flags=0)
     except PowerWriterI2cError as exc:
         print("I2C failed:", exc.code, exc.i2c_status, exc)
 ```
 
-- `i2c_write(slave_address, data=b"", register_address=0, register_length=0, flags=0,
-  clock_khz=0, timeout_ms=0, index=0)`：写数据为空且 `register_length=0` 时为地址探测；
-  `register_length>0` 且数据为空时为仅写寄存器指针。**注意 Python 客户端方法默认 `register_length=0`**
-  （CLI 默认 `--register-length 1`）。
-- `i2c_read(slave_address, length, register_address=0, register_length=0, flags=None,
-  clock_khz=0, timeout_ms=0, index=0) -> bytes`：`flags=None` 时，`register_length > 0` 自动使用
+- `i2c_write(slave_address, data=b"", access_address=0, access_address_length=0, flags=0,
+  clock_khz=0, timeout_ms=0, index=0)`：写数据为空且 `access_address_length=0` 时为地址探测；
+  `access_address_length>0` 且数据为空时为仅写访问地址前缀。**注意 Python 客户端方法默认 `access_address_length=0`**
+  （CLI 默认 `--access-address-length 1`、`--clock 100`、`--timeout 1000`）。
+- `i2c_read(slave_address, length, access_address=0, access_address_length=0, flags=None,
+  clock_khz=0, timeout_ms=0, index=0) -> bytes`：`flags=None` 时，`access_address_length > 0` 自动使用
   `I2cFlag.REPEATED_START`，否则不带标志；传显式 `I2cFlag` 可覆盖。
 - `index` 为设备侧辅助索引（`0..0xFFFFFFFF`，默认 0）：只传给 PowerWriter 设备，不发送到 I2C 从机。
   客户端在本地校验范围，越界时抛出 `PowerWriterATError`（`ATError.SIZE`），消息为
   `I2C index must be 0..0xFFFFFFFF`；日志/输出包含 index。`i2c_write`/`i2c_read` 示例：
-  `device.i2c_write(0x50, b"\xA5", register_address=0x10, register_length=1, index=2)`、
-  `device.i2c_read(0x50, 4, register_address=0x10, register_length=1, index=2)`。
+  `device.i2c_write(0x50, b"\xA5", access_address=0x10, access_address_length=1, index=2)`、
+  `device.i2c_read(0x50, 4, access_address=0x10, access_address_length=1, index=2)`。
 - 失败时抛出 `PowerWriterI2cError`（继承 `PowerWriterATError`），包含 `.code`（`E_ATCmdError`）与
   `.i2c_status`（`E_ATI2cStatus`）；本地参数校验失败可能直接抛出 `PowerWriterATError` 或
   `PowerWriterI2cError`，调用方按 `PowerWriterATError` 捕获即可。读取失败时 Python 高层客户端不返回
@@ -429,7 +429,7 @@ powerwriter_at_cli_python --port COM23 write 0x08001000 app.bin --verify -y
 | 工程加载报 0x21 | 工程 OEM 与设备型号/固件不匹配，用官方工具重新导出 |
 | 目标连接失败 0x09 | 检查目标供电与接线，重新 `connect` |
 | I2C 透传报 `NotSupported` | 设备/固件未实现扩展命令 501/502，或请求的 10 位地址/Repeated START/时钟不支持；联系技术支持确认 |
-| I2C 报 `AddressNack` / `RegisterNack` / `DataNack` | 检查从机地址（未左移）、接线、上拉、寄存器前缀长度与从机是否就绪 |
+| I2C 报 `AddressNack` / `AccessNack` / `DataNack` | 检查从机地址（未左移）、接线、上拉、访问地址前缀长度与从机是否就绪 |
 | I2C 报 `Timeout` | 检查从机是否拉低/时钟拉伸超时、总线是否被占用，必要时增大 `timeout`（最大 60000 ms） |
 
 ## 6. 相关文档

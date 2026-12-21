@@ -484,8 +484,8 @@ class GuiSimulationTests(unittest.TestCase):
         app = self.app
         app.i2c_slave_var.set("0x50")
         app.i2c_ten_bit_var.set(False)
-        app.i2c_register_var.set("0x10")
-        app.i2c_register_length_var.set("1")
+        app.i2c_access_address_var.set("0x10")
+        app.i2c_access_address_length_var.set("1")
         app.i2c_clock_var.set("0")
         app.i2c_timeout_var.set("0")
         app.i2c_index_var.set("0")
@@ -520,10 +520,10 @@ class GuiSimulationTests(unittest.TestCase):
             texts)
 
         self.assertEqual(app.i2c_slave_var.get(), "0x49")
-        self.assertEqual(app.i2c_register_var.get(), "0x00")
-        self.assertEqual(app.i2c_register_length_var.get(), "1")
-        self.assertEqual(app.i2c_clock_var.get(), "0")
-        self.assertEqual(app.i2c_timeout_var.get(), "0")
+        self.assertEqual(app.i2c_access_address_var.get(), "0x00")
+        self.assertEqual(app.i2c_access_address_length_var.get(), "1")
+        self.assertEqual(app.i2c_clock_var.get(), "100")
+        self.assertEqual(app.i2c_timeout_var.get(), "1000")
         self.assertEqual(app.i2c_index_var.get(), "0")
         self.assertFalse(app.i2c_ten_bit_var.get())
         self.assertTrue(app.i2c_repeated_start_var.get())
@@ -593,7 +593,7 @@ class GuiSimulationTests(unittest.TestCase):
     def test_i2c_device_index_passed_without_altering_slave_data(self):
         app = self.app
         self.reset_i2c_form("10 20 30")
-        app.i2c_register_var.set("0x30")
+        app.i2c_access_address_var.set("0x30")
         app.i2c_index_var.set("0")
         app._i2c_write()
         self.wait_idle()
@@ -625,7 +625,7 @@ class GuiSimulationTests(unittest.TestCase):
 
         # 0xFFFFFFFF is the inclusive upper bound and is parsed as hex.
         self.reset_i2c_form("A5")
-        app.i2c_register_var.set("0x40")
+        app.i2c_access_address_var.set("0x40")
         app.i2c_index_var.set("0xFFFFFFFF")
         app._i2c_write()
         self.wait_idle()
@@ -641,7 +641,7 @@ class GuiSimulationTests(unittest.TestCase):
 
         # Decimal input is also accepted.
         self.reset_i2c_form("5A")
-        app.i2c_register_var.set("0x41")
+        app.i2c_access_address_var.set("0x41")
         app.i2c_index_var.set("123")
         app._i2c_write()
         self.wait_idle()
@@ -680,8 +680,8 @@ class GuiSimulationTests(unittest.TestCase):
         # 10-bit slave address and register read/write.
         app.i2c_ten_bit_var.set(True)
         app.i2c_slave_var.set("0x2A5")
-        app.i2c_register_var.set("0x20")
-        app.i2c_register_length_var.set("1")
+        app.i2c_access_address_var.set("0x20")
+        app.i2c_access_address_length_var.set("1")
         app.i2c_write_text.delete("1.0", "end")
         app.i2c_write_text.insert("1.0", "AB CD")
         app._i2c_write()
@@ -717,7 +717,7 @@ class GuiSimulationTests(unittest.TestCase):
 
             self.reset_i2c_form("11 22 33 44 55")
             app.i2c_slave_var.set("0x50")
-            app.i2c_register_var.set("0x40")
+            app.i2c_access_address_var.set("0x40")
             app.i2c_write_length_var.set("3")
             app._i2c_write()
             self.wait_idle()
@@ -784,9 +784,9 @@ class GuiSimulationTests(unittest.TestCase):
              "10-bit I2C slave address"),
             ("write", lambda: app.i2c_slave_var.set("abc"),
              "must be an integer"),
-            ("write", lambda: app.i2c_register_length_var.set("5"),
-             "I2C register length must be 0..4"),
-            ("write", lambda: app.i2c_register_var.set("0x100"),
+            ("write", lambda: app.i2c_access_address_length_var.set("5"),
+             "I2C access address length must be 0..4"),
+            ("write", lambda: app.i2c_access_address_var.set("0x100"),
              "does not fit in 1 byte"),
             ("write", lambda: app.i2c_clock_var.set("3401"),
              "I2C clock must be 0..3400 kHz"),
@@ -906,8 +906,8 @@ class GuiSimulationTests(unittest.TestCase):
         app = self.app
         self.device.register_slave.memory[:] = bytes(range(256))
         self.reset_i2c_form("01")
-        app.i2c_register_var.set("0x00")
-        app.i2c_register_length_var.set("1")
+        app.i2c_access_address_var.set("0x00")
+        app.i2c_access_address_length_var.set("1")
         app.i2c_read_length_var.set("256")
         app._i2c_read()
         self.wait_idle()

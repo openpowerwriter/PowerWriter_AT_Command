@@ -1132,8 +1132,8 @@ static E_ATCmdError _i2cStatusToError(E_ATI2cStatus status)
 		return ATErrorI2cInvalidParameter;
 	case ATI2cStatusAddressNack:
 		return ATErrorI2cAddressNack;
-	case ATI2cStatusRegisterNack:
-		return ATErrorI2cRegisterNack;
+	case ATI2cStatusAccessNack:
+		return ATErrorI2cAccessNack;
 	case ATI2cStatusDataNack:
 		return ATErrorI2cDataNack;
 	case ATI2cStatusTimeout:
@@ -1185,8 +1185,8 @@ static E_ATI2cStatus _i2cTransportStatus(S_ATChannel *ch)
  * @param[in,out] ch AT command channel; its last error is updated on failure.
  * @param[in] flags Transfer flags.
  * @param[in] slave_address Unshifted 7-bit or 10-bit slave address.
- * @param[in] register_address Register-prefix value.
- * @param[in] register_length Register-prefix byte count.
+ * @param[in] access_address Access-address prefix value.
+ * @param[in] access_address_length Access-address prefix byte count.
  * @param[in] clock_khz Requested SCL frequency, or 0 for the default.
  * @param[in] timeout_ms Device bus timeout, or 0 for the default.
  * @param[in] read_transfer true for a read request, false for a write.
@@ -1197,8 +1197,8 @@ static bool _i2cValidateRequest(
 	S_ATChannel *ch,
 	uint32_t flags,
 	uint32_t slave_address,
-	uint32_t register_address,
-	uint32_t register_length,
+	uint32_t access_address,
+	uint32_t access_address_length,
 	uint32_t clock_khz,
 	uint32_t timeout_ms,
 	bool read_transfer,
@@ -1224,14 +1224,14 @@ static bool _i2cValidateRequest(
 	{
 		goto invalid;
 	}
-	if (register_length > POWERWRITER_AT_I2C_REGISTER_MAX_BYTES)
+	if (access_address_length > POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES)
 	{
 		goto invalid;
 	}
-	if (register_length > 0 && register_length < 4)
+	if (access_address_length > 0 && access_address_length < 4)
 	{
-		uint32_t maximum = (1u << (register_length * 8u)) - 1u;
-		if (register_address > maximum)
+		uint32_t maximum = (1u << (access_address_length * 8u)) - 1u;
+		if (access_address > maximum)
 		{
 			goto invalid;
 		}
@@ -1274,8 +1274,8 @@ static int _i2cCommandWaitTimeout(uint32_t timeout_ms)
  * @param[in,out] ch AT command channel.
  * @param[in] flags E_ATI2cTransferFlag bit mask.
  * @param[in] slave_address Unshifted 7-bit or 10-bit slave address.
- * @param[in] register_address Register-prefix value.
- * @param[in] register_length Register-prefix byte count.
+ * @param[in] access_address Access-address prefix value.
+ * @param[in] access_address_length Access-address prefix byte count.
  * @param[in] write_data Write payload bytes.
  * @param[in] write_length Write payload length in bytes.
  * @param[in] clock_khz Requested SCL frequency, or 0 for the default.
@@ -1289,8 +1289,8 @@ bool powerwriter_at_i2c_write(
 	S_ATChannel *ch,
 	uint32_t flags,
 	uint32_t slave_address,
-	uint32_t register_address,
-	uint32_t register_length,
+	uint32_t access_address,
+	uint32_t access_address_length,
 	const void *write_data,
 	size_t write_length,
 	uint32_t clock_khz,
@@ -1319,7 +1319,7 @@ bool powerwriter_at_i2c_write(
 		_cmdSetLastError(ch, ATErrorNullValue);
 		return false;
 	}
-	if (!_i2cValidateRequest(ch, flags, slave_address, register_address, register_length,
+	if (!_i2cValidateRequest(ch, flags, slave_address, access_address, access_address_length,
 							 clock_khz, timeout_ms, false, status))
 	{
 		return false;
@@ -1329,10 +1329,10 @@ bool powerwriter_at_i2c_write(
 	memset(request, 0, sizeof(*request));
 	request->m_flags = flags;
 	request->m_slaveAddress = slave_address;
-	request->m_registerLength = register_length;
-	if (register_length > 0)
+	request->m_accessAddressLength = access_address_length;
+	if (access_address_length > 0)
 	{
-		request->m_registerAddress = register_address;
+		request->m_accessAddress = access_address;
 	}
 	requested_write_length = (uint32_t)write_length;
 	request->m_writeLength = requested_write_length;
@@ -1390,8 +1390,8 @@ bool powerwriter_at_i2c_write(
  * @param[in,out] ch AT command channel.
  * @param[in] flags E_ATI2cTransferFlag bit mask.
  * @param[in] slave_address Unshifted 7-bit or 10-bit slave address.
- * @param[in] register_address Register-prefix value.
- * @param[in] register_length Register-prefix byte count.
+ * @param[in] access_address Access-address prefix value.
+ * @param[in] access_address_length Access-address prefix byte count.
  * @param[out] read_buffer Caller buffer receiving read bytes.
  * @param[in] read_buffer_size Size of read_buffer in bytes.
  * @param[in] requested_length Number of bytes to read.
@@ -1407,8 +1407,8 @@ bool powerwriter_at_i2c_read(
 	S_ATChannel *ch,
 	uint32_t flags,
 	uint32_t slave_address,
-	uint32_t register_address,
-	uint32_t register_length,
+	uint32_t access_address,
+	uint32_t access_address_length,
 	void *read_buffer,
 	size_t read_buffer_size,
 	uint32_t requested_length,
@@ -1448,7 +1448,7 @@ bool powerwriter_at_i2c_read(
 		_cmdSetLastError(ch, ATErrorSize);
 		return false;
 	}
-	if (!_i2cValidateRequest(ch, flags, slave_address, register_address, register_length,
+	if (!_i2cValidateRequest(ch, flags, slave_address, access_address, access_address_length,
 							 clock_khz, timeout_ms, true, status))
 	{
 		return false;
@@ -1458,10 +1458,10 @@ bool powerwriter_at_i2c_read(
 	memset(request, 0, sizeof(*request));
 	request->m_flags = flags;
 	request->m_slaveAddress = slave_address;
-	request->m_registerLength = register_length;
-	if (register_length > 0)
+	request->m_accessAddressLength = access_address_length;
+	if (access_address_length > 0)
 	{
-		request->m_registerAddress = register_address;
+		request->m_accessAddress = access_address;
 	}
 	request->m_writeLength = 0;
 	request->m_readLength = requested_length;
@@ -1529,8 +1529,8 @@ const char *powerwriter_at_i2c_status_text(E_ATI2cStatus status)
 		return "invalid parameter";
 	case ATI2cStatusAddressNack:
 		return "slave address not acknowledged (NACK)";
-	case ATI2cStatusRegisterNack:
-		return "register address not acknowledged (NACK)";
+	case ATI2cStatusAccessNack:
+		return "access address not acknowledged (NACK)";
 	case ATI2cStatusDataNack:
 		return "write data not acknowledged (NACK)";
 	case ATI2cStatusTimeout:

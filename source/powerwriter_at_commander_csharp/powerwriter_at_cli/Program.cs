@@ -34,8 +34,8 @@ namespace PowerWriterAT.Cli
         public List<string> Positional = new();
         public bool I2cPrepared;
         public long I2cSlave;
-        public long I2cRegister;
-        public long I2cRegisterLength = 1;
+        public long I2cAccessAddress;
+        public long I2cAccessAddressLength = 1;
         public long I2cClock;
         public long I2cTimeout;
         public long I2cIndex;
@@ -345,8 +345,8 @@ namespace PowerWriterAT.Cli
             new("i2c-write", new[]
             {
                 new OptionSpec("slave", null, null, null, ArgKind.IntegerAuto, null, true),
-                new OptionSpec("register", null, null, null, ArgKind.IntegerAuto),
-                new OptionSpec("register-length", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("access-address", null, "register", null, ArgKind.IntegerAuto),
+                new OptionSpec("access-address-length", null, "register-length", null, ArgKind.IntegerAuto),
                 new OptionSpec("ten-bit", null, null, null, ArgKind.Flag),
                 new OptionSpec("data", null, null, null, ArgKind.Text),
                 new OptionSpec("data-file", "-f", null, null, ArgKind.Text),
@@ -358,8 +358,8 @@ namespace PowerWriterAT.Cli
             new("i2c-read", new[]
             {
                 new OptionSpec("slave", null, null, null, ArgKind.IntegerAuto, null, true),
-                new OptionSpec("register", null, null, null, ArgKind.IntegerAuto),
-                new OptionSpec("register-length", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("access-address", null, "register", null, ArgKind.IntegerAuto),
+                new OptionSpec("access-address-length", null, "register-length", null, ArgKind.IntegerAuto),
                 new OptionSpec("ten-bit", null, null, null, ArgKind.Flag),
                 new OptionSpec("length", null, null, null, ArgKind.IntegerAuto, null, true),
                 new OptionSpec("no-repeated-start", null, null, null, ArgKind.Flag),
@@ -1574,8 +1574,9 @@ namespace PowerWriterAT.Cli
         {
             "-f", "-pwd", "-b", "-type", "-addr", "-s", "-t", "-data", "-dir",
             "-kf", "-wtrsp", "-fw-num", "-mode", "-code", "-image", "-barcode-type",
-            "-program", "-align-to", "-padding", "-slave", "-register", "-reglen",
-            "-len", "-clock", "-o", "-index",
+            "-program", "-align-to", "-padding", "-slave", "-access-address",
+            "-access-address-length", "-register", "-reglen", "-len", "-clock", "-o",
+            "-index",
         };
 
         private static bool IsCppValueParameter(string token) =>
@@ -1651,6 +1652,14 @@ namespace PowerWriterAT.Cli
                 {
                     value = value.Trim();
                     value = value.Trim('"');
+                }
+                if (key == "-register")
+                {
+                    key = "-access-address";
+                }
+                else if (key == "-reglen")
+                {
+                    key = "-access-address-length";
                 }
                 options.Values[key[1..]] = value;
             }

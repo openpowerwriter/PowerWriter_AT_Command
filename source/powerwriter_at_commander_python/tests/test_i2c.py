@@ -55,7 +55,7 @@ from renesas_i2c_sim import (  # noqa: E402
     I2C_STATUS_INVALID_PARAMETER,
     I2C_STATUS_NOT_SUPPORTED,
     I2C_STATUS_OK,
-    I2C_STATUS_REGISTER_NACK,
+    I2C_STATUS_ACCESS_NACK,
     I2C_STATUS_TIMEOUT,
     I2C_STATUS_TRANSPORT_ERROR,
     I2cTransferResult,
@@ -116,17 +116,17 @@ class I2cTestBase(unittest.TestCase):
 
 class StandardI2cTests(I2cTestBase):
     def test_single_byte_write_and_read(self):
-        self.client.i2c_write(0x50, b"\xA5", register_address=0x10, register_length=1)
+        self.client.i2c_write(0x50, b"\xA5", access_address=0x10, access_address_length=1)
         self.assertEqual(self.device.register_slave.memory[0x10], 0xA5)
         result = self.device.last_i2c_result
         self.assertEqual(result.status, I2C_STATUS_OK)
         self.assertEqual(result.write_length, 1)
         trace = result.trace
-        self.assertIn(("write", "register", 0x10, True, 0), trace)
+        self.assertIn(("write", "access", 0x10, True, 0), trace)
         self.assertIn(("write", "data", 0xA5, True, 1), trace)
         self.assertIn(("stop",), trace)
 
-        data = self.client.i2c_read(0x50, 1, register_address=0x10, register_length=1)
+        data = self.client.i2c_read(0x50, 1, access_address=0x10, access_address_length=1)
         self.assertEqual(data, b"\xA5")
         result = self.device.last_i2c_result
         self.assertEqual(result.status, I2C_STATUS_OK)
@@ -137,7 +137,7 @@ class StandardI2cTests(I2cTestBase):
 
     def test_continuous_write_and_read(self):
         payload = b"\x10\x20\x30\x40\x50"
-        self.client.i2c_write(0x50, payload, register_address=0x20, register_length=1)
+        self.client.i2c_write(0x50, payload, access_address=0x20, access_address_length=1)
         self.assertEqual(bytes(self.device.register_slave.memory[0x20:0x25]), payload)
         result = self.device.last_i2c_result
         self.assertEqual(result.write_length, len(payload))
@@ -146,7 +146,7 @@ class StandardI2cTests(I2cTestBase):
             [("write", "data", b, True, i + 1) for i, b in enumerate(payload)],
         )
 
-        data = self.client.i2c_read(0x50, 5, register_address=0x20, register_length=1)
+        data = self.client.i2c_read(0x50, 5, access_address=0x20, access_address_length=1)
         self.assertEqual(data, payload)
         result = self.device.last_i2c_result
         read_entries = [e for e in result.trace if e[0] == "read"]
@@ -157,14 +157,14 @@ class StandardI2cTests(I2cTestBase):
         slave = RegisterI2cSlave(0x51, memory_size=256, address_width=2)
         self.device.i2c_bus.add_slave(slave)
         self.client.i2c_write(
-            0x51, b"\x11\x22", register_address=0x1234, register_length=2)
+            0x51, b"\x11\x22", access_address=0x1234, access_address_length=2)
         self.assertEqual(slave.memory[0x34], 0x11)
         self.assertEqual(slave.memory[0x35], 0x22)
         result = self.device.last_i2c_result
-        self.assertEqual(result.trace[2], ("write", "register", 0x12, True, 0))
-        self.assertEqual(result.trace[3], ("write", "register", 0x34, True, 1))
+        self.assertEqual(result.trace[2], ("write", "access", 0x12, True, 0))
+        self.assertEqual(result.trace[3], ("write", "access", 0x34, True, 1))
         data = self.client.i2c_read(
-            0x51, 2, register_address=0x1234, register_length=2)
+            0x51, 2, access_address=0x1234, access_address_length=2)
         self.assertEqual(data, b"\x11\x22")
 
     def test_raw_write_and_direct_read(self):
@@ -185,7 +185,7 @@ class StandardI2cTests(I2cTestBase):
         self.device.register_slave.memory[0x30] = 0x77
         self.assertEqual(
             self.client.i2c_read(
-                0x50, 1, register_address=0x30, register_length=1,
+                0x50, 1, access_address=0x30, access_address_length=1,
                 flags=I2C_FLAG_REPEATED_START),
             b"\x77",
         )
@@ -195,7 +195,7 @@ class StandardI2cTests(I2cTestBase):
 
         self.assertEqual(
             self.client.i2c_read(
-                0x50, 1, register_address=0x30, register_length=1, flags=0),
+                0x50, 1, access_address=0x30, access_address_length=1, flags=0),
             b"\x77",
         )
         stop_start_trace = self.device.last_i2c_result.trace
@@ -210,7 +210,7 @@ class StandardI2cTests(I2cTestBase):
 
     def test_register_only_write_sets_pointer_and_direct_read_reuses_it(self):
         self.device.register_slave.memory[0x10] = 0x9C
-        self.client.i2c_write(0x50, b"", register_address=0x10, register_length=1)
+        self.client.i2c_write(0x50, b"", access_address=0x10, access_address_length=1)
         self.assertEqual(self.device.last_i2c_result.write_length, 0)
         self.assertEqual(self.device.last_i2c_result.status, I2C_STATUS_OK)
         # Direct read (no register prefix) uses the retained pointer.
@@ -234,12 +234,12 @@ class StandardI2cTests(I2cTestBase):
 
     def test_ten_bit_addressing(self):
         self.client.i2c_write(
-            0x2A5, b"\x5A", register_address=0x05, register_length=1,
+            0x2A5, b"\x5A", access_address=0x05, access_address_length=1,
             flags=I2C_FLAG_TEN_BIT_ADDRESS)
         self.assertEqual(self.device.ten_bit_slave.memory[0x05], 0x5A)
         self.assertEqual(self.device.last_i2c_result.trace[1][3], True)
         data = self.client.i2c_read(
-            0x2A5, 1, register_address=0x05, register_length=1,
+            0x2A5, 1, access_address=0x05, access_address_length=1,
             flags=I2C_FLAG_TEN_BIT_ADDRESS | I2C_FLAG_REPEATED_START)
         self.assertEqual(data, b"\x5A")
         self.assertEqual(
@@ -258,20 +258,20 @@ class StandardI2cTests(I2cTestBase):
     def test_address_nack_read_and_write(self):
         self.assertI2cError(
             ATError.I2C_ADDRESS_NACK, I2C_STATUS_ADDRESS_NACK,
-            self.client.i2c_read, 0x7E, 1, register_address=0x00,
-            register_length=1)
+            self.client.i2c_read, 0x7E, 1, access_address=0x00,
+            access_address_length=1)
         self.assertI2cError(
             ATError.I2C_ADDRESS_NACK, I2C_STATUS_ADDRESS_NACK,
-            self.client.i2c_write, 0x7E, b"\x01", register_address=0x00,
-            register_length=1)
+            self.client.i2c_write, 0x7E, b"\x01", access_address=0x00,
+            access_address_length=1)
 
     def test_register_nack_and_data_nack(self):
         slave = self.device.register_slave
         slave.nack_write_index = 0
         self.assertI2cError(
-            ATError.I2C_REGISTER_NACK, I2C_STATUS_REGISTER_NACK,
+            ATError.I2C_ACCESS_NACK, I2C_STATUS_ACCESS_NACK,
             self.client.i2c_write, 0x50, b"\xAA",
-            register_address=0x10, register_length=1)
+            access_address=0x10, access_address_length=1)
         self.assertEqual(self.device.last_i2c_result.write_length, 0)
         self.assertEqual(slave.memory[0x10], 0x00)
 
@@ -279,7 +279,7 @@ class StandardI2cTests(I2cTestBase):
         self.assertI2cError(
             ATError.I2C_DATA_NACK, I2C_STATUS_DATA_NACK,
             self.client.i2c_write, 0x50, b"\x11\x22\x33",
-            register_address=0x10, register_length=1)
+            access_address=0x10, access_address_length=1)
         result = self.device.last_i2c_result
         self.assertEqual(result.write_length, 1)
         self.assertEqual(slave.memory[0x10], 0x11)
@@ -291,8 +291,8 @@ class StandardI2cTests(I2cTestBase):
         self.device.register_slave.nack_read_address = True
         self.assertI2cError(
             ATError.I2C_ADDRESS_NACK, I2C_STATUS_ADDRESS_NACK,
-            self.client.i2c_read, 0x50, 2, register_address=0x10,
-            register_length=1)
+            self.client.i2c_read, 0x50, 2, access_address=0x10,
+            access_address_length=1)
         result = self.device.last_i2c_result
         self.assertEqual(result.read_length, 0)
         self.assertIn(("address_nack", 0x50), result.trace)
@@ -303,12 +303,12 @@ class StandardI2cTests(I2cTestBase):
         slave.stretch_ms = 2000
         self.assertI2cError(
             ATError.TIMEOUT, I2C_STATUS_TIMEOUT,
-            self.client.i2c_read, 0x50, 1, register_address=0x10,
-            register_length=1, timeout_ms=0)
+            self.client.i2c_read, 0x50, 1, access_address=0x10,
+            access_address_length=1, timeout_ms=0)
         self.assertEqual(self.device.last_i2c_result.trace[0][1]["timeout_ms"], 1000)
         # A longer requested timeout is allowed to complete.
         data = self.client.i2c_read(
-            0x50, 1, register_address=0x10, register_length=1, timeout_ms=5000)
+            0x50, 1, access_address=0x10, access_address_length=1, timeout_ms=5000)
         self.assertEqual(data, b"\xAB")
         self.assertEqual(self.device.last_i2c_result.trace[0][1]["timeout_ms"], 5000)
         slave.stretch_ms = 0
@@ -319,7 +319,7 @@ class StandardI2cTests(I2cTestBase):
         self.assertI2cError(
             ATError.I2C_BUS_ERROR, I2C_STATUS_BUS_ERROR,
             self.client.i2c_write, 0x50, b"\x01",
-            register_address=0x10, register_length=1)
+            access_address=0x10, access_address_length=1)
         slave.bus_error_write_index = None
 
         slave.arbitration_lost = True
@@ -331,33 +331,33 @@ class StandardI2cTests(I2cTestBase):
         slave.bus_error_read_index = 1
         self.assertI2cError(
             ATError.I2C_BUS_ERROR, I2C_STATUS_BUS_ERROR,
-            self.client.i2c_read, 0x50, 3, register_address=0x10,
-            register_length=1)
+            self.client.i2c_read, 0x50, 3, access_address=0x10,
+            access_address_length=1)
         result = self.device.last_i2c_result
         self.assertEqual(result.read_length, 1)
         self.assertEqual(result.read_data, b"\x00")
         slave.bus_error_read_index = None
 
     def test_clock_defaults_and_unsupported_modes(self):
-        self.client.i2c_read(0x50, 1, register_address=0x10, register_length=1)
+        self.client.i2c_read(0x50, 1, access_address=0x10, access_address_length=1)
         config = self.device.last_i2c_result.trace[0][1]
         self.assertEqual(config, {"clock_khz": 100, "timeout_ms": 1000,
                                   "index": 0})
 
         self.client.i2c_read(
-            0x50, 1, register_address=0x10, register_length=1,
+            0x50, 1, access_address=0x10, access_address_length=1,
             clock_khz=400, timeout_ms=5000, index=7)
         config = self.device.last_i2c_result.trace[0][1]
         self.assertEqual(config, {"clock_khz": 400, "timeout_ms": 5000,
                                   "index": 7})
 
         self.client.i2c_read(
-            0x50, 1, register_address=0x10, register_length=1, clock_khz=1000)
+            0x50, 1, access_address=0x10, access_address_length=1, clock_khz=1000)
 
         self.assertI2cError(
             ATError.I2C_NOT_SUPPORTED, I2C_STATUS_NOT_SUPPORTED,
-            self.client.i2c_read, 0x50, 1, register_address=0x10,
-            register_length=1, clock_khz=3400)
+            self.client.i2c_read, 0x50, 1, access_address=0x10,
+            access_address_length=1, clock_khz=3400)
 
         self.device.i2c_bus.enabled = False
         self.assertI2cError(
@@ -374,12 +374,12 @@ class StandardI2cTests(I2cTestBase):
         self.device.i2c_bus.support_repeated_start = False
         self.assertI2cError(
             ATError.I2C_NOT_SUPPORTED, I2C_STATUS_NOT_SUPPORTED,
-            self.client.i2c_read, 0x50, 1, register_address=0x10,
-            register_length=1, flags=I2C_FLAG_REPEATED_START)
+            self.client.i2c_read, 0x50, 1, access_address=0x10,
+            access_address_length=1, flags=I2C_FLAG_REPEATED_START)
         # STOP+START read is still supported.
         self.assertEqual(
             self.client.i2c_read(
-                0x50, 1, register_address=0x10, register_length=1, flags=0),
+                0x50, 1, access_address=0x10, access_address_length=1, flags=0),
             b"\x00",
         )
         self.device.i2c_bus.support_repeated_start = True
@@ -390,14 +390,14 @@ class StandardI2cTests(I2cTestBase):
             self.assertI2cError(
                 ATError.CMD, I2C_STATUS_NOT_SUPPORTED,
                 self.client.i2c_write, 0x50, b"\x01",
-                register_address=0x10, register_length=1)
+                access_address=0x10, access_address_length=1)
         finally:
             self.device.error_overrides.pop(CMD_I2C_TRANSFER, None)
 
     def test_max_page_write_and_read(self):
         payload = bytes(range(256))
         self.client.i2c_write(
-            0x60, payload, register_address=0x12345678, register_length=4)
+            0x60, payload, access_address=0x12345678, access_address_length=4)
         self.assertEqual(
             bytes(self.device.raw_slave.writes),
             b"\x12\x34\x56\x78" + payload,
@@ -407,7 +407,7 @@ class StandardI2cTests(I2cTestBase):
         self.assertEqual(result.write_length, 256)
         write_entries = [e for e in result.trace if e[0] == "write"]
         self.assertEqual(len(write_entries), 4 + 256)
-        self.assertEqual([e[1] for e in write_entries[:4]], ["register"] * 4)
+        self.assertEqual([e[1] for e in write_entries[:4]], ["access"] * 4)
         self.assertTrue(all(e[1] == "data" for e in write_entries[4:]))
 
         expected = bytes(range(16)) * 16
@@ -416,7 +416,7 @@ class StandardI2cTests(I2cTestBase):
         self.assertEqual(self.device.last_i2c_result.read_length, 256)
 
         data = self.client.i2c_read(
-            0x60, 256, register_address=0x01020304, register_length=4,
+            0x60, 256, access_address=0x01020304, access_address_length=4,
             flags=I2C_FLAG_REPEATED_START)
         self.assertEqual(data, expected)
         result = self.device.last_i2c_result
@@ -428,7 +428,7 @@ class StandardI2cTests(I2cTestBase):
 class I2cCoreContractTests(I2cTestBase):
     def test_request_frame_layout(self):
         self.client.i2c_write(
-            0x50, b"\xDE\xAD", register_address=0x1234, register_length=2,
+            0x50, b"\xDE\xAD", access_address=0x1234, access_address_length=2,
             clock_khz=400, timeout_ms=250, index=0x12345678)
         raw = self.device.last_i2c_request
         self.assertEqual(len(raw), 36 + 2)
@@ -441,17 +441,17 @@ class I2cCoreContractTests(I2cTestBase):
         # Index is passed to PowerWriter firmware (protocol + trace) but is
         # never written to the target slave or added to the I2C transaction.
         self.client.i2c_write(
-            0x50, b"\x11\x22", register_address=0x40, register_length=1,
+            0x50, b"\x11\x22", access_address=0x40, access_address_length=1,
             index=0xFFFFFFFF)
         self.assertEqual(bytes(self.device.register_slave.memory[0x40:0x42]),
                          b"\x11\x22")
         result = self.device.last_i2c_result
         self.assertEqual(result.trace[0][1]["index"], 0xFFFFFFFF)
         write_entries = [e for e in result.trace if e[0] == "write"]
-        self.assertEqual([e[1] for e in write_entries], ["register", "data", "data"])
+        self.assertEqual([e[1] for e in write_entries], ["access", "data", "data"])
         self.assertEqual([e[2] for e in write_entries], [0x40, 0x11, 0x22])
         self.assertEqual(self.client.i2c_read(
-            0x50, 2, register_address=0x40, register_length=1,
+            0x50, 2, access_address=0x40, access_address_length=1,
             index=0x80000001), b"\x11\x22")
         result = self.device.last_i2c_result
         self.assertEqual(result.trace[0][1]["index"], 0x80000001)
@@ -467,9 +467,9 @@ class I2cCoreContractTests(I2cTestBase):
         cases = [
             lambda: self.client.i2c_write(0x80, b""),
             lambda: self.client.i2c_write(0x400, b"", flags=I2C_FLAG_TEN_BIT_ADDRESS),
-            lambda: self.client.i2c_write(0x50, b"", register_address=0x100,
-                                          register_length=1),
-            lambda: self.client.i2c_write(0x50, b"", register_length=5),
+            lambda: self.client.i2c_write(0x50, b"", access_address=0x100,
+                                          access_address_length=1),
+            lambda: self.client.i2c_write(0x50, b"", access_address_length=5),
             lambda: self.client.i2c_write(0x50, b"", clock_khz=3401),
             lambda: self.client.i2c_write(0x50, b"", timeout_ms=60001),
             lambda: self.client.i2c_write(0x50, b"", index=-1),
@@ -557,8 +557,8 @@ class I2cCoreContractTests(I2cTestBase):
                 pack_i2c_response(I2cTransferResult(status=I2C_STATUS_OK,
                                                     write_length=1))),
             lambda: self.client.i2c_write(0x50, b"\x01\x02",
-                                          register_address=0x10,
-                                          register_length=1))
+                                          access_address=0x10,
+                                          access_address_length=1))
         # OK read response with a short read length.
         self.assertI2cError(
             ATError.PACKET, I2C_STATUS_TRANSPORT_ERROR,
@@ -579,8 +579,8 @@ class I2cCoreContractTests(I2cTestBase):
                     status=I2C_STATUS_OK, write_length=1, read_length=1,
                     read_data=b"\x01"))),
             lambda: self.client.i2c_write(0x50, b"\x01",
-                                          register_address=0x10,
-                                          register_length=1))
+                                          access_address=0x10,
+                                          access_address_length=1))
         # Non-OK response with partial read data is still an error.
         self.assertI2cError(
             ATError.I2C_DATA_NACK, I2C_STATUS_DATA_NACK,
@@ -600,8 +600,8 @@ class I2cCoreContractTests(I2cTestBase):
                 pack_i2c_response(I2cTransferResult(
                     status=I2C_STATUS_DATA_NACK, write_length=1))),
             lambda: self.client.i2c_write(0x50, b"\x01\x02",
-                                          register_address=0x10,
-                                          register_length=1))
+                                          access_address=0x10,
+                                          access_address_length=1))
 
     def test_core_returns_partial_read_data_on_device_error(self):
         # Call the C bridge directly to observe the core output on a
@@ -646,16 +646,16 @@ class I2cCoreContractTests(I2cTestBase):
         client.open_transport(factory, "encrypted device_sim")
         try:
             client.i2c_write(0x50, b"\xDE\xAD\xBE\xEF",
-                             register_address=0x05, register_length=1,
+                             access_address=0x05, access_address_length=1,
                              clock_khz=400)
             self.assertEqual(client.i2c_read(
-                0x50, 4, register_address=0x05, register_length=1,
+                0x50, 4, access_address=0x05, access_address_length=1,
                 clock_khz=400), b"\xDE\xAD\xBE\xEF")
             payload = bytes(range(256))
-            client.i2c_write(0x50, payload, register_address=0x20,
-                             register_length=1)
+            client.i2c_write(0x50, payload, access_address=0x20,
+                             access_address_length=1)
             self.assertEqual(client.i2c_read(
-                0x50, 256, register_address=0x20, register_length=1), payload)
+                0x50, 256, access_address=0x20, access_address_length=1), payload)
         finally:
             client.close()
 
@@ -665,13 +665,13 @@ class RenesasSimulationTests(I2cTestBase):
 
     def write_register(self, register, value):
         data = bytes([value]) if isinstance(value, int) else bytes(value)
-        self.client.i2c_write(self.ADDRESS, data, register_address=register,
-                              register_length=1)
+        self.client.i2c_write(self.ADDRESS, data, access_address=register,
+                              access_address_length=1)
 
     def read_register(self, register, length=1):
         return self.client.i2c_read(self.ADDRESS, length,
-                                    register_address=register,
-                                    register_length=1)
+                                    access_address=register,
+                                    access_address_length=1)
 
     def unlock_otp(self, full_sequence=True):
         if full_sequence:
@@ -764,7 +764,7 @@ class RenesasSimulationTests(I2cTestBase):
         for offset in range(0, len(payload), 4):
             self.client.i2c_write(
                 self.ADDRESS, payload[offset:offset + 4],
-                register_address=0x40, register_length=1)
+                access_address=0x40, access_address_length=1)
         self.assertEqual(bytes(renesas.otp[:len(payload)]), payload)
         self.assertEqual(self.read_register(0x48), b"\xC0")
         self.assertEqual(self.otp_read_word(0), payload[0:4])
@@ -783,7 +783,7 @@ class RenesasSimulationTests(I2cTestBase):
         for offset in range(0, 2048, 4):
             self.client.i2c_write(
                 self.ADDRESS, payload[offset:offset + 4],
-                register_address=0x40, register_length=1)
+                access_address=0x40, access_address_length=1)
         first_status = self.read_register(0x48)[0]
         self.assertEqual(first_status & 0x80, 0x80)
         self.assertEqual(first_status & 0x40, 0)
@@ -792,7 +792,7 @@ class RenesasSimulationTests(I2cTestBase):
         for offset in range(2048, len(payload), 4):
             self.client.i2c_write(
                 self.ADDRESS, payload[offset:offset + 4],
-                register_address=0x40, register_length=1)
+                access_address=0x40, access_address_length=1)
         self.assertEqual(self.read_register(0x48), b"\xC0")
         self.assertEqual(bytes(renesas.otp[:len(payload)]), payload)
 
@@ -802,7 +802,7 @@ class RenesasSimulationTests(I2cTestBase):
         self.write_register(0x37, 0x03)
         self.write_register(0x46, 0xE0)
         self.client.i2c_write(self.ADDRESS, b"\x01\x02\x03\x04",
-                              register_address=0x40, register_length=1)
+                              access_address=0x40, access_address_length=1)
         self.assertEqual(bytes(renesas.otp[:4]), b"\xFF\xFF\xFF\xFF")
 
     def test_crc_check(self):
@@ -863,21 +863,21 @@ class I2cDeviceSimTestCase(unittest.TestCase):
 
         client.open_transport(factory, "device_sim")
         try:
-            client.i2c_write(0x50, b"\x01\x02", register_address=0x40,
-                             register_length=1)
+            client.i2c_write(0x50, b"\x01\x02", access_address=0x40,
+                             access_address_length=1)
             self.assertEqual(client.i2c_read(
-                0x50, 2, register_address=0x40, register_length=1), b"\x01\x02")
+                0x50, 2, access_address=0x40, access_address_length=1), b"\x01\x02")
             # The default scenario includes the Renesas slave at 0x49.
-            client.i2c_write(0x49, b"\x3E", register_address=0x31,
-                             register_length=1)
-            client.i2c_write(0x49, b"\x59", register_address=0x32,
-                             register_length=1)
-            client.i2c_write(0x49, b"\x10", register_address=0x46,
-                             register_length=1)
-            client.i2c_write(0x49, b"\x00\x00", register_address=0x44,
-                             register_length=1)
-            client.i2c_write(0x49, b"\x5A", register_address=0x40,
-                             register_length=1)
+            client.i2c_write(0x49, b"\x3E", access_address=0x31,
+                             access_address_length=1)
+            client.i2c_write(0x49, b"\x59", access_address=0x32,
+                             access_address_length=1)
+            client.i2c_write(0x49, b"\x10", access_address=0x46,
+                             access_address_length=1)
+            client.i2c_write(0x49, b"\x00\x00", access_address=0x44,
+                             access_address_length=1)
+            client.i2c_write(0x49, b"\x5A", access_address=0x40,
+                             access_address_length=1)
             self.assertEqual(sim.i2c_bus.slaves[0].otp[0], 0x5A)
         finally:
             client.close()

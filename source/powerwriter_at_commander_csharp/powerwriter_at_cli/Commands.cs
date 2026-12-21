@@ -1261,10 +1261,10 @@ namespace PowerWriterAT.Cli
         private static void LoadI2cCommon(CliOptions options)
         {
             if (!ReadI2cNumber(options, "slave", 0, out long slave) ||
-                !ReadI2cNumber(options, "register", 0, out long registerAddress) ||
-                !ReadI2cNumber(options, "register-length", 1, out long registerLength) ||
-                !ReadI2cNumber(options, "clock", 0, out long clock) ||
-                !ReadI2cNumber(options, "timeout", 0, out long timeout) ||
+                !ReadI2cNumber(options, "access-address", 0, out long accessAddress) ||
+                !ReadI2cNumber(options, "access-address-length", 1, out long accessAddressLength) ||
+                !ReadI2cNumber(options, "clock", 100, out long clock) ||
+                !ReadI2cNumber(options, "timeout", 1000, out long timeout) ||
                 !ReadI2cNumber(options, "index", 0, out long index))
             {
                 throw new CliException("Invalid I2C option value");
@@ -1276,17 +1276,17 @@ namespace PowerWriterAT.Cli
                 throw new CliException(
                     "I2C slave address must be 0x00..0x7F (or 0x000..0x3FF with --ten-bit)");
             }
-            if (registerLength < 0 || registerLength > 4)
+            if (accessAddressLength < 0 || accessAddressLength > 4)
             {
-                throw new CliException("I2C register length must be 0..4");
+                throw new CliException("I2C access address length must be 0..4");
             }
-            if (registerLength > 0)
+            if (accessAddressLength > 0)
             {
-                long registerMaximum = (1L << (int)(8 * registerLength)) - 1L;
-                if (registerAddress < 0 || registerAddress > registerMaximum)
+                long accessMaximum = (1L << (int)(8 * accessAddressLength)) - 1L;
+                if (accessAddress < 0 || accessAddress > accessMaximum)
                 {
                     throw new CliException(
-                        $"I2C register address does not fit in {registerLength} byte(s)");
+                        $"I2C access address does not fit in {accessAddressLength} byte(s)");
                 }
             }
             if (clock < 0 || clock > 3400)
@@ -1302,8 +1302,8 @@ namespace PowerWriterAT.Cli
                 throw new CliException("I2C index must be 0..0xFFFFFFFF");
             }
             options.I2cSlave = slave;
-            options.I2cRegister = registerAddress;
-            options.I2cRegisterLength = registerLength;
+            options.I2cAccessAddress = accessAddress;
+            options.I2cAccessAddressLength = accessAddressLength;
             options.I2cClock = clock;
             options.I2cTimeout = timeout;
             options.I2cIndex = index;
@@ -1393,28 +1393,28 @@ namespace PowerWriterAT.Cli
         private static int CommandI2cWrite(CliOptions options, AtDevice device)
         {
             uint flags = options.I2cTenBit ? 1u : 0u;
-            uint effectiveRegister = options.I2cRegisterLength > 0
-                ? unchecked((uint)options.I2cRegister) : 0u;
+            uint effectiveAccessAddress = options.I2cAccessAddressLength > 0
+                ? unchecked((uint)options.I2cAccessAddress) : 0u;
             uint index = unchecked((uint)options.I2cIndex);
             byte[] data = options.I2cWriteData;
             byte[]? payload = data.Length > 0 ? data : null;
             uint status = 0;
             if (Bridge.powerwriter_at_bridge_i2c_write(
                     device.Handle, flags, unchecked((uint)options.I2cSlave),
-                    effectiveRegister, unchecked((uint)options.I2cRegisterLength),
+                    effectiveAccessAddress, unchecked((uint)options.I2cAccessAddressLength),
                     payload, (uint)data.Length, unchecked((uint)options.I2cClock),
                     unchecked((uint)options.I2cTimeout), index, out status) == 0)
             {
                 return Fail(device, "i2c write");
             }
             Log(options, "info",
-                $"I2C write: slave=0x{options.I2cSlave:X} register=0x{effectiveRegister:X} ({options.I2cRegisterLength} byte(s)) data={data.Length} byte(s) index=0x{index:X}");
+                $"I2C write: slave=0x{options.I2cSlave:X} access-address=0x{effectiveAccessAddress:X} access-address-length={options.I2cAccessAddressLength} data={data.Length} byte(s) index=0x{index:X}");
             uint effectiveClock = options.I2cClock != 0
                 ? (uint)options.I2cClock : 100u;
             uint effectiveTimeout = options.I2cTimeout != 0
                 ? (uint)options.I2cTimeout : 1000u;
             Console.WriteLine(
-                $"I2C write complete: slave=0x{options.I2cSlave:X}, register=0x{effectiveRegister:X}, register-length={options.I2cRegisterLength}, data={data.Length} byte(s), clock={effectiveClock} kHz, timeout={effectiveTimeout} ms, index={index}");
+                $"I2C write complete: slave=0x{options.I2cSlave:X}, access-address=0x{effectiveAccessAddress:X}, access-address-length={options.I2cAccessAddressLength}, data={data.Length} byte(s), clock={effectiveClock} kHz, timeout={effectiveTimeout} ms, index={index}");
             return 0;
         }
 
@@ -1430,8 +1430,8 @@ namespace PowerWriterAT.Cli
             {
                 flags |= 2u;
             }
-            uint effectiveRegister = options.I2cRegisterLength > 0
-                ? unchecked((uint)options.I2cRegister) : 0u;
+            uint effectiveAccessAddress = options.I2cAccessAddressLength > 0
+                ? unchecked((uint)options.I2cAccessAddress) : 0u;
             uint index = unchecked((uint)options.I2cIndex);
             int requestedLength = (int)options.I2cLength;
             var buffer = new byte[requestedLength];
@@ -1439,7 +1439,7 @@ namespace PowerWriterAT.Cli
             uint status = 0;
             if (Bridge.powerwriter_at_bridge_i2c_read(
                     device.Handle, flags, unchecked((uint)options.I2cSlave),
-                    effectiveRegister, unchecked((uint)options.I2cRegisterLength),
+                    effectiveAccessAddress, unchecked((uint)options.I2cAccessAddressLength),
                     buffer, (uint)buffer.Length, (uint)requestedLength,
                     out actualLength, unchecked((uint)options.I2cClock),
                     unchecked((uint)options.I2cTimeout), index, out status) == 0)
@@ -1453,7 +1453,7 @@ namespace PowerWriterAT.Cli
                 Array.Resize(ref buffer, actual);
             }
             Log(options, "info",
-                $"I2C read: slave=0x{options.I2cSlave:X} register=0x{effectiveRegister:X} ({options.I2cRegisterLength} byte(s)) read={buffer.Length} byte(s) index=0x{index:X}");
+                $"I2C read: slave=0x{options.I2cSlave:X} access-address=0x{effectiveAccessAddress:X} access-address-length={options.I2cAccessAddressLength} read={buffer.Length} byte(s) index=0x{index:X}");
             string output = Value(options, "output");
             if (output.Length > 0)
             {
@@ -1663,20 +1663,20 @@ namespace PowerWriterAT.Cli
                         length = CppInt64("len", 0, "len");
                     }
                     long slave = CppInt64("slave", 0, "slave");
-                    long registerAddress = CppInt64("register", 0, "register");
-                    long registerLength = CppInt64("reglen", 1, "reglen");
-                    long clock = CppInt64("clock", 0, "clock");
-                    long timeout = CppInt64("timeout", 0, "t");
+                    long accessAddress = CppInt64("access-address", 0, "access-address");
+                    long accessAddressLength = CppInt64("access-address-length", 1, "access-address-length");
+                    long clock = CppInt64("clock", 100, "clock");
+                    long timeout = CppInt64("timeout", 1000, "t");
                     long index = CppInt64("index", 0, "index");
                     bool tenBit = adjusted.Values.ContainsKey("tenbit");
                     bool dataPresent = adjusted.Values.ContainsKey("data");
                     bool filePresent = adjusted.Values.TryGetValue("file", out string? fileValue);
                     adjusted.Values["slave"] =
                         slave.ToString(CultureInfo.InvariantCulture);
-                    adjusted.Values["register"] =
-                        registerAddress.ToString(CultureInfo.InvariantCulture);
-                    adjusted.Values["register-length"] =
-                        registerLength.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["access-address"] =
+                        accessAddress.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["access-address-length"] =
+                        accessAddressLength.ToString(CultureInfo.InvariantCulture);
                     adjusted.Values["clock"] =
                         clock.ToString(CultureInfo.InvariantCulture);
                     adjusted.Values["timeout"] =
@@ -1727,21 +1727,21 @@ namespace PowerWriterAT.Cli
                         throw new CliException("-i2c-read requires -s LENGTH");
                     }
                     long slave = CppInt64("slave", 0, "slave");
-                    long registerAddress = CppInt64("register", 0, "register");
-                    long registerLength = CppInt64("reglen", 1, "reglen");
+                    long accessAddress = CppInt64("access-address", 0, "access-address");
+                    long accessAddressLength = CppInt64("access-address-length", 1, "access-address-length");
                     long length = CppInt64("size", 0, "s");
-                    long clock = CppInt64("clock", 0, "clock");
-                    long timeout = CppInt64("timeout", 0, "t");
+                    long clock = CppInt64("clock", 100, "clock");
+                    long timeout = CppInt64("timeout", 1000, "t");
                     long index = CppInt64("index", 0, "index");
                     bool tenBit = adjusted.Values.ContainsKey("tenbit");
                     bool noRepeatedStart = adjusted.Values.ContainsKey("no-rs");
                     bool hasOutput = adjusted.Values.TryGetValue("o", out string? output);
                     adjusted.Values["slave"] =
                         slave.ToString(CultureInfo.InvariantCulture);
-                    adjusted.Values["register"] =
-                        registerAddress.ToString(CultureInfo.InvariantCulture);
-                    adjusted.Values["register-length"] =
-                        registerLength.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["access-address"] =
+                        accessAddress.ToString(CultureInfo.InvariantCulture);
+                    adjusted.Values["access-address-length"] =
+                        accessAddressLength.ToString(CultureInfo.InvariantCulture);
                     adjusted.Values["length"] =
                         length.ToString(CultureInfo.InvariantCulture);
                     adjusted.Values["clock"] =

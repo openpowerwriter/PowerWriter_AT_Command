@@ -820,14 +820,14 @@ m_data：数据缓冲区
 > I2C 透传为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 
 `ATCmdI2cTransfer = 501`（请求）与 `ATCmdRspI2cTransfer = 502`（响应）用于把一次标准 I2C 事务
-（7/10 位地址、0..4 字节寄存器前缀、最多 256 字节写、最多 256 字节读、Repeated START 或 STOP+START）
+（7/10 位地址、0..4 字节访问地址前缀、最多 256 字节写、最多 256 字节读、Repeated START 或 STOP+START）
 透传到设备侧 I2C 总线。未实现该扩展的设备可能返回 `ATCmdStatusError`（`ATErrorCmd = 43`），主机将其识别为
 不支持。设备固件实现细节、状态码返回规则与示例见
 [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)；主机侧调用见
 [CLI 参考](CLI_REFERENCE.md) 与 [集成指南](INTEGRATION.md)。
 
 **调用参数**：`S_ATCmdI2cTransfer`（变长属性，请求头 9 个 uint32 共 36 字节，`m_cmdSize = 36 + m_writeLength`，
-范围 36..292，结构体固定 292 字节，小端，打包；字段偏移：flags 0、slave 4、registerLength 8、registerAddress 12、
+范围 36..292，结构体固定 292 字节，小端，打包；字段偏移：flags 0、slave 4、accessAddressLength 8、accessAddress 12、
 writeLength 16、readLength 20、clockKhz 24、timeoutMs 28、index 32、writeData 36）：
 
 ```c
@@ -844,8 +844,8 @@ typedef struct S_ATCmdI2cTransfer
 {
     uint32_t m_flags;              /* E_ATI2cTransferFlag bit mask */
     uint32_t m_slaveAddress;       /* Unshifted 7-bit (0x00..0x7F) or 10-bit (0x000..0x3FF) address */
-    uint32_t m_registerLength;     /* Register-prefix byte count, 0..4 */
-    uint32_t m_registerAddress;    /* Register-prefix value, low registerLength bytes sent MSB first */
+    uint32_t m_accessAddressLength;     /* Access-address prefix byte count, 0..4 */
+    uint32_t m_accessAddress;    /* Access-address prefix value, low accessAddressLength bytes sent MSB first */
     uint32_t m_writeLength;        /* Valid bytes in m_writeData, 0..256 */
     uint32_t m_readLength;         /* Bytes to read, 0..256 */
     uint32_t m_clockKhz;           /* Requested SCL in kHz, 0 = default 100 kHz, max 3400 */
@@ -861,14 +861,14 @@ typedef struct S_ATCmdI2cTransfer
 字段语义与边界：
 
 - `m_slaveAddress` 为**未左移**的从机地址；7 位范围 0x00..0x7F，10 位范围 0x000..0x3FF（需置 `ATI2cFlagTenBitAddress`）。
-- `m_registerLength` 为 0..4；`m_registerAddress` 的低 `m_registerLength` 字节按**高位在前**发送
-  （例如长度 2、值 0x1234 发送 `0x12, 0x34`）；长度为 0 时不发送寄存器前缀并忽略该字段，
+- `m_accessAddressLength` 为 0..4；`m_accessAddress` 的低 `m_accessAddressLength` 字节按**高位在前**发送
+  （例如长度 2、值 0x1234 发送 `0x12, 0x34`）；长度为 0 时不发送访问地址前缀并忽略该字段，
   长度 1..3 时值不得超出该长度可表示范围。
 - `m_writeLength` / `m_readLength` 为 0..256；写阶段在总线上最多 4 + 256 = 260 字节（单页，不自动分包）。
   帧属性长度只包含 `m_writeLength` 个写数据字节（`m_cmdSize = 36 + m_writeLength`）。
 - `m_clockKhz` 为 0 时使用默认 100 kHz，最大 3400 kHz；`m_timeoutMs` 为 0 时使用默认 1000 ms，最大 60000 ms。
 - `m_index` 为设备侧辅助索引（uint32，完整范围 0..0xFFFFFFFF，默认 0）：只传给 PowerWriter 设备固件，
-  **绝不发送到 I2C 从机**，也不进入地址、寄存器前缀、写/读数据或总线字节流。对协议/主机而言它是不透明参数：
+  **绝不发送到 I2C 从机**，也不进入地址、访问地址前缀、写/读数据或总线字节流。对协议/主机而言它是不透明参数：
   多通道（一对多）烧录器可将其作为通道索引，其它固件可用于自身用途或直接接受并忽略。设备在协议层必须接受
   任意 uint32；若固件需要特定 index 取值，可在接触总线前按自身策略返回 `ATI2cStatusInvalidParameter`（1）或
   `ATI2cStatusNotSupported`（8），否则忽略。主机 C API/bridge 参数类型为 uint32_t（天然覆盖 0..0xFFFFFFFF），
@@ -876,10 +876,10 @@ typedef struct S_ATCmdI2cTransfer
   502 响应固定 268 字节，不包含也不回显 index。
 - `ATI2cFlagRepeatedStart` 只在写阶段与读阶段同时存在时生效；对直接读（无写阶段）与只写事务忽略。
 - 未定义标志位、越界字段等非法请求由设备返回 `ATI2cStatusInvalidParameter`（1），且不发起总线时序。
-- 事务顺序：START + 地址(W) + [寄存器前缀] + [写数据]；若 `m_readLength > 0`，则按标志位发
+- 事务顺序：START + 地址(W) + [访问地址前缀] + [写数据]；若 `m_readLength > 0`，则按标志位发
   Repeated START 或 STOP + 新 START，接着 地址(R) + 读 `m_readLength` 字节 + STOP；否则直接 STOP。
-  无寄存器前缀、无写数据且 `m_readLength == 0` 时为地址探测（START + 地址(W) + STOP）。
-  仅有寄存器前缀、`m_writeLength == 0` 时为写寄存器指针操作。
+  无访问地址前缀、无写数据且 `m_readLength == 0` 时为地址探测（START + 地址(W) + STOP）。
+  仅有访问地址前缀、`m_writeLength == 0` 时为仅写访问地址前缀操作。
 
 **命令返回**：`S_ATCmdRspI2cTransfer`（固定 268 字节属性，`m_cmdSize = 268`）：
 
@@ -887,14 +887,14 @@ typedef struct S_ATCmdI2cTransfer
 typedef struct S_ATCmdRspI2cTransfer
 {
     uint32_t m_status;          /* E_ATI2cStatus wire value */
-    uint32_t m_writeLength;     /* Acknowledged m_writeData bytes (register prefix excluded) */
+    uint32_t m_writeLength;     /* Acknowledged m_writeData bytes (access-address prefix excluded) */
     uint32_t m_readLength;      /* Valid bytes in m_readData */
     uint8_t  m_readData[256];   /* Read data; bytes at index >= m_readLength must be zero */
 } S_ATCmdRspI2cTransfer;        /* sizeof = 268 */
 ```
 
 - `m_status == 0`（OK）时：`m_writeLength` 等于请求 `m_writeLength`，`m_readLength` 等于请求 `m_readLength`；
-- 失败时：`m_writeLength` 为出错前完整被 ACK 的写数据字节数（不含寄存器前缀），`m_readLength` 为
+- 失败时：`m_writeLength` 为出错前完整被 ACK 的写数据字节数（不含访问地址前缀），`m_readLength` 为
   已完整读到的字节数（0..请求值），尾部 `m_readData` 必须清零；只写请求的 `m_readLength` 恒为 0；
 - 对格式合法的 501 请求，设备**始终**以 502 响应（包括总线错误），不使用 `ATCmdStatusError` 表示总线错误。
 
@@ -905,7 +905,7 @@ typedef struct S_ATCmdRspI2cTransfer
 | 0 | `ATI2cStatusOk` | 传输完整成功 |
 | 1 | `ATI2cStatusInvalidParameter` | 请求字段越界或不一致（设备不接触总线）；或固件按自身策略拒绝该 `m_index` 取值 |
 | 2 | `ATI2cStatusAddressNack` | 从机未应答地址（写/读地址、10 位地址字节） |
-| 3 | `ATI2cStatusRegisterNack` | 从机未应答寄存器前缀字节 |
+| 3 | `ATI2cStatusAccessNack` | 从机未应答访问地址前缀字节 |
 | 4 | `ATI2cStatusDataNack` | 从机未应答写数据字节 |
 | 5 | `ATI2cStatusTimeout` | 总线/时钟拉伸/等待超时 |
 | 6 | `ATI2cStatusBusError` | 总线错误（如误 START/STOP） |
@@ -915,8 +915,8 @@ typedef struct S_ATCmdRspI2cTransfer
 | 10 | `ATI2cStatusTransportError` | 仅主机使用（无有效响应/畸形响应），设备不得返回 |
 | 2147483647 | `ATI2cStatusUnknown` | 仅主机使用（未知状态值），设备不得返回 |
 
-NACK 归类：地址阶段（写或读地址）ACK 失败 → `AddressNack`；前 `m_registerLength` 个寄存器前缀字节中的
-ACK 失败 → `RegisterNack`；其后的写数据 ACK 失败 → `DataNack`。
+NACK 归类：地址阶段（写或读地址）ACK 失败 → `AddressNack`；前 `m_accessAddressLength` 个访问地址前缀字节中的
+ACK 失败 → `AccessNack`；其后的写数据 ACK 失败 → `DataNack`。
 
 主机 `E_ATCmdError` 在 `powerwriter_at_error.h` 末尾追加以下错误码（原有值不变）：
 
@@ -924,7 +924,7 @@ ACK 失败 → `RegisterNack`；其后的写数据 ACK 失败 → `DataNack`。
 | --- | --- | --- |
 | 100 | `ATErrorI2cInvalidParameter` | I2C 请求参数越界或不一致 |
 | 101 | `ATErrorI2cAddressNack` | 从机未应答地址 |
-| 102 | `ATErrorI2cRegisterNack` | 从机未应答寄存器前缀 |
+| 102 | `ATErrorI2cAccessNack` | 从机未应答访问地址前缀 |
 | 103 | `ATErrorI2cDataNack` | 从机未应答写数据 |
 | 104 | `ATErrorI2cBusError` | I2C 总线错误 |
 | 105 | `ATErrorI2cArbitrationLost` | I2C 仲裁丢失 |

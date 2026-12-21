@@ -3,12 +3,14 @@ import {
   I2C_10BIT_ADDRESS_MAX,
   I2C_7BIT_ADDRESS_MAX,
   I2C_CLOCK_MAX_KHZ,
+  I2C_DEFAULT_ACCESS_ADDRESS,
+  I2C_DEFAULT_ACCESS_ADDRESS_LENGTH,
   I2C_DEFAULT_CLOCK_KHZ,
   I2C_DEFAULT_TIMEOUT_MS,
   I2C_EXTENSION_NOTICE,
   I2C_INDEX_MAX,
   I2C_PAGE_SIZE,
-  I2C_REGISTER_MAX_BYTES,
+  I2C_ACCESS_ADDRESS_MAX_BYTES,
   I2C_TIMEOUT_MAX_MS,
 } from "../core/constants";
 import {
@@ -47,10 +49,12 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
   const { t } = useI18n();
   const [slaveAddress, setSlaveAddress] = useState("0x49");
   const [tenBit, setTenBit] = useState(false);
-  const [registerAddress, setRegisterAddress] = useState("0x10");
-  const [registerLength, setRegisterLength] = useState("1");
-  const [clockKhz, setClockKhz] = useState("0");
-  const [timeoutMs, setTimeoutMs] = useState("0");
+  const [accessAddress, setAccessAddress] = useState(
+    `0x${I2C_DEFAULT_ACCESS_ADDRESS.toString(16).toUpperCase().padStart(2, "0")}`);
+  const [accessAddressLength, setAccessAddressLength] = useState(
+    String(I2C_DEFAULT_ACCESS_ADDRESS_LENGTH));
+  const [clockKhz, setClockKhz] = useState(String(I2C_DEFAULT_CLOCK_KHZ));
+  const [timeoutMs, setTimeoutMs] = useState(String(I2C_DEFAULT_TIMEOUT_MS));
   const [indexText, setIndexText] = useState("0");
   const [repeatedStart, setRepeatedStart] = useState(true);
 
@@ -68,11 +72,11 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
   const [readError, setReadError] = useState("");
 
   const slaveAddressValue = parseNumber(slaveAddress, Number.NaN);
-  const registerLengthValue = parseNumber(registerLength, Number.NaN);
-  const registerAddressParsed = parseNumber(registerAddress, Number.NaN);
-  const registerAddressValue = registerAddress.trim() === "" && registerLengthValue === 0
+  const accessAddressLengthValue = parseNumber(accessAddressLength, Number.NaN);
+  const accessAddressParsed = parseNumber(accessAddress, Number.NaN);
+  const accessAddressValue = accessAddress.trim() === "" && accessAddressLengthValue === 0
     ? 0
-    : registerAddressParsed;
+    : accessAddressParsed;
   const clockKhzValue = parseNumber(clockKhz, 0);
   const timeoutMsValue = parseNumber(timeoutMs, 0);
   const indexValue = parseNumber(indexText, Number.NaN);
@@ -88,26 +92,26 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
     slaveAddressError = t("7-bit slave address must be 0x00..0x7F");
   }
 
-  let registerLengthError = "";
+  let accessAddressLengthError = "";
   if (
-    !Number.isInteger(registerLengthValue) ||
-    registerLengthValue < 0 ||
-    registerLengthValue > I2C_REGISTER_MAX_BYTES
+    !Number.isInteger(accessAddressLengthValue) ||
+    accessAddressLengthValue < 0 ||
+    accessAddressLengthValue > I2C_ACCESS_ADDRESS_MAX_BYTES
   ) {
-    registerLengthError = t("Register length must be 0..4");
+    accessAddressLengthError = t("Access address length must be 0..4");
   }
 
-  let registerAddressError = "";
+  let accessAddressError = "";
   if (
-    !Number.isInteger(registerAddressValue) ||
-    registerAddressValue < 0 ||
-    registerAddressValue > 0xffffffff
+    !Number.isInteger(accessAddressValue) ||
+    accessAddressValue < 0 ||
+    accessAddressValue > 0xffffffff
   ) {
-    registerAddressError = t("Invalid value");
-  } else if (registerLengthValue > 0 && registerLengthValue < I2C_REGISTER_MAX_BYTES) {
-    const maximum = 2 ** (registerLengthValue * 8) - 1;
-    if (registerAddressValue > maximum) {
-      registerAddressError = t("Register address does not fit in the selected register length");
+    accessAddressError = t("Invalid value");
+  } else if (accessAddressLengthValue > 0 && accessAddressLengthValue < I2C_ACCESS_ADDRESS_MAX_BYTES) {
+    const maximum = 2 ** (accessAddressLengthValue * 8) - 1;
+    if (accessAddressValue > maximum) {
+      accessAddressError = t("Access address does not fit in the selected access address length");
     }
   }
 
@@ -154,7 +158,7 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
     ? t("Read length must be 1..256")
     : "";
 
-  const commonValid = !slaveAddressError && !registerLengthError && !registerAddressError &&
+  const commonValid = !slaveAddressError && !accessAddressLengthError && !accessAddressError &&
     !clockError && !timeoutError && !indexError;
   const writeValid = commonValid && !writeSourceError && !writeLengthError;
   const readValid = commonValid && !readLengthError;
@@ -186,8 +190,8 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
         try {
           return await client.i2cWrite({
             slaveAddress: slaveAddressValue,
-            registerAddress: registerAddressValue,
-            registerLength: registerLengthValue,
+            accessAddress: accessAddressValue,
+            accessAddressLength: accessAddressLengthValue,
             tenBit,
             data: payload,
             clockKhz: clockKhzValue,
@@ -219,8 +223,8 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
         try {
           return await client.i2cRead({
             slaveAddress: slaveAddressValue,
-            registerAddress: registerAddressValue,
-            registerLength: registerLengthValue,
+            accessAddress: accessAddressValue,
+            accessAddressLength: accessAddressLengthValue,
             tenBit,
             readLength: readLengthValue,
             repeatedStart,
@@ -237,7 +241,7 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
     );
     if (bytes) {
       setReadData(bytes);
-      setReadBaseAddress(registerLengthValue > 0 ? registerAddressValue >>> 0 : 0);
+      setReadBaseAddress(accessAddressLengthValue > 0 ? accessAddressValue >>> 0 : 0);
       setReadFileName(`i2c_read_0x${(slaveAddressValue >>> 0).toString(16).toUpperCase()}.bin`);
       setReadStatus(successText(bytes.length));
     }
@@ -276,31 +280,31 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
           </Field>
 
           <Field
-            label={t("Register address")}
-            hint={registerAddressError ? undefined : t("MSB first; only the low register-length bytes are sent")}
+            label={t("Access address")}
+            hint={accessAddressError ? undefined : t("MSB first; only the low access-address-length bytes are sent")}
           >
             <input
-              className={`input ${registerAddressError ? "invalid" : ""}`}
-              value={registerAddress}
-              onChange={(event) => setRegisterAddress(event.target.value)}
+              className={`input ${accessAddressError ? "invalid" : ""}`}
+              value={accessAddress}
+              onChange={(event) => setAccessAddress(event.target.value)}
               placeholder="0x10"
-              aria-invalid={Boolean(registerAddressError)}
+              aria-invalid={Boolean(accessAddressError)}
             />
-            {registerAddressError && <div className="field-hint danger-text">{registerAddressError}</div>}
+            {accessAddressError && <div className="field-hint danger-text">{accessAddressError}</div>}
           </Field>
 
           <Field
-            label={t("Register length")}
-            hint={registerLengthError ? undefined : t("0..4; 0 sends no register prefix")}
+            label={t("Access address length")}
+            hint={accessAddressLengthError ? undefined : t("0..4; 0 sends no access address prefix")}
           >
             <input
-              className={`input ${registerLengthError ? "invalid" : ""}`}
-              value={registerLength}
-              onChange={(event) => setRegisterLength(event.target.value)}
+              className={`input ${accessAddressLengthError ? "invalid" : ""}`}
+              value={accessAddressLength}
+              onChange={(event) => setAccessAddressLength(event.target.value)}
               placeholder="1"
-              aria-invalid={Boolean(registerLengthError)}
+              aria-invalid={Boolean(accessAddressLengthError)}
             />
-            {registerLengthError && <div className="field-hint danger-text">{registerLengthError}</div>}
+            {accessAddressLengthError && <div className="field-hint danger-text">{accessAddressLengthError}</div>}
           </Field>
 
           <Field

@@ -117,7 +117,7 @@ namespace PowerWriterAT.Cli
             [99] = new ErrorEntry("ATErrorFwExceeded", "Firmware count exceeds the limit"),
             [100] = new ErrorEntry("ATErrorI2cInvalidParameter", "Invalid I2C transfer parameter"),
             [101] = new ErrorEntry("ATErrorI2cAddressNack", "I2C slave address was not acknowledged (NACK)"),
-            [102] = new ErrorEntry("ATErrorI2cRegisterNack", "I2C register address was not acknowledged (NACK)"),
+            [102] = new ErrorEntry("ATErrorI2cAccessNack", "I2C access address was not acknowledged (NACK)"),
             [103] = new ErrorEntry("ATErrorI2cDataNack", "I2C write data was not acknowledged (NACK)"),
             [104] = new ErrorEntry("ATErrorI2cBusError", "I2C bus error"),
             [105] = new ErrorEntry("ATErrorI2cArbitrationLost", "I2C arbitration lost"),

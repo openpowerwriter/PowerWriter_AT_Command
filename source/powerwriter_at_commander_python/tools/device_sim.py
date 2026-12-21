@@ -620,8 +620,8 @@ class Device:
                 result = self.i2c_bus.execute(
                     flags=request["flags"],
                     slave_address=request["slave_address"],
-                    register_address=request["register_address"],
-                    register_length=request["register_length"],
+                    access_address=request["access_address"],
+                    access_address_length=request["access_address_length"],
                     write_data=request["write_data"],
                     write_length=request["write_length"],
                     read_length=request["read_length"],

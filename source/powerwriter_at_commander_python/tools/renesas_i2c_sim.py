@@ -42,7 +42,7 @@ from typing import Dict, List, Optional, Tuple
 # Protocol constants (mirror powerwriter_at_config.h / powerwriter_at_type.h)
 # ---------------------------------------------------------------------------
 I2C_PAGE_SIZE = 256
-I2C_REGISTER_MAX_BYTES = 4
+I2C_ACCESS_ADDRESS_MAX_BYTES = 4
 I2C_CLOCK_MAX_KHZ = 3400
 I2C_DEFAULT_CLOCK_KHZ = 100
 I2C_TIMEOUT_MAX_MS = 60000
@@ -54,7 +54,7 @@ I2C_FLAG_REPEATED_START = 1 << 1
 I2C_STATUS_OK = 0
 I2C_STATUS_INVALID_PARAMETER = 1
 I2C_STATUS_ADDRESS_NACK = 2
-I2C_STATUS_REGISTER_NACK = 3
+I2C_STATUS_ACCESS_NACK = 3
 I2C_STATUS_DATA_NACK = 4
 I2C_STATUS_TIMEOUT = 5
 I2C_STATUS_BUS_ERROR = 6
@@ -130,8 +130,8 @@ def parse_i2c_request(argument: bytes) -> Dict[str, object]:
     (
         flags,
         slave_address,
-        register_length,
-        register_address,
+        access_address_length,
+        access_address,
         write_length,
         read_length,
         clock_khz,
@@ -145,8 +145,8 @@ def parse_i2c_request(argument: bytes) -> Dict[str, object]:
     return {
         "flags": flags,
         "slave_address": slave_address,
-        "register_length": register_length,
-        "register_address": register_address,
+        "access_address_length": access_address_length,
+        "access_address": access_address,
         "write_length": write_length,
         "read_length": read_length,
         "clock_khz": clock_khz,
@@ -571,8 +571,8 @@ class VirtualI2cBus:
         self,
         flags: int = 0,
         slave_address: int = 0,
-        register_address: int = 0,
-        register_length: int = 0,
+        access_address: int = 0,
+        access_address_length: int = 0,
         write_data: bytes = b"",
         write_length: Optional[int] = None,
         read_length: int = 0,
@@ -606,8 +606,8 @@ class VirtualI2cBus:
             read_length = int(read_length)
             flags = int(flags)
             slave_address = int(slave_address)
-            register_address = int(register_address)
-            register_length = int(register_length)
+            access_address = int(access_address)
+            access_address_length = int(access_address_length)
             clock_khz = int(clock_khz)
             timeout_ms = int(timeout_ms)
             index = int(index)
@@ -627,13 +627,13 @@ class VirtualI2cBus:
                 return finish(I2C_STATUS_INVALID_PARAMETER)
         elif not 0 <= slave_address <= 0x7F:
             return finish(I2C_STATUS_INVALID_PARAMETER)
-        if not 0 <= register_length <= I2C_REGISTER_MAX_BYTES:
+        if not 0 <= access_address_length <= I2C_ACCESS_ADDRESS_MAX_BYTES:
             return finish(I2C_STATUS_INVALID_PARAMETER)
-        if register_address < 0:
+        if access_address < 0:
             return finish(I2C_STATUS_INVALID_PARAMETER)
-        if register_length > 0 and register_length < 4:
-            maximum = (1 << (register_length * 8)) - 1
-            if register_address > maximum:
+        if access_address_length > 0 and access_address_length < 4:
+            maximum = (1 << (access_address_length * 8)) - 1
+            if access_address > maximum:
                 return finish(I2C_STATUS_INVALID_PARAMETER)
         if not 0 <= write_length <= I2C_PAGE_SIZE:
             return finish(I2C_STATUS_INVALID_PARAMETER)
@@ -652,8 +652,8 @@ class VirtualI2cBus:
         if effective_clock > self.max_clock_khz:
             return finish(I2C_STATUS_NOT_SUPPORTED)
 
-        prefix = (register_address.to_bytes(register_length, "big")
-                  if register_length else b"")
+        prefix = (access_address.to_bytes(access_address_length, "big")
+                  if access_address_length else b"")
         combined = prefix + raw_write[:write_length]
         write_phase = bool(combined) or read_length == 0
         if (read_length > 0 and write_phase and repeated_start
@@ -677,13 +677,13 @@ class VirtualI2cBus:
                 trace.append(("address_nack", slave_address))
                 return finish(fault)
             for index, value in enumerate(combined):
-                role = "register" if index < register_length else "data"
+                role = "access" if index < access_address_length else "data"
                 fault = slave.on_write_byte(index, value, effective_timeout)
                 if fault is not None:
                     trace.append(("write", role, value, False, index))
                     mapped = fault
                     if fault == I2C_STATUS_DATA_NACK:
-                        mapped = (I2C_STATUS_REGISTER_NACK if role == "register"
+                        mapped = (I2C_STATUS_ACCESS_NACK if role == "access"
                                   else I2C_STATUS_DATA_NACK)
                     slave.on_stop()
                     trace.append(("stop",))

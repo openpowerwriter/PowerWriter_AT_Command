@@ -1389,17 +1389,27 @@ static bool powerwriter_i2c_read_number(const CliOptions& options, const char* k
 static int powerwriter_i2c_prepare_common(CliOptions& options)
 {
     int64_t slave = 0;
-    int64_t register_address = 0;
-    int64_t register_length = 1;
+    int64_t access_address = 0;
+    int64_t access_address_length = 1;
     int64_t clock_khz = 0;
     int64_t timeout_ms = 0;
     int64_t index = 0;
     if (!powerwriter_i2c_read_number(options, "slave", 0, slave) ||
-        !powerwriter_i2c_read_number(options, "register", 0, register_address) ||
-        !powerwriter_i2c_read_number(options, "register-length", 1, register_length) ||
-        !powerwriter_i2c_read_number(options, "clock", 0, clock_khz) ||
-        !powerwriter_i2c_read_number(options, "timeout", 0, timeout_ms) ||
-        !powerwriter_i2c_read_number(options, "index", 0, index)) {
+        !powerwriter_i2c_read_number(
+            options, "access-address",
+            (int64_t)POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS, access_address) ||
+        !powerwriter_i2c_read_number(
+            options, "access-address-length",
+            (int64_t)POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS_LENGTH,
+            access_address_length) ||
+        !powerwriter_i2c_read_number(
+            options, "clock",
+            (int64_t)POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ, clock_khz) ||
+        !powerwriter_i2c_read_number(
+            options, "timeout",
+            (int64_t)POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS, timeout_ms) ||
+        !powerwriter_i2c_read_number(
+            options, "index", (int64_t)POWERWRITER_AT_I2C_INDEX_DEFAULT, index)) {
         fprintf(stderr, "Invalid I2C option value\n");
         return 1;
     }
@@ -1411,19 +1421,19 @@ static int powerwriter_i2c_prepare_common(CliOptions& options)
                 "(or 0x000..0x3FF with --ten-bit)\n");
         return 1;
     }
-    if (register_length < 0 ||
-        register_length > POWERWRITER_AT_I2C_REGISTER_MAX_BYTES) {
-        fprintf(stderr, "I2C register length must be 0..%d\n",
-                POWERWRITER_AT_I2C_REGISTER_MAX_BYTES);
+    if (access_address_length < 0 ||
+        access_address_length > POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES) {
+        fprintf(stderr, "I2C access address length must be 0..%d\n",
+                POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES);
         return 1;
     }
-    if (register_length > 0) {
-        uint64_t register_maximum =
-            (1ULL << (8U * (unsigned int)register_length)) - 1ULL;
-        if (register_address < 0 ||
-            (uint64_t)register_address > register_maximum) {
-            fprintf(stderr, "I2C register address does not fit in %d byte(s)\n",
-                    (int)register_length);
+    if (access_address_length > 0) {
+        uint64_t access_maximum =
+            (1ULL << (8U * (unsigned int)access_address_length)) - 1ULL;
+        if (access_address < 0 ||
+            (uint64_t)access_address > access_maximum) {
+            fprintf(stderr, "I2C access address does not fit in %d byte(s)\n",
+                    (int)access_address_length);
             return 1;
         }
     }
@@ -1442,8 +1452,8 @@ static int powerwriter_i2c_prepare_common(CliOptions& options)
         return 1;
     }
     options.i2c.slave_address = slave;
-    options.i2c.register_address = register_address;
-    options.i2c.register_length = register_length;
+    options.i2c.access_address = access_address;
+    options.i2c.access_address_length = access_address_length;
     options.i2c.clock_khz = clock_khz;
     options.i2c.timeout_ms = timeout_ms;
     options.i2c.index = index;
@@ -1546,8 +1556,8 @@ static int command_i2c_write(const CliOptions& options, PowerWriterDevice& devic
     uint32_t flags = state.ten_bit
                          ? (uint32_t)ATI2cFlagTenBitAddress
                          : (uint32_t)ATI2cFlagNone;
-    uint32_t effective_register = state.register_length > 0
-                                      ? (uint32_t)state.register_address
+    uint32_t effective_access_address = state.access_address_length > 0
+                                      ? (uint32_t)state.access_address
                                       : 0u;
     const void* write_pointer = state.write_data.empty()
                                     ? nullptr
@@ -1555,8 +1565,8 @@ static int command_i2c_write(const CliOptions& options, PowerWriterDevice& devic
     E_ATI2cStatus status = ATI2cStatusOk;
     if (!powerwriter_at_i2c_write(&device.channel, flags,
                                   (uint32_t)state.slave_address,
-                                  effective_register,
-                                  (uint32_t)state.register_length,
+                                  effective_access_address,
+                                  (uint32_t)state.access_address_length,
                                   write_pointer, state.write_data.size(),
                                   (uint32_t)state.clock_khz,
                                   (uint32_t)state.timeout_ms,
@@ -1565,10 +1575,10 @@ static int command_i2c_write(const CliOptions& options, PowerWriterDevice& devic
     }
     char log_text[192];
     snprintf(log_text, sizeof(log_text),
-             "I2C write: slave=0x%X register=0x%X (%d byte(s)) data=%d byte(s) "
-             "index=0x%X",
-             (unsigned int)state.slave_address, (unsigned int)effective_register,
-             (int)state.register_length, (int)state.write_data.size(),
+             "I2C write: slave=0x%X access-address=0x%X access-address-length=%d "
+             "data=%d byte(s) index=0x%X",
+             (unsigned int)state.slave_address, (unsigned int)effective_access_address,
+             (int)state.access_address_length, (int)state.write_data.size(),
              (unsigned int)state.index);
     powerwriter_log(options, "info", log_text);
     uint32_t effective_clock =
@@ -1577,10 +1587,10 @@ static int command_i2c_write(const CliOptions& options, PowerWriterDevice& devic
     uint32_t effective_timeout =
         state.timeout_ms != 0 ? (uint32_t)state.timeout_ms
                               : (uint32_t)POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS;
-    printf("I2C write complete: slave=0x%X, register=0x%X, register-length=%d, "
+    printf("I2C write complete: slave=0x%X, access-address=0x%X, access-address-length=%d, "
            "data=%d byte(s), clock=%u kHz, timeout=%u ms, index=%u\n",
-           (unsigned int)state.slave_address, (unsigned int)effective_register,
-           (int)state.register_length, (int)state.write_data.size(),
+           (unsigned int)state.slave_address, (unsigned int)effective_access_address,
+           (int)state.access_address_length, (int)state.write_data.size(),
            (unsigned int)effective_clock, (unsigned int)effective_timeout,
            (unsigned int)state.index);
     return 0;
@@ -1597,8 +1607,8 @@ static int command_i2c_read(const CliOptions& options, PowerWriterDevice& device
     if (!state.no_repeated_start) {
         flags |= (uint32_t)ATI2cFlagRepeatedStart;
     }
-    uint32_t effective_register = state.register_length > 0
-                                      ? (uint32_t)state.register_address
+    uint32_t effective_access_address = state.access_address_length > 0
+                                      ? (uint32_t)state.access_address
                                       : 0u;
     uint32_t requested_length = (uint32_t)state.length;
     std::vector<uint8_t> read_buffer((size_t)requested_length, 0);
@@ -1606,8 +1616,8 @@ static int command_i2c_read(const CliOptions& options, PowerWriterDevice& device
     E_ATI2cStatus status = ATI2cStatusOk;
     if (!powerwriter_at_i2c_read(&device.channel, flags,
                                  (uint32_t)state.slave_address,
-                                 effective_register,
-                                 (uint32_t)state.register_length,
+                                 effective_access_address,
+                                 (uint32_t)state.access_address_length,
                                  read_buffer.data(), read_buffer.size(),
                                  requested_length, &read_length,
                                  (uint32_t)state.clock_khz,
@@ -1619,10 +1629,10 @@ static int command_i2c_read(const CliOptions& options, PowerWriterDevice& device
     read_buffer.resize(actual_length);
     char log_text[192];
     snprintf(log_text, sizeof(log_text),
-             "I2C read: slave=0x%X register=0x%X (%d byte(s)) read=%d byte(s) "
-             "index=0x%X",
-             (unsigned int)state.slave_address, (unsigned int)effective_register,
-             (int)state.register_length, (int)read_buffer.size(),
+             "I2C read: slave=0x%X access-address=0x%X access-address-length=%d "
+             "read=%d byte(s) index=0x%X",
+             (unsigned int)state.slave_address, (unsigned int)effective_access_address,
+             (int)state.access_address_length, (int)read_buffer.size(),
              (unsigned int)state.index);
     powerwriter_log(options, "info", log_text);
     std::string output = powerwriter_value(options, "output");
@@ -2849,8 +2859,9 @@ static const PowerWriterOptionSpec g_powerwriter_write_options[] = {
 };
 static const PowerWriterOptionSpec g_powerwriter_i2c_write_options[] = {
     {"slave", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, true},
-    {"register", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
-    {"register-length", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto,
+    {"access-address", nullptr, "register", nullptr, PowerWriterArgKind::IntegerAuto,
+     nullptr, false},
+    {"access-address-length", nullptr, "register-length", nullptr, PowerWriterArgKind::IntegerAuto,
      nullptr, false},
     {"ten-bit", nullptr, nullptr, nullptr, PowerWriterArgKind::Flag, nullptr, false},
     {"data", nullptr, nullptr, nullptr, PowerWriterArgKind::Text, nullptr, false},
@@ -2862,8 +2873,9 @@ static const PowerWriterOptionSpec g_powerwriter_i2c_write_options[] = {
 };
 static const PowerWriterOptionSpec g_powerwriter_i2c_read_options[] = {
     {"slave", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, true},
-    {"register", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
-    {"register-length", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto,
+    {"access-address", nullptr, "register", nullptr, PowerWriterArgKind::IntegerAuto,
+     nullptr, false},
+    {"access-address-length", nullptr, "register-length", nullptr, PowerWriterArgKind::IntegerAuto,
      nullptr, false},
     {"ten-bit", nullptr, nullptr, nullptr, PowerWriterArgKind::Flag, nullptr, false},
     {"length", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, true},
@@ -4029,23 +4041,34 @@ static int powerwriter_run_cpp(const CliOptions& options)
             has_length = true;
         }
         int64_t slave = 0;
-        int64_t register_address = 0;
-        int64_t register_length = 1;
+        int64_t access_address = 0;
+        int64_t access_address_length = 1;
         int64_t clock_khz = 0;
         int64_t timeout_ms = 0;
         int64_t index = 0;
         if (!powerwriter_cpp_int64(adjusted, "slave", 0, slave, "slave") ||
-            !powerwriter_cpp_int64(adjusted, "register", 0, register_address,
-                                   "register") ||
-            !powerwriter_cpp_int64(adjusted, "reglen", 1, register_length, "reglen") ||
-            !powerwriter_cpp_int64(adjusted, "clock", 0, clock_khz, "clock") ||
-            !powerwriter_cpp_int64(adjusted, "timeout", 0, timeout_ms, "t") ||
-            !powerwriter_cpp_int64(adjusted, "index", 0, index, "index")) {
+            !powerwriter_cpp_int64(
+                adjusted, "access-address",
+                (int64_t)POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS,
+                access_address, "access-address") ||
+            !powerwriter_cpp_int64(
+                adjusted, "access-address-length",
+                (int64_t)POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS_LENGTH,
+                access_address_length, "access-address-length") ||
+            !powerwriter_cpp_int64(
+                adjusted, "clock", (int64_t)POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ,
+                clock_khz, "clock") ||
+            !powerwriter_cpp_int64(
+                adjusted, "timeout", (int64_t)POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS,
+                timeout_ms, "t") ||
+            !powerwriter_cpp_int64(
+                adjusted, "index", (int64_t)POWERWRITER_AT_I2C_INDEX_DEFAULT,
+                index, "index")) {
             return 1;
         }
         adjusted.values["slave"] = std::to_string(slave);
-        adjusted.values["register"] = std::to_string(register_address);
-        adjusted.values["register-length"] = std::to_string(register_length);
+        adjusted.values["access-address"] = std::to_string(access_address);
+        adjusted.values["access-address-length"] = std::to_string(access_address_length);
         adjusted.values["clock"] = std::to_string(clock_khz);
         adjusted.values["timeout"] = std::to_string(timeout_ms);
         adjusted.values["index"] = std::to_string(index);
@@ -4079,25 +4102,36 @@ static int powerwriter_run_cpp(const CliOptions& options)
             return 1;
         }
         int64_t slave = 0;
-        int64_t register_address = 0;
-        int64_t register_length = 1;
+        int64_t access_address = 0;
+        int64_t access_address_length = 1;
         int64_t length = 0;
         int64_t clock_khz = 0;
         int64_t timeout_ms = 0;
         int64_t index = 0;
         if (!powerwriter_cpp_int64(adjusted, "slave", 0, slave, "slave") ||
-            !powerwriter_cpp_int64(adjusted, "register", 0, register_address,
-                                   "register") ||
-            !powerwriter_cpp_int64(adjusted, "reglen", 1, register_length, "reglen") ||
+            !powerwriter_cpp_int64(
+                adjusted, "access-address",
+                (int64_t)POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS,
+                access_address, "access-address") ||
+            !powerwriter_cpp_int64(
+                adjusted, "access-address-length",
+                (int64_t)POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS_LENGTH,
+                access_address_length, "access-address-length") ||
             !powerwriter_cpp_int64(adjusted, "size", 0, length, "s") ||
-            !powerwriter_cpp_int64(adjusted, "clock", 0, clock_khz, "clock") ||
-            !powerwriter_cpp_int64(adjusted, "timeout", 0, timeout_ms, "t") ||
-            !powerwriter_cpp_int64(adjusted, "index", 0, index, "index")) {
+            !powerwriter_cpp_int64(
+                adjusted, "clock", (int64_t)POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ,
+                clock_khz, "clock") ||
+            !powerwriter_cpp_int64(
+                adjusted, "timeout", (int64_t)POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS,
+                timeout_ms, "t") ||
+            !powerwriter_cpp_int64(
+                adjusted, "index", (int64_t)POWERWRITER_AT_I2C_INDEX_DEFAULT,
+                index, "index")) {
             return 1;
         }
         adjusted.values["slave"] = std::to_string(slave);
-        adjusted.values["register"] = std::to_string(register_address);
-        adjusted.values["register-length"] = std::to_string(register_length);
+        adjusted.values["access-address"] = std::to_string(access_address);
+        adjusted.values["access-address-length"] = std::to_string(access_address_length);
         adjusted.values["length"] = std::to_string(length);
         adjusted.values["clock"] = std::to_string(clock_khz);
         adjusted.values["timeout"] = std::to_string(timeout_ms);
@@ -4407,8 +4441,9 @@ static bool powerwriter_is_cpp_value_parameter(const std::string& token)
     static const char* values[] = {
         "-f", "-pwd", "-b", "-type", "-addr", "-s", "-t", "-data", "-dir",
         "-kf", "-wtrsp", "-fw-num", "-mode", "-code", "-image", "-barcode-type",
-        "-program", "-align-to", "-padding", "-slave", "-register", "-reglen",
-        "-len", "-clock", "-o", "-index",
+        "-program", "-align-to", "-padding", "-slave", "-access-address",
+        "-access-address-length", "-register", "-reglen", "-len", "-clock", "-o",
+        "-index",
     };
     for (const char* value : values) {
         if (token == value) {
@@ -4468,7 +4503,8 @@ static void powerwriter_cpp_params(const std::vector<std::string>& tokens,
                                           "-t", "-data", "-dir", "-kf", "-wtrsp",
                                           "-fw-num", "-mode", "-code", "-image",
                                           "-barcode-type", "-program", "-align-to",
-                                          "-padding", "-slave", "-register", "-reglen",
+                                          "-padding", "-slave", "-access-address",
+                                          "-access-address-length", "-register", "-reglen",
                                           "-len", "-clock", "-o", "-index"}) {
                 size_t length = strlen(candidate);
                 if (token.rfind(candidate, 0) == 0 && token.size() > length &&
@@ -4500,6 +4536,11 @@ static void powerwriter_cpp_params(const std::vector<std::string>& tokens,
             while (!value.empty() && value.back() == '"') {
                 value.pop_back();
             }
+        }
+        if (key == "-register") {
+            key = "-access-address";
+        } else if (key == "-reglen") {
+            key = "-access-address-length";
         }
         options.values[key.substr(1)] = value;
         ++index;

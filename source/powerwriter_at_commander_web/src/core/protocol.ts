@@ -19,7 +19,7 @@ import {
   I2C_CLOCK_MAX_KHZ,
   I2C_INDEX_MAX,
   I2C_PAGE_SIZE,
-  I2C_REGISTER_MAX_BYTES,
+  I2C_ACCESS_ADDRESS_MAX_BYTES,
   I2C_REQUEST_HEADER_SIZE,
   I2C_RESPONSE_SIZE,
   I2C_TIMEOUT_MAX_MS,
@@ -107,6 +107,8 @@ export interface BroadcastResponse {
  *
  * The wire layout is nine little-endian uint32 fields (36 bytes) followed by
  * `writeLength` data bytes; `writeData.length` must equal `writeLength`.
+ * `accessAddress`/`accessAddressLength` describe the optional address-command prefix
+ * sent after the slave address; it applies to both reads and writes.
  * `index` is a device-side auxiliary value (for example a channel index on a
  * multi-channel programmer) passed to PowerWriter firmware only; it is never
  * sent to the I2C slave.
@@ -114,8 +116,8 @@ export interface BroadcastResponse {
 export interface I2cTransferRequest {
   flags: number;
   slaveAddress: number;
-  registerLength: number;
-  registerAddress: number;
+  accessAddressLength: number;
+  accessAddress: number;
   writeLength: number;
   readLength: number;
   clockKhz: number;
@@ -331,15 +333,15 @@ function validateI2cRequest(request: I2cTransferRequest): void {
   } else if (slaveAddress > I2C_7BIT_ADDRESS_MAX) {
     throw new ProtocolError("7-bit I2C slave address must be 0x00..0x7F");
   }
-  const registerLength = requireUint32(request.registerLength, "I2C register length");
-  if (registerLength > I2C_REGISTER_MAX_BYTES) {
-    throw new ProtocolError(`I2C register length must be 0..${I2C_REGISTER_MAX_BYTES}`);
+  const accessAddressLength = requireUint32(request.accessAddressLength, "I2C access address length");
+  if (accessAddressLength > I2C_ACCESS_ADDRESS_MAX_BYTES) {
+    throw new ProtocolError(`I2C access address length must be 0..${I2C_ACCESS_ADDRESS_MAX_BYTES}`);
   }
-  const registerAddress = requireUint32(request.registerAddress, "I2C register address");
-  if (registerLength > 0 && registerLength < I2C_REGISTER_MAX_BYTES) {
-    const maximum = 2 ** (registerLength * 8) - 1;
-    if (registerAddress > maximum) {
-      throw new ProtocolError(`I2C register address does not fit in ${registerLength} byte(s)`);
+  const accessAddress = requireUint32(request.accessAddress, "I2C access address");
+  if (accessAddressLength > 0 && accessAddressLength < I2C_ACCESS_ADDRESS_MAX_BYTES) {
+    const maximum = 2 ** (accessAddressLength * 8) - 1;
+    if (accessAddress > maximum) {
+      throw new ProtocolError(`I2C access address does not fit in ${accessAddressLength} byte(s)`);
     }
   }
   const writeLength = requireUint32(request.writeLength, "I2C write length");
@@ -377,9 +379,9 @@ export function encodePropertyI2cTransfer(request: I2cTransferRequest): Uint8Arr
   const view = new DataView(result.buffer);
   view.setUint32(0, request.flags >>> 0, true);
   view.setUint32(4, request.slaveAddress >>> 0, true);
-  view.setUint32(8, request.registerLength >>> 0, true);
-  // Length 0 sends no register prefix and ignores registerAddress.
-  view.setUint32(12, request.registerLength > 0 ? request.registerAddress >>> 0 : 0, true);
+  view.setUint32(8, request.accessAddressLength >>> 0, true);
+  // Length 0 sends no access-address prefix and ignores accessAddress.
+  view.setUint32(12, request.accessAddressLength > 0 ? request.accessAddress >>> 0 : 0, true);
   view.setUint32(16, request.writeLength >>> 0, true);
   view.setUint32(20, request.readLength >>> 0, true);
   view.setUint32(24, request.clockKhz >>> 0, true);
@@ -410,8 +412,8 @@ export function decodeI2cTransferRequest(property: Uint8Array): I2cTransferReque
   const request: I2cTransferRequest = {
     flags: view.getUint32(0, true),
     slaveAddress: view.getUint32(4, true),
-    registerLength: view.getUint32(8, true),
-    registerAddress: view.getUint32(12, true),
+    accessAddressLength: view.getUint32(8, true),
+    accessAddress: view.getUint32(12, true),
     writeLength,
     readLength: view.getUint32(20, true),
     clockKhz: view.getUint32(24, true),

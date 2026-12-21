@@ -33,11 +33,13 @@ PW_AT_TIMEOUT_BASE = 5000      # Default command timeout (ms)
 # available only with specific custom firmware for specific custom chips;
 # confirm support with technical support before use.
 POWERWRITER_AT_I2C_PAGE_SIZE = 256           # Maximum write-data or read bytes per transfer
-POWERWRITER_AT_I2C_REGISTER_MAX_BYTES = 4    # Maximum register-prefix length
+POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES = 4     # Maximum access-address prefix length
+POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS = 0        # Access-address prefix value used when omitted
+POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS_LENGTH = 1 # Access-address prefix byte count used when omitted
 POWERWRITER_AT_I2C_CLOCK_MAX_KHZ = 3400      # Standard I2C maximum SCL (Hs-mode)
-POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ = 100   # SCL used when clock is 0
+POWERWRITER_AT_I2C_DEFAULT_CLOCK_KHZ = 100   # Default SCL in kHz (also used when request clock is 0)
 POWERWRITER_AT_I2C_TIMEOUT_MAX_MS = 60000    # Maximum device bus timeout
-POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS = 1000 # Bus timeout used when timeout is 0
+POWERWRITER_AT_I2C_DEFAULT_TIMEOUT_MS = 1000 # Default bus timeout in ms (also used when request timeout is 0)
 POWERWRITER_AT_I2C_INDEX_DEFAULT = 0         # Device-side index used when no index is given
 POWERWRITER_AT_I2C_INDEX_MAX = 0xFFFFFFFF    # Maximum device-side auxiliary index
 
@@ -174,7 +176,7 @@ class ATError(IntEnum):
     # I2C pass-through extension errors (extension commands, chip-specific).
     I2C_INVALID_PARAMETER = 100
     I2C_ADDRESS_NACK = 101
-    I2C_REGISTER_NACK = 102
+    I2C_ACCESS_NACK = 102
     I2C_DATA_NACK = 103
     I2C_BUS_ERROR = 104
     I2C_ARBITRATION_LOST = 105
@@ -231,7 +233,7 @@ ERROR_MESSAGES = {
     ATError.FW_EXCEEDED: "Firmware count exceeds the limit",
     ATError.I2C_INVALID_PARAMETER: "Invalid I2C transfer parameter",
     ATError.I2C_ADDRESS_NACK: "I2C slave address was not acknowledged (NACK)",
-    ATError.I2C_REGISTER_NACK: "I2C register address was not acknowledged (NACK)",
+    ATError.I2C_ACCESS_NACK: "I2C access address was not acknowledged (NACK)",
     ATError.I2C_DATA_NACK: "I2C write data was not acknowledged (NACK)",
     ATError.I2C_BUS_ERROR: "I2C bus error",
     ATError.I2C_ARBITRATION_LOST: "I2C arbitration lost",
@@ -328,7 +330,7 @@ class I2cStatus(IntEnum):
     OK = 0
     INVALID_PARAMETER = 1
     ADDRESS_NACK = 2
-    REGISTER_NACK = 3
+    ACCESS_NACK = 3
     DATA_NACK = 4
     TIMEOUT = 5
     BUS_ERROR = 6
@@ -343,7 +345,7 @@ I2C_STATUS_MESSAGES = {
     I2cStatus.OK: "OK",
     I2cStatus.INVALID_PARAMETER: "invalid parameter",
     I2cStatus.ADDRESS_NACK: "slave address not acknowledged (NACK)",
-    I2cStatus.REGISTER_NACK: "register address not acknowledged (NACK)",
+    I2cStatus.ACCESS_NACK: "access address not acknowledged (NACK)",
     I2cStatus.DATA_NACK: "write data not acknowledged (NACK)",
     I2cStatus.TIMEOUT: "timeout",
     I2cStatus.BUS_ERROR: "bus error",

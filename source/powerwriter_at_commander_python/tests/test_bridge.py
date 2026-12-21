@@ -44,7 +44,7 @@ from renesas_i2c_sim import (  # noqa: E402
     I2C_STATUS_INVALID_PARAMETER,
     I2C_STATUS_NOT_SUPPORTED,
     I2C_STATUS_OK,
-    I2C_STATUS_REGISTER_NACK,
+    I2C_STATUS_ACCESS_NACK,
     I2C_STATUS_TIMEOUT,
     I2C_STATUS_TRANSPORT_ERROR,
     I2cTransferResult,
@@ -316,8 +316,8 @@ class FakeDevice:
                 result = self.i2c_bus.execute(
                     flags=request["flags"],
                     slave_address=request["slave_address"],
-                    register_address=request["register_address"],
-                    register_length=request["register_length"],
+                    access_address=request["access_address"],
+                    access_address_length=request["access_address_length"],
                     write_data=request["write_data"],
                     write_length=request["write_length"],
                     read_length=request["read_length"],
@@ -1003,12 +1003,13 @@ class CliSimulationTests(_CliTestBase):
             "i2c-write", "--slave", "0x49", "--register", "0x10",
             "--data", "A5 5A 3C")
         self.assertIn(
-            "I2C write complete: slave=0x49, register=0x10, register-length=1, "
+            "I2C write complete: slave=0x49, access-address=0x10, access-address-length=1, "
             "data=3 byte(s), clock=100 kHz, timeout=1000 ms, index=0", out)
         self.assertEqual(self.device.commands, [CMD_I2C_TRANSFER])
         self.assertEqual(bytes(self.device.renesas.registers[0x10:0x13]),
                          b"\xA5\x5A\x3C")
-        self.assertEqual(self.i2c_request_fields(), (0, 0x49, 1, 0x10, 3, 0, 0, 0, 0))
+        self.assertEqual(self.i2c_request_fields(),
+                         (0, 0x49, 1, 0x10, 3, 0, 100, 1000, 0))
 
         self.device.commands.clear()
         out, _err = self.run_cli(
@@ -1017,7 +1018,7 @@ class CliSimulationTests(_CliTestBase):
         self.assertEqual(self.device.commands, [CMD_I2C_TRANSFER])
         self.assertTrue(out.startswith("00000000  A5 5A 3C"), out)
         self.assertEqual(self.i2c_request_fields(),
-                         (I2C_FLAG_REPEATED_START, 0x49, 1, 0x10, 0, 3, 0, 0, 0))
+                         (I2C_FLAG_REPEATED_START, 0x49, 1, 0x10, 0, 3, 100, 1000, 0))
         self.assertIn(("repeated_start",), self.device.last_i2c_result.trace)
 
     def test_i2c_read_no_repeated_start(self):
@@ -1063,17 +1064,19 @@ class CliSimulationTests(_CliTestBase):
         finally:
             os.unlink(empty_path)
 
-    def test_i2c_write_without_data_and_register_length_zero(self):
+    def test_i2c_write_without_data_and_access_address_length_zero(self):
         out, _err = self.run_cli(
             "i2c-write", "--slave", "0x49", "--register", "0x10")
-        self.assertIn("register=0x10, register-length=1, data=0 byte(s)", out)
-        self.assertEqual(self.i2c_request_fields(), (0, 0x49, 1, 0x10, 0, 0, 0, 0, 0))
+        self.assertIn("access-address=0x10, access-address-length=1, data=0 byte(s)", out)
+        self.assertEqual(self.i2c_request_fields(),
+                         (0, 0x49, 1, 0x10, 0, 0, 100, 1000, 0))
 
         out, _err = self.run_cli(
             "i2c-write", "--slave", "0x49", "--register", "0x55",
             "--register-length", "0", "--data", "10 A5")
-        self.assertIn("register=0x0, register-length=0, data=2 byte(s)", out)
-        self.assertEqual(self.i2c_request_fields(), (0, 0x49, 0, 0, 2, 0, 0, 0, 0))
+        self.assertIn("access-address=0x0, access-address-length=0, data=2 byte(s)", out)
+        self.assertEqual(self.i2c_request_fields(),
+                         (0, 0x49, 0, 0, 2, 0, 100, 1000, 0))
         self.assertEqual(self.device.renesas.registers[0x10], 0xA5)
 
         out, _err = self.run_cli("i2c-write", "--slave", "0x49", "--data", "")
@@ -1098,7 +1101,7 @@ class CliSimulationTests(_CliTestBase):
             "--register-length", "0", "--length", "4")
         self.assertTrue(out.startswith("00000000  00 01 02 03"), out)
         self.assertEqual(self.i2c_request_fields(),
-                         (I2C_FLAG_REPEATED_START, 0x60, 0, 0, 0, 4, 0, 0, 0))
+                         (I2C_FLAG_REPEATED_START, 0x60, 0, 0, 0, 4, 100, 1000, 0))
 
     def test_i2c_clock_timeout_effective_output(self):
         out, _err = self.run_cli(
@@ -1160,7 +1163,7 @@ class CliSimulationTests(_CliTestBase):
             "-i2c-write", "-slave", "0x49", "-register", "0x10",
             "-data", "A5 5A 3C")
         self.assertIn(
-            "I2C write complete: slave=0x49, register=0x10, register-length=1, "
+            "I2C write complete: slave=0x49, access-address=0x10, access-address-length=1, "
             "data=3 byte(s), clock=100 kHz, timeout=1000 ms, index=0", out)
         out, _err = self.run_cli(
             "-i2c-read", "-slave", "0x49", "-register", "0x10", "-s", "3")
@@ -1170,7 +1173,7 @@ class CliSimulationTests(_CliTestBase):
             "-i2c-write", "-slave", "0x49", "-register", "0x20",
             "-reglen", "2", "-data", "12 34", "-len", "1",
             "-clock", "400", "-t", "250")
-        self.assertIn("register-length=2", out)
+        self.assertIn("access-address-length=2", out)
         self.assertIn("data=1 byte(s)", out)
         self.assertIn("clock=400 kHz, timeout=250 ms", out)
         self.assertEqual(self.i2c_request_fields(),
@@ -1247,7 +1250,7 @@ class CliSimulationTests(_CliTestBase):
         self.assertEqual(
             self.run_cli_exit(
                 "-i2c-write", "-slave", "0x49", "-register", "0x100", "-data", "01"),
-            "I2C register address does not fit in 1 byte(s)")
+            "I2C access address does not fit in 1 byte(s)")
         self.assertEqual(
             self.run_cli_exit("-i2c-read", "-slave", "0x49", "-s", "0"),
             "I2C read length must be 1..256")
@@ -1269,10 +1272,10 @@ class CliSimulationTests(_CliTestBase):
              "I2C slave address must be 0x00..0x7F "
              "(or 0x000..0x3FF with --ten-bit)"),
             (("i2c-write", "--slave", "0x49", "--register-length", "5"),
-             "I2C register length must be 0..4"),
+             "I2C access address length must be 0..4"),
             (("i2c-write", "--slave", "0x49", "--register", "0x10000",
               "--register-length", "2"),
-             "I2C register address does not fit in 2 byte(s)"),
+             "I2C access address does not fit in 2 byte(s)"),
             (("i2c-write", "--slave", "0x49", "--clock", "3401"),
              "I2C clock must be 0..3400 kHz"),
             (("i2c-read", "--slave", "0x49", "--length", "1",

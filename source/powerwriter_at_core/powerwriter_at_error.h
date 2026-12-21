@@ -145,7 +145,7 @@ extern "C"
 		 */
 		ATErrorI2cInvalidParameter, /**< I2C request parameter is out of range or inconsistent. */
 		ATErrorI2cAddressNack,		/**< I2C slave did not acknowledge its address. */
-		ATErrorI2cRegisterNack,		/**< I2C slave did not acknowledge the register prefix. */
+		ATErrorI2cAccessNack,		/**< I2C slave did not acknowledge an access-address prefix byte. */
 		ATErrorI2cDataNack,			/**< I2C slave did not acknowledge write data. */
 		ATErrorI2cBusError,			/**< I2C bus error (for example misplaced START/STOP). */
 		ATErrorI2cArbitrationLost,	/**< I2C arbitration lost. */

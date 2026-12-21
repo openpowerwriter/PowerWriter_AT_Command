@@ -111,10 +111,10 @@ extern "C"
 	 * before use; this API is not guaranteed to work on every device.
 	 *
 	 * The transfer sends START, the slave address with write direction, the
-	 * register prefix, then `write_length` bytes of `write_data`, and finally
-	 * STOP. A single call transfers at most POWERWRITER_AT_I2C_PAGE_SIZE
-	 * (256) write-data bytes plus at most
-	 * POWERWRITER_AT_I2C_REGISTER_MAX_BYTES (4) register-prefix bytes.
+	 * access-address prefix, then `write_length` bytes of `write_data`, and
+	 * finally STOP. A single call transfers at most
+	 * POWERWRITER_AT_I2C_PAGE_SIZE (256) write-data bytes plus at most
+	 * POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES (4) access-address prefix bytes.
 	 *
 	 * @param[in,out] ch              AT command channel created by powerwriter_at_init.
 	 * @param[in] flags               E_ATI2cTransferFlag bit mask. Only
@@ -124,12 +124,15 @@ extern "C"
 	 * @param[in] slave_address       Unshifted slave address: 0x00..0x7F for
 	 *                                7-bit addressing, 0x000..0x3FF for 10-bit
 	 *                                addressing. Do not include the R/W bit.
-	 * @param[in] register_address    Register-prefix value. Its low
-	 *                                `register_length` bytes are sent most
+	 * @param[in] access_address      Access-address prefix value (for example
+	 *                                a register, command, or memory address;
+	 *                                used for both reads and writes). Its low
+	 *                                `access_address_length` bytes are sent most
 	 *                                significant byte first. Ignored when
-	 *                                `register_length` is 0.
-	 * @param[in] register_length     Register-prefix length in bytes, 0..4.
-	 *                                When `register_length` is 0 and
+	 *                                `access_address_length` is 0.
+	 * @param[in] access_address_length Access-address prefix length in
+	 *                                bytes, 0..4. When
+	 *                                `access_address_length` is 0 and
 	 *                                `write_length` is 0, the call performs an
 	 *                                address-only probe (START, address, STOP)
 	 *                                and succeeds when the slave ACKs.
@@ -171,7 +174,7 @@ extern "C"
 	 *       not implement ATCmdI2cTransfer may instead answer with
 	 *       ATCmdStatusError(ATErrorCmd); the API maps that to
 	 *       ATI2cStatusNotSupported.
-	 * @note For an address NACK, register NACK or timeout in the write phase,
+	 * @note For an address NACK, access-address NACK or timeout in the write phase,
 	 *       `status` identifies the failed phase. Only complete acknowledged
 	 *       write-data bytes count; a partially transferred byte is never
 	 *       reported as written.
@@ -182,8 +185,8 @@ extern "C"
 		S_ATChannel *ch,
 		uint32_t flags,
 		uint32_t slave_address,
-		uint32_t register_address,
-		uint32_t register_length,
+		uint32_t access_address,
+		uint32_t access_address_length,
 		const void *write_data,
 		size_t write_length,
 		uint32_t clock_khz,
@@ -200,10 +203,10 @@ extern "C"
 	 * before use; this API is not guaranteed to work on every device.
 	 *
 	 * The transfer sends START, the slave address with write direction and
-	 * the optional register prefix, then either a Repeated START (when
+	 * the optional access-address prefix, then either a Repeated START (when
 	 * ATI2cFlagRepeatedStart is set) or a STOP followed by a new START, then
 	 * the slave address with read direction, reads `requested_length` bytes,
-	 * and sends STOP. When `register_length` is 0, the transfer starts
+	 * and sends STOP. When `access_address_length` is 0, the transfer starts
 	 * directly with the read address phase and the Repeated START flag has no
 	 * effect.
 	 *
@@ -214,11 +217,14 @@ extern "C"
 	 * @param[in] slave_address       Unshifted slave address: 0x00..0x7F for
 	 *                                7-bit addressing, 0x000..0x3FF for 10-bit
 	 *                                addressing. Do not include the R/W bit.
-	 * @param[in] register_address    Register-prefix value. Its low
-	 *                                `register_length` bytes are sent most
+	 * @param[in] access_address      Access-address prefix value (for example
+	 *                                a register, command, or memory address;
+	 *                                used for both reads and writes). Its low
+	 *                                `access_address_length` bytes are sent most
 	 *                                significant byte first. Ignored when
-	 *                                `register_length` is 0.
-	 * @param[in] register_length     Register-prefix length in bytes, 0..4.
+	 *                                `access_address_length` is 0.
+	 * @param[in] access_address_length Access-address prefix length in
+	 *                                bytes, 0..4.
 	 * @param[out] read_buffer        Caller buffer receiving the read bytes.
 	 * @param[in] read_buffer_size    Size of `read_buffer` in bytes; must be
 	 *                                at least `requested_length`.
@@ -259,8 +265,8 @@ extern "C"
 	 *       E_ATCmdError. Partial read data is returned only when a valid
 	 *       device response was received; on transport failure `read_buffer`
 	 *       is left unmodified and `*read_length` is 0.
-	 * @note For failures during the register-prefix phase, `status` is
-	 *       ATI2cStatusRegisterNack and `*read_length` is 0. A failure in the
+	 * @note For failures during the access-address prefix phase, `status` is
+	 *       ATI2cStatusAccessNack and `*read_length` is 0. A failure in the
 	 *       read address phase yields ATI2cStatusAddressNack.
 	 * @warning Extension command: chip/device-specific, not guaranteed on all
 	 *          PowerWriter devices. Confirm support with technical support.
@@ -269,8 +275,8 @@ extern "C"
 		S_ATChannel *ch,
 		uint32_t flags,
 		uint32_t slave_address,
-		uint32_t register_address,
-		uint32_t register_length,
+		uint32_t access_address,
+		uint32_t access_address_length,
 		void *read_buffer,
 		size_t read_buffer_size,
 		uint32_t requested_length,

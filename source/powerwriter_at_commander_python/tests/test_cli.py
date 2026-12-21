@@ -76,16 +76,16 @@ class CliParserTests(unittest.TestCase):
 
     def test_i2c_write_options(self):
         args = self.parser.parse_args([
-            "i2c-write", "--slave", "0x49", "--register", "0x10",
-            "--register-length", "1", "--ten-bit", "--data", "A5 5A",
+            "i2c-write", "--slave", "0x49", "--access-address", "0x10",
+            "--access-address-length", "1", "--ten-bit", "--data", "A5 5A",
             "--length", "1", "--clock", "400", "--timeout", "250",
             "--index", "0x2A", "--port", "COM3",
         ])
         self.assertEqual(args.command, "i2c-write")
         self.assertEqual(args.port, "COM3")
         self.assertEqual(args.slave, 0x49)
-        self.assertEqual(args.register, 0x10)
-        self.assertEqual(args.register_length, 1)
+        self.assertEqual(args.access_address, 0x10)
+        self.assertEqual(args.access_address_length, 1)
         self.assertTrue(args.ten_bit)
         self.assertEqual(args.data, "A5 5A")
         self.assertIsNone(args.data_file)
@@ -96,14 +96,14 @@ class CliParserTests(unittest.TestCase):
         self.assertIs(args.func, cli.cmd_i2c_write)
 
         defaults = self.parser.parse_args(["i2c-write", "--slave", "0x49"])
-        self.assertEqual(defaults.register, 0)
-        self.assertEqual(defaults.register_length, 1)
+        self.assertEqual(defaults.access_address, 0)
+        self.assertEqual(defaults.access_address_length, 1)
         self.assertFalse(defaults.ten_bit)
         self.assertIsNone(defaults.data)
         self.assertIsNone(defaults.data_file)
         self.assertIsNone(defaults.length)
-        self.assertEqual(defaults.clock, 0)
-        self.assertEqual(defaults.timeout, 0)
+        self.assertEqual(defaults.clock, 100)
+        self.assertEqual(defaults.timeout, 1000)
         self.assertEqual(defaults.index, 0)
 
         file_args = self.parser.parse_args([
@@ -123,16 +123,16 @@ class CliParserTests(unittest.TestCase):
 
     def test_i2c_read_options(self):
         args = self.parser.parse_args([
-            "i2c-read", "--slave", "0x2A5", "--ten-bit", "--register", "0x10",
-            "--register-length", "2", "--length", "4", "--no-repeated-start",
+            "i2c-read", "--slave", "0x2A5", "--ten-bit", "--access-address", "0x10",
+            "--access-address-length", "2", "--length", "4", "--no-repeated-start",
             "--clock", "1000", "--timeout", "50", "--index", "123",
             "-o", "out.bin",
         ])
         self.assertEqual(args.command, "i2c-read")
         self.assertEqual(args.slave, 0x2A5)
         self.assertTrue(args.ten_bit)
-        self.assertEqual(args.register, 0x10)
-        self.assertEqual(args.register_length, 2)
+        self.assertEqual(args.access_address, 0x10)
+        self.assertEqual(args.access_address_length, 2)
         self.assertEqual(args.length, 4)
         self.assertTrue(args.no_repeated_start)
         self.assertEqual(args.clock, 1000)
@@ -143,12 +143,12 @@ class CliParserTests(unittest.TestCase):
 
         defaults = self.parser.parse_args(
             ["i2c-read", "--slave", "0x49", "--length", "1"])
-        self.assertEqual(defaults.register, 0)
-        self.assertEqual(defaults.register_length, 1)
+        self.assertEqual(defaults.access_address, 0)
+        self.assertEqual(defaults.access_address_length, 1)
         self.assertFalse(defaults.ten_bit)
         self.assertFalse(defaults.no_repeated_start)
-        self.assertEqual(defaults.clock, 0)
-        self.assertEqual(defaults.timeout, 0)
+        self.assertEqual(defaults.clock, 100)
+        self.assertEqual(defaults.timeout, 1000)
         self.assertEqual(defaults.index, 0)
         self.assertIsNone(defaults.output)
 
@@ -170,24 +170,33 @@ class CliParserTests(unittest.TestCase):
     def test_cpp_i2c_commands_and_params(self):
         self.assertEqual(cli.CPP_COMMANDS["-i2c-write"], "i2c_write")
         self.assertEqual(cli.CPP_COMMANDS["-i2c-read"], "i2c_read")
-        for flag in ("-slave", "-register", "-reglen", "-len", "-clock", "-o",
-                     "-index"):
+        for flag in ("-slave", "-access-address", "-access-address-length",
+                     "-register", "-reglen", "-len", "-clock", "-o", "-index"):
             self.assertIn(flag, cli.CPP_VALUE_PARAMS)
         for text in ("-i2c-write", "-i2c-read", "-tenbit", "-no-rs",
-                     "-slave", "-register", "-reglen", "-len", "-clock", "-o",
+                     "-slave", "-access-address", "-access-address-length",
+                     "-register", "-reglen", "-len", "-clock", "-o",
                      I2C_EXTENSION_NOTICE):
             self.assertIn(text, cli.CPP_HELP)
         self.assertTrue(cli._first_is_cpp(["-i2c-write", "-slave", "0x49"]))
         self.assertTrue(cli._first_is_cpp(["-i2c-read", "-slave", "0x49", "-s", "1"]))
 
         params = cli._cpp_parse_params([
-            "-slave", "0x49", "-register", "0x10", "-reglen", "2",
+            "-slave", "0x49", "-access-address", "0x10", "-access-address-length", "2",
             "-len", "4", "-clock", "400", "-t", "250", "-o", "out.bin",
             "-tenbit", "-no-rs", "-data", "01 02",
         ])
         self.assertEqual(params["-slave"], "0x49")
-        self.assertEqual(params["-register"], "0x10")
-        self.assertEqual(params["-reglen"], "2")
+        self.assertEqual(params["-access-address"], "0x10")
+        self.assertEqual(params["-access-address-length"], "2")
+
+        legacy = cli._cpp_parse_params([
+            "-slave", "0x49", "-register", "0x11", "-reglen", "3",
+        ])
+        self.assertEqual(legacy["-access-address"], "0x11")
+        self.assertEqual(legacy["-access-address-length"], "3")
+        self.assertNotIn("-register", legacy)
+        self.assertNotIn("-reglen", legacy)
         self.assertEqual(params["-len"], "4")
         self.assertEqual(params["-clock"], "400")
         self.assertEqual(params["-t"], "250")
@@ -227,12 +236,13 @@ class CliParserTests(unittest.TestCase):
             ({"-slave": "0x80", "-clock": "3401", "-t": "60001"},
              "I2C slave address must be 0x00..0x7F "
              "(or 0x000..0x3FF with --ten-bit)"),
-            ({"-slave": "0x49", "-reglen": "5"},
-             "I2C register length must be 0..4"),
-            ({"-slave": "0x49", "-register": "0x100", "-reglen": "1", "-data": "01"},
-             "I2C register address does not fit in 1 byte(s)"),
-            ({"-slave": "0x49", "-register": "0x10000", "-reglen": "2"},
-             "I2C register address does not fit in 2 byte(s)"),
+            ({"-slave": "0x49", "-access-address-length": "5"},
+             "I2C access address length must be 0..4"),
+            ({"-slave": "0x49", "-access-address": "0x100", "-access-address-length": "1",
+              "-data": "01"},
+             "I2C access address does not fit in 1 byte(s)"),
+            ({"-slave": "0x49", "-access-address": "0x10000", "-access-address-length": "2"},
+             "I2C access address does not fit in 2 byte(s)"),
             ({"-slave": "0x49", "-clock": "3401"},
              "I2C clock must be 0..3400 kHz"),
             ({"-slave": "0x49", "-t": "60001"},

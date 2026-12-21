@@ -406,7 +406,7 @@ extern "C"
 		ATI2cStatusOk = 0,				 /**< Transfer completed successfully. */
 		ATI2cStatusInvalidParameter = 1, /**< Request fields are out of range or inconsistent. */
 		ATI2cStatusAddressNack = 2,		 /**< Slave did not acknowledge its address. */
-		ATI2cStatusRegisterNack = 3,	 /**< Slave did not acknowledge a register-prefix byte. */
+		ATI2cStatusAccessNack = 3,	 /**< Slave did not acknowledge an access-address prefix byte. */
 		ATI2cStatusDataNack = 4,		 /**< Slave did not acknowledge a write-data byte. */
 		ATI2cStatusTimeout = 5,			 /**< Bus, clock-stretch or host response timeout. */
 		ATI2cStatusBusError = 6,		 /**< Bus error (for example misplaced START/STOP). */
@@ -427,7 +427,7 @@ extern "C"
 	 *
 	 * A transfer is executed as one I2C transaction:
 	 * 1. START and the slave address with write direction.
-	 * 2. `m_registerLength` register-prefix bytes (most significant byte
+	 * 2. `m_accessAddressLength` access-address prefix bytes (most significant byte
 	 *    first), followed by `m_writeLength` data bytes from `m_writeData`.
 	 * 3. If `m_readLength` is non-zero, either a Repeated START (when
 	 *    ATI2cFlagRepeatedStart is set) or a STOP followed by a new START.
@@ -439,10 +439,11 @@ extern "C"
 	 *   or 10-bit 0x000..0x3FF when ATI2cFlagTenBitAddress is set. Device
 	 *   firmware adds the R/W bit and, for 10-bit addressing, uses the
 	 *   standard two-byte 11110xx address sequence.
-	 * - `m_registerAddress` is sent using its low `m_registerLength` bytes,
+	 * - `m_accessAddress` is sent using its low `m_accessAddressLength` bytes,
 	 *   most significant byte first. For example, length 2 with value
-	 *   0x1234 sends 0x12 then 0x34. Length 0 sends no register prefix and
-	 *   ignores `m_registerAddress`.
+	 *   0x1234 sends 0x12 then 0x34. Length 0 sends no access-address prefix
+	 *   and ignores `m_accessAddress`. The prefix is commonly a register,
+	 *   command, or memory address and applies to both reads and writes.
 	 * - `m_writeLength` is the number of bytes used from `m_writeData`
 	 *   (0..POWERWRITER_AT_I2C_PAGE_SIZE). The frame payload is
 	 *   `offsetof(S_ATCmdI2cTransfer, m_writeData) + m_writeLength` bytes;
@@ -464,7 +465,8 @@ extern "C"
 	 *   semantics. Firmware that does not use the index must accept and
 	 *   ignore it.
 	 * - ATI2cFlagRepeatedStart applies only when both a write phase and a
-	 *   read phase exist (for example a register read). It is ignored for a
+	 *   read phase exist (for example an access-address write followed by a
+	 *   read). It is ignored for a
 	 *   direct read with no write phase and for a write-only transfer.
 	 *
 	 * All multi-byte integer fields use the native little-endian layout of
@@ -474,8 +476,8 @@ extern "C"
 	{
 		uint32_t m_flags;							  /**< E_ATI2cTransferFlag bit mask. */
 		uint32_t m_slaveAddress;					  /**< Unshifted 7-bit or 10-bit slave address. */
-		uint32_t m_registerLength;					  /**< Register-prefix byte count, 0..4. */
-		uint32_t m_registerAddress;					  /**< Register-prefix value, sent MSB first. */
+		uint32_t m_accessAddressLength;				  /**< Access-address prefix byte count, 0..4. */
+		uint32_t m_accessAddress;					  /**< Access-address prefix value, sent MSB first. */
 		uint32_t m_writeLength;						  /**< Number of valid bytes in m_writeData, 0..256. */
 		uint32_t m_readLength;						  /**< Number of bytes to read, 0..256. */
 		uint32_t m_clockKhz;						  /**< Requested SCL frequency in kHz, 0 = default. */
@@ -490,7 +492,7 @@ extern "C"
 	 * @details Fixed-size payload of sizeof(S_ATCmdRspI2cTransfer) bytes.
 	 * - `m_status` is an E_ATI2cStatus wire value.
 	 * - `m_writeLength` is the number of request `m_writeData` bytes
-	 *   acknowledged by the slave. Register-prefix bytes are not counted.
+	 *   acknowledged by the slave. Access-address prefix bytes are not counted.
 	 *   It equals request `m_writeLength` when `m_status` is
 	 *   ATI2cStatusOk; on failure it is the number of complete write-data
 	 *   bytes acknowledged before the error.

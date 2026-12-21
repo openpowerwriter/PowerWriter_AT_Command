@@ -541,7 +541,7 @@ POWERWRITER_AT_API int powerwriter_at_bridge_factory_run_flash_fw(void *handle, 
 /* ------------------------------------------------------------------ */
 POWERWRITER_AT_API int powerwriter_at_bridge_i2c_write(
     void *handle, uint32_t flags, uint32_t slave_address,
-    uint32_t register_address, uint32_t register_length,
+    uint32_t access_address, uint32_t access_address_length,
     const uint8_t *data, uint32_t data_length,
     uint32_t clock_khz, uint32_t timeout_ms, uint32_t index, uint32_t *status)
 {
@@ -557,7 +557,7 @@ POWERWRITER_AT_API int powerwriter_at_bridge_i2c_write(
         return 0;
     }
     result = powerwriter_at_i2c_write(&CTX(handle)->ch, flags, slave_address,
-                                      register_address, register_length,
+                                      access_address, access_address_length,
                                       data, (size_t)data_length,
                                       clock_khz, timeout_ms, index, &value) ? 1 : 0;
     if (status)
@@ -569,7 +569,7 @@ POWERWRITER_AT_API int powerwriter_at_bridge_i2c_write(
 
 POWERWRITER_AT_API int powerwriter_at_bridge_i2c_read(
     void *handle, uint32_t flags, uint32_t slave_address,
-    uint32_t register_address, uint32_t register_length,
+    uint32_t access_address, uint32_t access_address_length,
     uint8_t *buffer, uint32_t buffer_size, uint32_t requested_length,
     uint32_t *actual_length, uint32_t clock_khz, uint32_t timeout_ms,
     uint32_t index, uint32_t *status)
@@ -591,7 +591,7 @@ POWERWRITER_AT_API int powerwriter_at_bridge_i2c_read(
         return 0;
     }
     result = powerwriter_at_i2c_read(&CTX(handle)->ch, flags, slave_address,
-                                     register_address, register_length,
+                                     access_address, access_address_length,
                                      buffer, (size_t)buffer_size,
                                      requested_length, &actual,
                                      clock_khz, timeout_ms, index, &value) ? 1 : 0;

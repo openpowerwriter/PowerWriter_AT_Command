@@ -196,8 +196,12 @@ POWERWRITER_AT_API int powerwriter_at_bridge_factory_run_flash_fw(void *handle, 
  * @param handle Bridge handle.
  * @param flags E_ATI2cTransferFlag bit mask.
  * @param slave_address Unshifted 7-bit/10-bit slave address.
- * @param register_address Register-prefix value (low register_length bytes sent MSB first).
- * @param register_length Register-prefix length, 0..4.
+ * @param access_address Access-address prefix value (for example a
+ *                       register, command, or memory address; used for
+ *                       reads and writes). Its low access_address_length
+ *                       bytes are sent MSB first.
+ * @param access_address_length Access-address prefix length in bytes,
+ *                              0..4.
  * @param data Write payload bytes; may be NULL when data_length is 0.
  * @param data_length Write payload length, 0..256.
  * @param clock_khz Requested SCL frequency in kHz, 0 = default (100 kHz).
@@ -209,7 +213,7 @@ POWERWRITER_AT_API int powerwriter_at_bridge_factory_run_flash_fw(void *handle, 
  */
 POWERWRITER_AT_API int powerwriter_at_bridge_i2c_write(
     void *handle, uint32_t flags, uint32_t slave_address,
-    uint32_t register_address, uint32_t register_length,
+    uint32_t access_address, uint32_t access_address_length,
     const uint8_t *data, uint32_t data_length,
     uint32_t clock_khz, uint32_t timeout_ms, uint32_t index,
     uint32_t *status);
@@ -220,8 +224,12 @@ POWERWRITER_AT_API int powerwriter_at_bridge_i2c_write(
  * @param handle Bridge handle.
  * @param flags E_ATI2cTransferFlag bit mask.
  * @param slave_address Unshifted 7-bit/10-bit slave address.
- * @param register_address Register-prefix value (low register_length bytes sent MSB first).
- * @param register_length Register-prefix length, 0..4.
+ * @param access_address Access-address prefix value (for example a
+ *                       register, command, or memory address; used for
+ *                       reads and writes). Its low access_address_length
+ *                       bytes are sent MSB first.
+ * @param access_address_length Access-address prefix length in bytes,
+ *                              0..4.
  * @param buffer Caller buffer receiving read bytes.
  * @param buffer_size Size of buffer in bytes; must be >= requested_length.
  * @param requested_length Number of bytes to read, 1..256.
@@ -235,7 +243,7 @@ POWERWRITER_AT_API int powerwriter_at_bridge_i2c_write(
  */
 POWERWRITER_AT_API int powerwriter_at_bridge_i2c_read(
     void *handle, uint32_t flags, uint32_t slave_address,
-    uint32_t register_address, uint32_t register_length,
+    uint32_t access_address, uint32_t access_address_length,
     uint8_t *buffer, uint32_t buffer_size, uint32_t requested_length,
     uint32_t *actual_length, uint32_t clock_khz, uint32_t timeout_ms,
     uint32_t index, uint32_t *status);

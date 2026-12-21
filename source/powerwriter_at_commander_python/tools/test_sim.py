@@ -56,11 +56,11 @@ CMD_SEND_UNKNOWN = 999
 FAILURES = []
 
 
-def make_i2c_request(slave, register=0, register_length=0, write_data=b"",
+def make_i2c_request(slave, access_address=0, access_address_length=0, write_data=b"",
                      read_length=0, flags=0, clock_khz=0, timeout_ms=0,
                      index=0):
     """Build an ATCmdI2cTransfer (501) request payload."""
-    header = struct.pack("<9I", flags, slave, register_length, register,
+    header = struct.pack("<9I", flags, slave, access_address_length, access_address,
                          len(write_data), read_length, clock_khz, timeout_ms,
                          index)
     return header + write_data
@@ -249,7 +249,7 @@ def main():
     # I2C pass-through extension: write and read the Renesas scratch register.
     with open_connection(address) as connection:
         request = make_i2c_request(
-            slave=0x49, register=0x10, register_length=1, write_data=b"\x5A",
+            slave=0x49, access_address=0x10, access_address_length=1, write_data=b"\x5A",
             index=0x12345678)
         connection.sendall(make_frame(CMD_I2C_TRANSFER, request))
         raw = read_raw(connection)
@@ -263,7 +263,7 @@ def main():
 
     with open_connection(address) as connection:
         request = make_i2c_request(
-            slave=0x49, register=0x10, register_length=1, read_length=1,
+            slave=0x49, access_address=0x10, access_address_length=1, read_length=1,
             flags=I2C_FLAG_REPEATED_START)
         connection.sendall(make_frame(CMD_I2C_TRANSFER, request))
         raw = read_raw(connection)
@@ -277,7 +277,7 @@ def main():
 
     with open_connection(address) as connection:
         request = make_i2c_request(
-            slave=0x21, register=0x10, register_length=1, write_data=b"\x01")
+            slave=0x21, access_address=0x10, access_address_length=1, write_data=b"\x01")
         connection.sendall(make_frame(CMD_I2C_TRANSFER, request))
         raw = read_raw(connection)
         frames, _ = split_frames(raw)
@@ -310,7 +310,7 @@ def main():
 
     with open_connection(address) as connection:
         request = make_i2c_request(
-            slave=0x49, register=0x10, register_length=1, read_length=2,
+            slave=0x49, access_address=0x10, access_address_length=1, read_length=2,
             flags=0x04)
         connection.sendall(make_frame(CMD_I2C_TRANSFER, request))
         raw = read_raw(connection)

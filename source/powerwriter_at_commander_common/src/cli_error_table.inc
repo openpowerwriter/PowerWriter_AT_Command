@@ -112,7 +112,7 @@ static const PowerWriterErrorEntry g_powerwriter_error_table[] = {
     {99, "ATErrorFwExceeded", "Firmware count exceeds the limit"},
     {100, "ATErrorI2cInvalidParameter", "Invalid I2C transfer parameter"},
     {101, "ATErrorI2cAddressNack", "I2C slave address was not acknowledged (NACK)"},
-    {102, "ATErrorI2cRegisterNack", "I2C register address was not acknowledged (NACK)"},
+    {102, "ATErrorI2cAccessNack", "I2C access address was not acknowledged (NACK)"},
     {103, "ATErrorI2cDataNack", "I2C write data was not acknowledged (NACK)"},
     {104, "ATErrorI2cBusError", "I2C bus error"},
     {105, "ATErrorI2cArbitrationLost", "I2C arbitration lost"},

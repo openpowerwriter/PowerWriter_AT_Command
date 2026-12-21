@@ -17,7 +17,7 @@ import {
   I2C_INDEX_DEFAULT,
   I2C_INDEX_MAX,
   I2C_PAGE_SIZE,
-  I2C_REGISTER_MAX_BYTES,
+  I2C_ACCESS_ADDRESS_MAX_BYTES,
   I2C_TIMEOUT_MAX_MS,
   I2cFlag,
   I2cStatus,
@@ -114,10 +114,10 @@ function formatFrameHex(data: Uint8Array): string {
 export interface I2cWriteOptions {
   /** Unshifted 7-bit (0x00..0x7F) or 10-bit (0x000..0x3FF) slave address. */
   slaveAddress: number;
-  /** Register-prefix value; its low `registerLength` bytes are sent MSB first. */
-  registerAddress?: number;
-  /** Register-prefix byte count, 0..4 (default 0). */
-  registerLength?: number;
+  /** Access-address prefix value; its low `accessAddressLength` bytes are sent MSB first. */
+  accessAddress?: number;
+  /** Access-address prefix byte count, 0..4 (default 0). */
+  accessAddressLength?: number;
   /** Select 10-bit slave addressing (default false). */
   tenBit?: boolean;
   /** Write-phase data bytes, 0..256. Empty data performs an address probe. */
@@ -137,17 +137,17 @@ export interface I2cWriteOptions {
 export interface I2cReadOptions {
   /** Unshifted 7-bit (0x00..0x7F) or 10-bit (0x000..0x3FF) slave address. */
   slaveAddress: number;
-  /** Register-prefix value; its low `registerLength` bytes are sent MSB first. */
-  registerAddress?: number;
-  /** Register-prefix byte count, 0..4 (default 0). */
-  registerLength?: number;
+  /** Access-address prefix value; its low `accessAddressLength` bytes are sent MSB first. */
+  accessAddress?: number;
+  /** Access-address prefix byte count, 0..4 (default 0). */
+  accessAddressLength?: number;
   /** Select 10-bit slave addressing (default false). */
   tenBit?: boolean;
   /** Number of bytes to read, 1..256. */
   readLength: number;
   /**
    * Use Repeated START between the write phase and the read phase.
-   * Defaults to true when a register prefix is present, false for a direct read.
+   * Defaults to true when an access-address prefix is present, false for a direct read.
    */
   repeatedStart?: boolean;
   /** SCL frequency in kHz, 0 selects the default 100 kHz. */
@@ -165,8 +165,8 @@ export interface I2cReadOptions {
 interface I2cTransferLimits {
   flags: number;
   slaveAddress: number;
-  registerAddress: number;
-  registerLength: number;
+  accessAddress: number;
+  accessAddressLength: number;
   writeLength: number;
   readLength: number;
   clockKhz: number;
@@ -207,15 +207,15 @@ function validateI2cLimits(limits: I2cTransferLimits): void {
   } else if (slaveAddress > I2C_7BIT_ADDRESS_MAX) {
     throw i2cInvalidParameter("7-bit I2C slave address must be 0x00..0x7F");
   }
-  const registerLength = requireI2cUnsignedInteger(limits.registerLength, "I2C register length");
-  if (registerLength > I2C_REGISTER_MAX_BYTES) {
-    throw i2cInvalidParameter(`I2C register length must be 0..${I2C_REGISTER_MAX_BYTES}`);
+  const accessAddressLength = requireI2cUnsignedInteger(limits.accessAddressLength, "I2C access address length");
+  if (accessAddressLength > I2C_ACCESS_ADDRESS_MAX_BYTES) {
+    throw i2cInvalidParameter(`I2C access address length must be 0..${I2C_ACCESS_ADDRESS_MAX_BYTES}`);
   }
-  const registerAddress = requireI2cUnsignedInteger(limits.registerAddress, "I2C register address");
-  if (registerLength > 0 && registerLength < I2C_REGISTER_MAX_BYTES) {
-    const maximum = 2 ** (registerLength * 8) - 1;
-    if (registerAddress > maximum) {
-      throw i2cInvalidParameter(`I2C register address does not fit in ${registerLength} byte(s)`);
+  const accessAddress = requireI2cUnsignedInteger(limits.accessAddress, "I2C access address");
+  if (accessAddressLength > 0 && accessAddressLength < I2C_ACCESS_ADDRESS_MAX_BYTES) {
+    const maximum = 2 ** (accessAddressLength * 8) - 1;
+    if (accessAddress > maximum) {
+      throw i2cInvalidParameter(`I2C access address does not fit in ${accessAddressLength} byte(s)`);
     }
   }
   const writeLength = requireI2cUnsignedInteger(limits.writeLength, "I2C write length");
@@ -774,8 +774,8 @@ export class PowerWriterClient {
     if (!(data instanceof Uint8Array)) {
       throw i2cInvalidParameter("I2C write data must be bytes");
     }
-    const registerAddress = options.registerAddress ?? 0;
-    const registerLength = options.registerLength ?? 0;
+    const accessAddress = options.accessAddress ?? 0;
+    const accessAddressLength = options.accessAddressLength ?? 0;
     const clockKhz = options.clockKhz ?? 0;
     const timeoutMs = options.timeoutMs ?? 0;
     const index = options.index ?? I2C_INDEX_DEFAULT;
@@ -783,8 +783,8 @@ export class PowerWriterClient {
     validateI2cLimits({
       flags,
       slaveAddress: options.slaveAddress,
-      registerAddress,
-      registerLength,
+      accessAddress,
+      accessAddressLength,
       writeLength: data.length,
       readLength: 0,
       clockKhz,
@@ -794,8 +794,8 @@ export class PowerWriterClient {
     const response = await this.i2cTransfer({
       flags,
       slaveAddress: options.slaveAddress,
-      registerLength,
-      registerAddress,
+      accessAddressLength,
+      accessAddress,
       writeLength: data.length,
       readLength: 0,
       clockKhz,
@@ -804,8 +804,8 @@ export class PowerWriterClient {
       writeData: data,
     });
     this.info(
-      `I2C write: slave=${hexValue(options.slaveAddress)} register=${hexValue(registerAddress)} ` +
-      `(${registerLength} byte(s)) data=${response.writeLength} byte(s) index=${hexValue(index)}`,
+      `I2C write: slave=${hexValue(options.slaveAddress)} access-address=${hexValue(accessAddress)} ` +
+      `access-address-length=${accessAddressLength} data=${response.writeLength} byte(s) index=${hexValue(index)}`,
     );
     return response.writeLength;
   }
@@ -816,8 +816,8 @@ export class PowerWriterClient {
    * @returns The read bytes; the length equals `options.readLength` on success.
    */
   async i2cRead(options: I2cReadOptions): Promise<Uint8Array> {
-    const registerAddress = options.registerAddress ?? 0;
-    const registerLength = options.registerLength ?? 0;
+    const accessAddress = options.accessAddress ?? 0;
+    const accessAddressLength = options.accessAddressLength ?? 0;
     const clockKhz = options.clockKhz ?? 0;
     const timeoutMs = options.timeoutMs ?? 0;
     const index = options.index ?? I2C_INDEX_DEFAULT;
@@ -825,14 +825,14 @@ export class PowerWriterClient {
     if (!Number.isInteger(readLength) || readLength < 1 || readLength > I2C_PAGE_SIZE) {
       throw i2cInvalidParameter(`I2C read length must be 1..${I2C_PAGE_SIZE}`);
     }
-    const repeatedStart = options.repeatedStart ?? registerLength > 0;
+    const repeatedStart = options.repeatedStart ?? accessAddressLength > 0;
     let flags: number = options.tenBit ? I2cFlag.TenBitAddress : I2cFlag.None;
     if (repeatedStart) flags |= I2cFlag.RepeatedStart;
     validateI2cLimits({
       flags,
       slaveAddress: options.slaveAddress,
-      registerAddress,
-      registerLength,
+      accessAddress,
+      accessAddressLength,
       writeLength: 0,
       readLength,
       clockKhz,
@@ -842,8 +842,8 @@ export class PowerWriterClient {
     const response = await this.i2cTransfer({
       flags,
       slaveAddress: options.slaveAddress,
-      registerLength,
-      registerAddress,
+      accessAddressLength,
+      accessAddress,
       writeLength: 0,
       readLength,
       clockKhz,
@@ -852,8 +852,8 @@ export class PowerWriterClient {
       writeData: new Uint8Array(0),
     });
     this.info(
-      `I2C read: slave=${hexValue(options.slaveAddress)} register=${hexValue(registerAddress)} ` +
-      `(${registerLength} byte(s)) read=${response.readLength} byte(s) index=${hexValue(index)}`,
+      `I2C read: slave=${hexValue(options.slaveAddress)} access-address=${hexValue(accessAddress)} ` +
+      `access-address-length=${accessAddressLength} read=${response.readLength} byte(s) index=${hexValue(index)}`,
     );
     return response.readData;
   }

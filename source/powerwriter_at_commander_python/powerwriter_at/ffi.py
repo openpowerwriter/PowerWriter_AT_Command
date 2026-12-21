@@ -863,8 +863,8 @@ class Bridge:
         self,
         flags: int,
         slave_address: int,
-        register_address: int,
-        register_length: int,
+        access_address: int,
+        access_address_length: int,
         data: bytes,
         clock_khz: int = 0,
         timeout_ms: int = 0,
@@ -877,7 +877,7 @@ class Bridge:
         status = c_uint32(0)
         ok = self.library.powerwriter_at_bridge_i2c_write(
             self._handle, int(flags), int(slave_address),
-            int(register_address), int(register_length),
+            int(access_address), int(access_address_length),
             buf, len(payload), int(clock_khz), int(timeout_ms), int(index),
             byref(status),
         )
@@ -889,8 +889,8 @@ class Bridge:
         self,
         flags: int,
         slave_address: int,
-        register_address: int,
-        register_length: int,
+        access_address: int,
+        access_address_length: int,
         requested_length: int,
         clock_khz: int = 0,
         timeout_ms: int = 0,
@@ -908,7 +908,7 @@ class Bridge:
         status = c_uint32(0)
         ok = self.library.powerwriter_at_bridge_i2c_read(
             self._handle, int(flags), int(slave_address),
-            int(register_address), int(register_length),
+            int(access_address), int(access_address_length),
             buffer, int(requested_length), int(requested_length),
             byref(actual), int(clock_khz), int(timeout_ms), int(index),
             byref(status),

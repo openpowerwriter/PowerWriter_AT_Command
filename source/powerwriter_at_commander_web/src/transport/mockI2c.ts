@@ -2,9 +2,9 @@
  * Software I2C bus and slaves used by the demo/mock transport.
  *
  * The models mirror powerwriter_at_commander_python/tools/renesas_i2c_sim.py
- * at the register/transaction level:
+ * at the access-address/transaction level:
  * - MockI2cBus validates ATCmdI2cTransfer requests with the same field rules
- *   as the firmware, emulates 7-bit/10-bit addressing, register/data NACK,
+ *   as the firmware, emulates 7-bit/10-bit addressing, access-address/data NACK,
  *   Repeated START versus STOP+START, address NACK for unknown slaves and
  *   clock/feature support checks.
  * - MockRegisterI2cSlave is a conventional register/memory slave with an
@@ -27,7 +27,7 @@ import {
   I2C_DEFAULT_TIMEOUT_MS,
   I2C_INDEX_MAX,
   I2C_PAGE_SIZE,
-  I2C_REGISTER_MAX_BYTES,
+  I2C_ACCESS_ADDRESS_MAX_BYTES,
   I2C_TIMEOUT_MAX_MS,
   I2cFlag,
   I2cStatus,
@@ -95,7 +95,7 @@ export class MockI2cSlave {
     /* stateless by default */
   }
 
-  /** Handle one write-phase byte (register-prefix and data bytes alike). */
+  /** Handle one write-phase byte (access-address prefix and data bytes alike). */
   writeByte(_index: number, _value: number): void {
     /* no-op by default */
   }
@@ -116,7 +116,7 @@ export class MockRegisterI2cSlave extends MockI2cSlave {
   readonly memory: Uint8Array;
   readonly memorySize: number;
   readonly addressWidth: number;
-  /** All write-phase bytes seen on the bus (register prefix and data). */
+  /** All write-phase bytes seen on the bus (access-address prefix and data). */
   readonly writes: number[] = [];
   registerPointer = 0;
   private addressBytes: number[] = [];
@@ -429,7 +429,7 @@ export interface MockI2cBusOptions {
 export type MockI2cTraceEntry =
   | { type: "config"; clockKhz: number; timeoutMs: number; index: number }
   | { type: "addressNack"; slaveAddress: number }
-  | { type: "write"; role: "register" | "data"; value: number; acknowledged: boolean; index: number }
+  | { type: "write"; role: "access" | "data"; value: number; acknowledged: boolean; index: number }
   | { type: "read"; value: number; acknowledged: boolean; index: number }
   | { type: "repeatedStart" }
   | { type: "stop" };
@@ -490,10 +490,10 @@ export class MockI2cBus {
       return finish(I2cStatus.InvalidParameter);
     }
     if (!this.enabled) return finish(I2cStatus.NotSupported);
-    const { flags, slaveAddress, registerLength, registerAddress, writeLength, readLength } = request;
+    const { flags, slaveAddress, accessAddressLength, accessAddress, writeLength, readLength } = request;
     if (
-      !isUint32(flags) || !isUint32(slaveAddress) || !isUint32(registerLength) ||
-      !isUint32(registerAddress) || !isUint32(writeLength) || !isUint32(readLength) ||
+      !isUint32(flags) || !isUint32(slaveAddress) || !isUint32(accessAddressLength) ||
+      !isUint32(accessAddress) || !isUint32(writeLength) || !isUint32(readLength) ||
       !isUint32(request.clockKhz) || !isUint32(request.timeoutMs)
     ) {
       return finish(I2cStatus.InvalidParameter);
@@ -507,10 +507,10 @@ export class MockI2cBus {
     } else if (slaveAddress > I2C_7BIT_ADDRESS_MAX) {
       return finish(I2cStatus.InvalidParameter);
     }
-    if (registerLength > I2C_REGISTER_MAX_BYTES) return finish(I2cStatus.InvalidParameter);
-    if (registerLength > 0 && registerLength < I2C_REGISTER_MAX_BYTES) {
-      const maximum = 2 ** (registerLength * 8) - 1;
-      if (registerAddress > maximum) return finish(I2cStatus.InvalidParameter);
+    if (accessAddressLength > I2C_ACCESS_ADDRESS_MAX_BYTES) return finish(I2cStatus.InvalidParameter);
+    if (accessAddressLength > 0 && accessAddressLength < I2C_ACCESS_ADDRESS_MAX_BYTES) {
+      const maximum = 2 ** (accessAddressLength * 8) - 1;
+      if (accessAddress > maximum) return finish(I2cStatus.InvalidParameter);
     }
     if (writeLength > I2C_PAGE_SIZE || readLength > I2C_PAGE_SIZE) {
       return finish(I2cStatus.InvalidParameter);
@@ -524,13 +524,13 @@ export class MockI2cBus {
     const effectiveTimeoutMs = request.timeoutMs || I2C_DEFAULT_TIMEOUT_MS;
     if (effectiveClock > this.maxClockKhz) return finish(I2cStatus.NotSupported);
 
-    const prefix = new Uint8Array(registerLength);
-    for (let index = 0; index < registerLength; index += 1) {
-      prefix[index] = (registerAddress >>> (8 * (registerLength - 1 - index))) & 0xff;
+    const prefix = new Uint8Array(accessAddressLength);
+    for (let index = 0; index < accessAddressLength; index += 1) {
+      prefix[index] = (accessAddress >>> (8 * (accessAddressLength - 1 - index))) & 0xff;
     }
-    const combined = new Uint8Array(registerLength + writeLength);
+    const combined = new Uint8Array(accessAddressLength + writeLength);
     combined.set(prefix, 0);
-    combined.set(request.writeData.subarray(0, writeLength), registerLength);
+    combined.set(request.writeData.subarray(0, writeLength), accessAddressLength);
     const writePhase = combined.length > 0 || readLength === 0;
     if (readLength > 0 && writePhase && repeatedStart && !this.supportRepeatedStart) {
       return finish(I2cStatus.NotSupported);
@@ -552,8 +552,8 @@ export class MockI2cBus {
     if (writePhase) {
       slave.startWrite();
       for (let index = 0; index < combined.length; index += 1) {
-        const isRegisterByte = index < registerLength;
-        const role = isRegisterByte ? "register" : "data";
+        const isAccessByte = index < accessAddressLength;
+        const role = isAccessByte ? "access" : "data";
         if (slave.nackWriteIndex === index) {
           trace.push({
             type: "write",
@@ -565,13 +565,13 @@ export class MockI2cBus {
           slave.stop();
           trace.push({ type: "stop" });
           return finish(
-            isRegisterByte ? I2cStatus.RegisterNack : I2cStatus.DataNack,
+            isAccessByte ? I2cStatus.AccessNack : I2cStatus.DataNack,
             acknowledgmentCount,
           );
         }
         slave.writeByte(index, combined[index]);
         trace.push({ type: "write", role, value: combined[index], acknowledged: true, index });
-        if (!isRegisterByte) acknowledgmentCount += 1;
+        if (!isAccessByte) acknowledgmentCount += 1;
       }
     }
 

@@ -55,7 +55,9 @@ describe("I2C panel", () => {
     expect(html).toContain(t(I2C_EXTENSION_NOTICE));
     expect(html).toContain("Bus parameters");
     expect(html).toContain('value="0x49"');
-    expect(html).toContain('value="0x10"');
+    expect(html).toContain('value="0x00"');
+    expect(html).toContain('value="100"');
+    expect(html).toContain('value="1000"');
     expect(html).toContain("Repeated START (read)");
     expect(html).toContain("Not read yet");
     expect(html).toContain("<textarea");

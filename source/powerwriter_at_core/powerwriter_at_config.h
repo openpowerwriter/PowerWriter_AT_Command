@@ -69,8 +69,12 @@ static  uint8_t m_at_encrypt_iv_[] = { 0x4b, 0xfe, 0xb6, 0x18, 0xb2, 0xf1, 0xf1,
 /* ------------------------------------------------------------------------- */
 /** @brief Maximum I2C write-data or read-data bytes per transfer. */
 #define POWERWRITER_AT_I2C_PAGE_SIZE 256
-/** @brief Maximum register-prefix length in bytes. */
-#define POWERWRITER_AT_I2C_REGISTER_MAX_BYTES 4
+/** @brief Maximum access-address prefix length in bytes. */
+#define POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES 4
+/** @brief Access-address prefix value used when a request omits it. */
+#define POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS 0u
+/** @brief Access-address prefix byte count used when a request omits it. */
+#define POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS_LENGTH 1u
 /** @brief Standard I2C maximum SCL clock in kHz (Hs-mode, 3.4 MHz). */
 #define POWERWRITER_AT_I2C_CLOCK_MAX_KHZ 3400
 /** @brief SCL clock in kHz used when the request clock is 0. */

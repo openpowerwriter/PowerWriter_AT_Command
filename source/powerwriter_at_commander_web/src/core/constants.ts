@@ -200,15 +200,19 @@ export const BarcodeProgramTypeLabels: Record<number, string> = {
 
 /** Maximum write-data or read bytes in one I2C pass-through transfer. */
 export const I2C_PAGE_SIZE = 256;
-/** Maximum register-prefix length in bytes. */
-export const I2C_REGISTER_MAX_BYTES = 4;
+/** Maximum access-address prefix length in bytes. */
+export const I2C_ACCESS_ADDRESS_MAX_BYTES = 4;
+/** Default access-address prefix value used when omitted. */
+export const I2C_DEFAULT_ACCESS_ADDRESS = 0;
+/** Default access-address prefix byte count used when omitted. */
+export const I2C_DEFAULT_ACCESS_ADDRESS_LENGTH = 1;
 /** Maximum supported I2C SCL frequency in kHz (Hs-mode). */
 export const I2C_CLOCK_MAX_KHZ = 3400;
-/** I2C SCL frequency in kHz used when the request selects 0. */
+/** Default I2C SCL frequency in kHz (also used when the request selects 0). */
 export const I2C_DEFAULT_CLOCK_KHZ = 100;
 /** Maximum device-side I2C bus timeout in milliseconds. */
 export const I2C_TIMEOUT_MAX_MS = 60000;
-/** Device-side I2C bus timeout in milliseconds used when the request selects 0. */
+/** Default device-side I2C bus timeout in ms (also used when the request selects 0). */
 export const I2C_DEFAULT_TIMEOUT_MS = 1000;
 /** Default device-side auxiliary I2C index (passed to firmware only). */
 export const I2C_INDEX_DEFAULT = 0;
@@ -237,7 +241,7 @@ export const I2cStatus = {
   Ok: 0,
   InvalidParameter: 1,
   AddressNack: 2,
-  RegisterNack: 3,
+  AccessNack: 3,
   DataNack: 4,
   Timeout: 5,
   BusError: 6,

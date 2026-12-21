@@ -79,8 +79,8 @@ std::vector<SerialPortItem> powerwriter_list_ports();
 struct PowerWriterI2cState {
     bool prepared = false;           /**< Whether precheck populated this state. */
     int64_t slave_address = 0;       /**< Unshifted 7-bit or 10-bit slave address. */
-    int64_t register_address = 0;    /**< Register-prefix value. */
-    int64_t register_length = 1;     /**< Register-prefix byte count, 0..4. */
+    int64_t access_address = 0;    /**< Access-address prefix value. */
+    int64_t access_address_length = 1;     /**< Access-address prefix byte count, 0..4. */
     int64_t clock_khz = 0;           /**< Requested SCL clock in kHz (0 = default). */
     int64_t timeout_ms = 0;          /**< Requested bus timeout in ms (0 = default). */
     int64_t index = 0;               /**< Device-side auxiliary index, 0..0xFFFFFFFF. */

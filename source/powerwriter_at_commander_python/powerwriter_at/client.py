@@ -33,7 +33,7 @@ from .constants import (
     POWERWRITER_AT_I2C_CLOCK_MAX_KHZ,
     POWERWRITER_AT_I2C_INDEX_MAX,
     POWERWRITER_AT_I2C_PAGE_SIZE,
-    POWERWRITER_AT_I2C_REGISTER_MAX_BYTES,
+    POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES,
     POWERWRITER_AT_I2C_TIMEOUT_MAX_MS,
     PW_AT_DEFAULT_BAUDRATE,
     PW_MAX_FILE_NAME,
@@ -638,8 +638,8 @@ class PowerWriterAT:
     def _validate_i2c_options(
         flags: int,
         slave_address: int,
-        register_address: int,
-        register_length: int,
+        access_address: int,
+        access_address_length: int,
         clock_khz: int,
         timeout_ms: int,
         read_transfer: bool,
@@ -648,8 +648,8 @@ class PowerWriterAT:
         """Validate I2C parameters using the same limits as the C core."""
         flags = int(flags)
         slave_address = int(slave_address)
-        register_address = int(register_address)
-        register_length = int(register_length)
+        access_address = int(access_address)
+        access_address_length = int(access_address_length)
         clock_khz = int(clock_khz)
         timeout_ms = int(timeout_ms)
         index = int(index)
@@ -670,16 +670,16 @@ class PowerWriterAT:
         elif not 0 <= slave_address <= 0x7F:
             raise PowerWriterATError(
                 ATError.SIZE, "7-bit I2C slave address must be 0x00..0x7F")
-        if not 0 <= register_length <= POWERWRITER_AT_I2C_REGISTER_MAX_BYTES:
+        if not 0 <= access_address_length <= POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES:
             raise PowerWriterATError(
-                ATError.SIZE, "I2C register length must be 0..%d"
-                % POWERWRITER_AT_I2C_REGISTER_MAX_BYTES)
-        if register_length > 0:
-            maximum = (1 << (register_length * 8)) - 1
-            if not 0 <= register_address <= maximum:
+                ATError.SIZE, "I2C access address length must be 0..%d"
+                % POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES)
+        if access_address_length > 0:
+            maximum = (1 << (access_address_length * 8)) - 1
+            if not 0 <= access_address <= maximum:
                 raise PowerWriterATError(
-                    ATError.SIZE, "I2C register address does not fit in %d byte(s)"
-                    % register_length)
+                    ATError.SIZE, "I2C access address does not fit in %d byte(s)"
+                    % access_address_length)
         if not 0 <= clock_khz <= POWERWRITER_AT_I2C_CLOCK_MAX_KHZ:
             raise PowerWriterATError(
                 ATError.SIZE, "I2C clock must be 0..%d kHz"
@@ -693,8 +693,8 @@ class PowerWriterAT:
         self,
         slave_address: int,
         data: bytes = b"",
-        register_address: int = 0,
-        register_length: int = 0,
+        access_address: int = 0,
+        access_address_length: int = 0,
         flags: int = 0,
         clock_khz: int = 0,
         timeout_ms: int = 0,
@@ -703,9 +703,11 @@ class PowerWriterAT:
         """Write bytes to an I2C slave (extension command, chip-specific).
 
         Sends START, the slave address with write direction, the optional
-        register prefix (``register_length`` low bytes of ``register_address``
-        most significant byte first), then ``data`` and STOP. An empty
-        ``data`` with ``register_length == 0`` performs an address-only probe.
+        access-address prefix (the low ``access_address_length`` bytes of
+        ``access_address``, most significant byte first; commonly a register,
+        command, or memory address and used for both reads and writes), then
+        ``data`` and STOP. An empty
+        ``data`` with ``access_address_length == 0`` performs an address-only probe.
 
         ``index`` is a device-side auxiliary index (0..0xFFFFFFFF, default 0)
         passed to PowerWriter firmware only; it is never sent to the I2C slave.
@@ -720,14 +722,14 @@ class PowerWriterAT:
                 ATError.SIZE, "I2C write data must be at most %d bytes"
                 % POWERWRITER_AT_I2C_PAGE_SIZE)
         self._validate_i2c_options(
-            flags, slave_address, register_address, register_length,
+            flags, slave_address, access_address, access_address_length,
             clock_khz, timeout_ms, False, index)
         with self._op_lock:
             self._require_open()
             try:
                 self._bridge.i2c_write(
-                    int(flags), int(slave_address), int(register_address),
-                    int(register_length), payload, int(clock_khz), int(timeout_ms),
+                    int(flags), int(slave_address), int(access_address),
+                    int(access_address_length), payload, int(clock_khz), int(timeout_ms),
                     int(index))
             except PowerWriterI2cError as exc:
                 raise PowerWriterI2cError(
@@ -735,16 +737,16 @@ class PowerWriterAT:
                     "i2c write failed: %s" % describe_error(exc.code)) from exc
             self._log(
                 "info",
-                "I2C write: slave=0x%X register=0x%X (%d byte(s)) data=%d byte(s) index=0x%X"
-                % (int(slave_address), int(register_address),
-                   int(register_length), len(payload), int(index)))
+                "I2C write: slave=0x%X access-address=0x%X access-address-length=%d data=%d byte(s) index=0x%X"
+                % (int(slave_address), int(access_address),
+                   int(access_address_length), len(payload), int(index)))
 
     def i2c_read(
         self,
         slave_address: int,
         length: int,
-        register_address: int = 0,
-        register_length: int = 0,
+        access_address: int = 0,
+        access_address_length: int = 0,
         flags: Optional[int] = None,
         clock_khz: int = 0,
         timeout_ms: int = 0,
@@ -752,8 +754,8 @@ class PowerWriterAT:
     ) -> bytes:
         """Read bytes from an I2C slave (extension command, chip-specific).
 
-        ``flags=None`` selects Repeated START when a register prefix is used
-        (``register_length > 0``) and no flag for a direct read. Pass an
+        ``flags=None`` selects Repeated START when an access-address prefix
+        is used (``access_address_length > 0``) and no flag for a direct read. Pass an
         explicit ``I2cFlag`` value to override.
 
         ``index`` is a device-side auxiliary index (0..0xFFFFFFFF, default 0)
@@ -769,16 +771,16 @@ class PowerWriterAT:
                 % POWERWRITER_AT_I2C_PAGE_SIZE)
         if flags is None:
             flags = (int(I2cFlag.REPEATED_START)
-                     if int(register_length) > 0 else 0)
+                     if int(access_address_length) > 0 else 0)
         self._validate_i2c_options(
-            flags, slave_address, register_address, register_length,
+            flags, slave_address, access_address, access_address_length,
             clock_khz, timeout_ms, True, index)
         with self._op_lock:
             self._require_open()
             try:
                 result = self._bridge.i2c_read(
-                    int(flags), int(slave_address), int(register_address),
-                    int(register_length), length, int(clock_khz), int(timeout_ms),
+                    int(flags), int(slave_address), int(access_address),
+                    int(access_address_length), length, int(clock_khz), int(timeout_ms),
                     int(index))
             except PowerWriterI2cError as exc:
                 raise PowerWriterI2cError(
@@ -786,7 +788,7 @@ class PowerWriterAT:
                     "i2c read failed: %s" % describe_error(exc.code)) from exc
             self._log(
                 "info",
-                "I2C read: slave=0x%X register=0x%X (%d byte(s)) read=%d byte(s) index=0x%X"
-                % (int(slave_address), int(register_address),
-                   int(register_length), len(result.data), int(index)))
+                "I2C read: slave=0x%X access-address=0x%X access-address-length=%d read=%d byte(s) index=0x%X"
+                % (int(slave_address), int(access_address),
+                   int(access_address_length), len(result.data), int(index)))
             return result.data
