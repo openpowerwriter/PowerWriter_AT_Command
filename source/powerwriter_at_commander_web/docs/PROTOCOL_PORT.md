@@ -106,8 +106,10 @@ host wait timeout is 5000 ms + effective bus timeout. A device that does not imp
 
 The web UI exposes this as the **I2C** sidebar tab (`?tab=i2c` deep link): a warning banner, shared
 parameters (slave address, 10-bit, access address, access address length, clock kHz, timeout ms, device-side
-index, Repeated START), hex write-data input / binary file load / optional write length / Write, read length /
-Read, hex dump buffer (address/hex/ASCII), and save read data binary. Index accepts the full unsigned
+index, Repeated START), hex write-data input / sliding read-only write buffer (256-byte pages with address/hex/ASCII) /
+binary file load / optional write length / Write, read length / Read, hex dump buffer (address/hex/ASCII), and save
+read data binary. Loaded files are sent as sequential 256-byte write transactions with the same I2C parameters; the
+last page uses the actual remaining length. Index accepts the full unsigned
 32-bit range 0..0xFFFFFFFF (decimal or `0x` hex) and is passed to both write and read requests; it is
 shown in logs/status without affecting the I2C transaction. Operations are disabled while disconnected or busy; errors appear in the UI
 and log. Demo mode (`?demo=1`) only verifies UI/protocol flow, not real hardware behavior.
@@ -128,6 +130,7 @@ The device-side firmware contract, complete status/error tables, response exampl
 `tests/i2c.test.ts` covers the 501/502 request/response codecs (including the 36-byte header and
 `m_index` at offset 32), `index` range validation and defaulting, status/error mapping, mock-device I2C
 transfers (plaintext and encrypted), Renesas OTP flows, and checks that the device-side index is traced
-but never forwarded to simulated slaves. `tests/i2cPanel.test.ts` smoke-tests the I2C page rendering.
+but never forwarded to simulated slaves. `tests/i2cPanel.test.ts` smoke-tests the I2C page rendering and verifies
+256-byte page splitting and sequential paged writes with shared I2C parameters.
 
 The remaining hardware-dependent operations still require validation on each supported PowerWriter model and firmware version.

@@ -79,9 +79,15 @@ Page layout (one unified read/write page):
   index on a one-to-many / multi-channel programmer; device-defined semantics; default 0). It is not
   sent to the I2C slave and does not change the I2C transaction. Firmware that does not use it ignores
   it. The same value is used for Write and Read; out-of-range values are rejected with a parameter error.
-- **Write area**: hex data input, load binary file, optional write length, **Write** button.
-  With no write data: access address length 1 (default) writes the access-address prefix only; access address length 0
-  performs an address probe.
+- **Write area**: hex data input, read-only **Write buffer**, load binary file, optional write length, **Write** button.
+  The write buffer uses the same address / hex / ASCII dump format as the read output and shows a sliding 256-byte
+  page window (browse with the `<` / `>` buttons or the slider; the address column shows the current page offset in
+  the full input). Large files stay in memory and only the current page is rendered.
+  Direct hex input is limited to 256 bytes per write. When writing a loaded file, data is sent in 256-byte pages in
+  order with the same I2C parameters for every page; the last page sends only the actual remaining bytes. Leave the
+  write length empty to send the whole loaded file, or enter 0..file size to send that many leading bytes.
+  Direct input and file load replace each other as the active data source. With no write data: access address length
+  1 (default) writes the access-address prefix only; access address length 0 performs an address probe.
 - **Read area**: read length (1..256), **Read** button, hex dump buffer (address / hex / ASCII columns),
   and a button to save the read data as a binary file.
 - **File load/save**: binary files are loaded through the browser file picker (the page has no arbitrary
@@ -110,8 +116,10 @@ Example: write 4 bytes and read them back
 
 Limitations and notes:
 
-- At most 256 bytes per read/write call (up to 4 access-address prefix bytes plus 256 data bytes); the page does
-  not split larger transfers automatically.
+- One protocol transfer (one 501 command) carries at most 256 bytes (up to 4 access-address prefix bytes plus 256
+  data bytes). The page splits a loaded file into 256-byte pages automatically and sends the last page with its actual
+  remaining length; each page reuses the same I2C parameters and does not auto-increment the access address. Direct
+  hex input and read operations still send a single 256-byte transfer and do not split automatically.
 - Writes take effect on the I2C bus immediately with no confirmation.
 - `Index` is device-side metadata for the PowerWriter firmware; it is never transmitted to the I2C slave.
 - Only specific devices/firmware support the extension; not guaranteed on all devices.
@@ -129,8 +137,9 @@ The log dock is fixed at the bottom of the right content area and stays visible 
 - The browser and a native GUI/CLI cannot use the same serial port simultaneously.
 - Multiple devices with the same VID/PID require user selection.
 - Destructive operations must be confirmed.
-- The I2C pass-through extension is available only on specific device firmware; one call is limited to
-  256 bytes (no automatic chunking) and writes take effect immediately.
+- The I2C pass-through extension is available only on specific device firmware; one protocol transfer is limited to
+  256 bytes, loaded files are sent automatically in 256-byte pages, direct input and reads are not split, and writes
+  take effect immediately.
 
 ## Demo mode
 

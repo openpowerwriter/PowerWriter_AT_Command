@@ -20,6 +20,7 @@ import {
   describeI2cStatus,
 } from "../core/errors";
 import { parseHexSequence } from "../core/hex";
+import { writeI2cInPages } from "../core/i2cPaging";
 import type { WriterState } from "../usePowerWriter";
 import { useI18n } from "../i18n-react";
 import {
@@ -61,6 +62,7 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
   const [writeText, setWriteText] = useState("");
   const [writeFile, setWriteFile] = useState<{ name: string; data: Uint8Array } | null>(null);
   const [writeLengthText, setWriteLengthText] = useState("");
+  const [writePage, setWritePage] = useState(0);
   const [writeStatus, setWriteStatus] = useState("");
   const [writeError, setWriteError] = useState("");
 
@@ -142,16 +144,31 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
   let writeLengthError = "";
   if (writeLengthText.trim()) {
     const parsed = parseNumber(writeLengthText, Number.NaN);
-    if (!Number.isInteger(parsed) || parsed < 0 || parsed > I2C_PAGE_SIZE) {
+    if (writeFile) {
+      if (!Number.isInteger(parsed) || parsed < 0 || parsed > writeSourceData.length) {
+        writeLengthError = t("Write length must be 0..%d").replace("%d", String(writeSourceData.length));
+      } else {
+        writeLengthValue = parsed;
+      }
+    } else if (!Number.isInteger(parsed) || parsed < 0 || parsed > I2C_PAGE_SIZE) {
       writeLengthError = t("Write length must be 0..256");
     } else if (parsed > writeSourceData.length) {
       writeLengthError = t("Write length exceeds the available data");
     } else {
       writeLengthValue = parsed;
     }
-  } else if (writeSourceData.length > I2C_PAGE_SIZE) {
+  } else if (!writeFile && writeSourceData.length > I2C_PAGE_SIZE) {
     writeLengthError = t("Write data exceeds 256 bytes; set a write length of 0..256");
   }
+
+  const writePageCount = Math.max(1, Math.ceil(writeSourceData.length / I2C_PAGE_SIZE));
+  const writeCurrentPage = Math.min(Math.max(writePage, 0), writePageCount - 1);
+  const writeBufferStart = writeCurrentPage * I2C_PAGE_SIZE;
+  const writeBufferPage = writeSourceData.subarray(
+    writeBufferStart, writeBufferStart + I2C_PAGE_SIZE);
+  const writePageLabel = t("Page %d / %d")
+    .replace("%d", String(writeCurrentPage + 1))
+    .replace("%d", String(writePageCount));
 
   const readLengthValue = parseNumber(readLengthText, Number.NaN);
   const readLengthError = !Number.isInteger(readLengthValue) || readLengthValue < 1 || readLengthValue > I2C_PAGE_SIZE
@@ -170,6 +187,7 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
     try {
       const data = new Uint8Array(await file.arrayBuffer());
       setWriteFile({ name: file.name, data });
+      setWritePage(0);
       writer.appendLog("info", `${file.name} · ${data.length} ${t("Bytes")}`);
     } catch (error) {
       setWriteError(error instanceof Error ? error.message : String(error));
@@ -188,16 +206,15 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
       t("Writing..."),
       async (client) => {
         try {
-          return await client.i2cWrite({
+          return await writeI2cInPages(client, {
             slaveAddress: slaveAddressValue,
             accessAddress: accessAddressValue,
             accessAddressLength: accessAddressLengthValue,
             tenBit,
-            data: payload,
             clockKhz: clockKhzValue,
             timeoutMs: timeoutMsValue,
             index: indexValue,
-          });
+          }, payload);
         } catch (error) {
           setWriteError(describeI2cFailure(error, t));
           throw error;
@@ -382,6 +399,7 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
                 value={writeText}
                 onChange={(event) => {
                   setWriteText(event.target.value);
+                  setWritePage(0);
                   if (writeFile) setWriteFile(null);
                 }}
                 placeholder="01 02 03 04"
@@ -399,6 +417,46 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
               </span>
             </div>
 
+            <Field
+              label={t("Write buffer:")}
+              hint={t("Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.")}
+            >
+              <div className="i2c-pager">
+                <Button
+                  variant="small"
+                  onClick={() => setWritePage(Math.max(0, writeCurrentPage - 1))}
+                  disabled={writePageCount <= 1 || writeCurrentPage === 0}
+                  title={t("Previous page")}
+                >
+                  {"<"}
+                </Button>
+                <input
+                  className="i2c-page-slider"
+                  type="range"
+                  min={0}
+                  max={Math.max(0, writePageCount - 1)}
+                  value={writeCurrentPage}
+                  onChange={(event) => setWritePage(Number(event.target.value))}
+                  disabled={writePageCount <= 1}
+                  aria-label={t("Write buffer page")}
+                />
+                <Button
+                  variant="small"
+                  onClick={() => setWritePage(Math.min(writePageCount - 1, writeCurrentPage + 1))}
+                  disabled={writePageCount <= 1 || writeCurrentPage >= writePageCount - 1}
+                  title={t("Next page")}
+                >
+                  {">"}
+                </Button>
+                <span className="i2c-page-label">{writePageLabel}</span>
+              </div>
+              <div className="code-box mono memory-dump i2c-write-dump">
+                {writeBufferPage.length === 0
+                  ? t("No data")
+                  : formatMemoryDump(writeBufferPage, writeBufferStart)}
+              </div>
+            </Field>
+
             <Field label={t("Load data from file")}>
               <div className="i2c-file-row">
                 <FilePicker
@@ -408,20 +466,28 @@ export function I2CPanel({ writer }: { writer: WriterState }) {
                   onSelect={(file) => void loadWriteFile(file)}
                 />
                 {writeFile && (
-                  <Button variant="small" onClick={() => setWriteFile(null)}>{t("Clear file")}</Button>
+                  <Button variant="small" onClick={() => {
+                    setWriteFile(null);
+                    setWritePage(0);
+                  }}>{t("Clear file")}</Button>
                 )}
               </div>
             </Field>
 
             <Field
               label={t("Write length")}
-              hint={writeLengthError ? undefined : t("Optional (0..256); empty writes all input bytes")}
+              hint={writeLengthError
+                ? undefined
+                : writeFile
+                  ? t("Optional (0..%d); empty writes all loaded bytes; sent in 256-byte pages")
+                    .replace("%d", String(writeSourceData.length))
+                  : t("Optional (0..256); empty writes all input bytes")}
             >
               <input
                 className={`input ${writeLengthError ? "invalid" : ""}`}
                 value={writeLengthText}
                 onChange={(event) => setWriteLengthText(event.target.value)}
-                placeholder="0..256"
+                placeholder={writeFile ? `0..${writeSourceData.length}` : "0..256"}
                 aria-invalid={Boolean(writeLengthError)}
               />
               {writeLengthError && <div className="field-hint danger-text">{writeLengthError}</div>}

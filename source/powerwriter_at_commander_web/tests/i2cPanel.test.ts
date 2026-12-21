@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { I2CPanel } from "../src/components/I2CPanel";
+import { splitI2cWritePages, writeI2cInPages } from "../src/core/i2cPaging";
 import { I2C_EXTENSION_NOTICE } from "../src/core/constants";
 import { setLanguage, t } from "../src/i18n";
 import type { WriterState } from "../src/usePowerWriter";
@@ -91,5 +92,68 @@ describe("I2C panel", () => {
     expect(t(I2C_EXTENSION_NOTICE)).toContain("I2C 透传");
     const html = renderPanel(makeWriter());
     expect(html).toContain(t(I2C_EXTENSION_NOTICE));
+  });
+
+  it("renders the write buffer pager and paging hint", () => {
+    setLanguage("en");
+    const html = renderPanel(makeWriter({ connected: true }));
+    expect(html).toContain("Write buffer:");
+    expect(html).toContain("Page 1 / 1");
+    expect(html).toContain('type="range"');
+    expect(html).toContain("No data");
+    expect(html).toContain(
+      "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.");
+  });
+
+  it("splits loaded write data into 256-byte pages", () => {
+    const payload = new Uint8Array(600).map((_, index) => (index * 5 + 1) & 0xff);
+    const pages = splitI2cWritePages(payload);
+    expect(pages.map((page) => page.length)).toEqual([256, 256, 88]);
+    const joined = new Uint8Array(payload.length);
+    let offset = 0;
+    for (const page of pages) {
+      joined.set(page, offset);
+      offset += page.length;
+    }
+    expect(Array.from(joined)).toEqual(Array.from(payload));
+    expect(splitI2cWritePages(new Uint8Array(0)).map((page) => page.length)).toEqual([0]);
+    expect(splitI2cWritePages(new Uint8Array(256)).map((page) => page.length)).toEqual([256]);
+  });
+
+  it("writes pages sequentially with the same I2C parameters", async () => {
+    const payload = new Uint8Array(600).map((_, index) => (index * 3 + 1) & 0xff);
+    const calls: Array<{ data: Uint8Array; slaveAddress: number; accessAddress: number }> = [];
+    const total = await writeI2cInPages(
+      {
+        i2cWrite: async (options) => {
+          calls.push({
+            data: options.data ?? new Uint8Array(0),
+            slaveAddress: options.slaveAddress,
+            accessAddress: options.accessAddress ?? 0,
+          });
+          return options.data?.length ?? 0;
+        },
+      },
+      {
+        slaveAddress: 0x50,
+        accessAddress: 0x10,
+        accessAddressLength: 1,
+        tenBit: false,
+        clockKhz: 100,
+        timeoutMs: 1000,
+        index: 0,
+      },
+      payload,
+    );
+    expect(total).toBe(600);
+    expect(calls.map((call) => call.data.length)).toEqual([256, 256, 88]);
+    expect(calls.every((call) => call.slaveAddress === 0x50 && call.accessAddress === 0x10)).toBe(true);
+    const joined = new Uint8Array(payload.length);
+    let offset = 0;
+    for (const call of calls) {
+      joined.set(call.data, offset);
+      offset += call.data.length;
+    }
+    expect(Array.from(joined)).toEqual(Array.from(payload));
   });
 });
