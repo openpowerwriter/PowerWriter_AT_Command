@@ -12,7 +12,6 @@
     "%s must be an integer (0x prefix supported)": "%s は整数である必要があります (0x プレフィックスをサポート)",
     "%s must be between 0 and %d": "%s は 0 ～ %d の間でなければなりません",
     "... showing first %d bytes only (of %d bytes); save to a file for the full content": "...最初の %d バイト (%d バイト) のみを表示します。完全なコンテンツをファイルに保存",
-    "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes": "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes",
     "Default: clock 100 kHz, timeout 1000 ms (0 selects the device default); access address length 0..4; data length 0..256.": "Default: clock 100 kHz, timeout 1000 ms (0 selects the device default); access address length 0..4; data length 0..256.",
     "0 = keep low, 1 = high-Z/off, 2 = reset pulse then off": "0 = ローを維持, 1 = ハイZ/オフ, 2 = リセットパルス後オフ",
     "0..0xFFFFFFFF; passed to PowerWriter only (e.g. channel index), not sent to the I2C slave": "0..0xFFFFFFFF; passed to PowerWriter only (e.g. channel index), not sent to the I2C slave",
@@ -442,6 +441,8 @@
     "removal debounce": "デバウンスを削除する",
     "reset pin control": "リセットピン制御",
     "sector address": "セクタアドレス",
-    "sector length": "セクタ長"
+    "sector length": "セクタ長",
+    "Page %d / %d": "Page %d / %d",
+    "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.": "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length."
   }
 }

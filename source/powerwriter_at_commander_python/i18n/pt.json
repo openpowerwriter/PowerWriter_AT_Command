@@ -12,7 +12,6 @@
     "%s must be an integer (0x prefix supported)": "%s deve ser um número inteiro (suporta prefixo 0x)",
     "%s must be between 0 and %d": "%s deve estar entre 0 e %d",
     "... showing first %d bytes only (of %d bytes); save to a file for the full content": "...mostra apenas os primeiros %d bytes (%d bytes); salve em arquivo para obter conteúdo completo",
-    "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes": "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes",
     "Default: clock 100 kHz, timeout 1000 ms (0 selects the device default); access address length 0..4; data length 0..256.": "Default: clock 100 kHz, timeout 1000 ms (0 selects the device default); access address length 0..4; data length 0..256.",
     "0 = keep low, 1 = high-Z/off, 2 = reset pulse then off": "0 = manter baixo, 1 = alta impedância/desligado, 2 = pulso de reset e depois desligar",
     "0..0xFFFFFFFF; passed to PowerWriter only (e.g. channel index), not sent to the I2C slave": "0..0xFFFFFFFF; passed to PowerWriter only (e.g. channel index), not sent to the I2C slave",
@@ -442,6 +441,8 @@
     "removal debounce": "Remover rejeição",
     "reset pin control": "Redefinir controle de pino",
     "sector address": "endereço do setor",
-    "sector length": "comprimento do setor"
+    "sector length": "comprimento do setor",
+    "Page %d / %d": "Page %d / %d",
+    "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.": "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length."
   }
 }

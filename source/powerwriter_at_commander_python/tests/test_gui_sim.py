@@ -715,6 +715,8 @@ class GuiSimulationTests(unittest.TestCase):
             self.assertIn("|", buffer_text)
             self.assertEqual(app.i2c_write_data_info_var.get(),
                              app._t("%d bytes", 5))
+            self.assertEqual(app.i2c_page_label_var.get(),
+                             app._t("Page %d / %d", 1, 1))
             self.assertIn("Loaded 5 bytes from",
                           app.log_text.get("1.0", "end"))
 
@@ -742,7 +744,7 @@ class GuiSimulationTests(unittest.TestCase):
         finally:
             os.unlink(path)
 
-    def test_i2c_large_file_preview_is_bounded(self):
+    def test_i2c_large_file_paging_sliding_window(self):
         app = self.app
         payload = bytes((index * 7 + 3) & 0xFF for index in range(64 * 1024))
         with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as fp:
@@ -760,14 +762,106 @@ class GuiSimulationTests(unittest.TestCase):
             self.assertEqual(app._i2c_loaded_data, payload)
             self.assertEqual(app.i2c_write_data_info_var.get(),
                              app._t("%d bytes", len(payload)))
+            self.assertEqual(app.i2c_page_label_var.get(),
+                             app._t("Page %d / %d", 1, 256))
             buffer_text = app.i2c_write_buffer_text.get("1.0", "end")
             self.assertIn("00000000  03 0A 11 18", buffer_text)
             self.assertIn("000000F0", buffer_text)
-            self.assertIn("one I2C transfer supports at most 256 bytes",
-                          buffer_text)
             self.assertNotIn("00000100", buffer_text)
+            self.assertNotIn("one I2C transfer supports at most 256 bytes",
+                             buffer_text)
+            self.assertFalse(app.i2c_page_next_button.instate(["disabled"]))
+
+            app._i2c_next_page()
+            self.assertEqual(app.i2c_page_label_var.get(),
+                             app._t("Page %d / %d", 2, 256))
+            buffer_text = app.i2c_write_buffer_text.get("1.0", "end")
+            self.assertIn("00000100", buffer_text)
+            self.assertIn("000001F0", buffer_text)
+            self.assertNotIn("00000000", buffer_text)
+
+            app._on_i2c_page_scale(255)
+            self.assertEqual(app.i2c_page_label_var.get(),
+                             app._t("Page %d / %d", 256, 256))
+            buffer_text = app.i2c_write_buffer_text.get("1.0", "end")
+            self.assertIn("0000FF00  03 0A", buffer_text)
+            self.assertIn("0000FFF0", buffer_text)
+            self.assertIn("FC", buffer_text)
+            self.assertNotIn("0000FE00", buffer_text)
+
+            app._i2c_prev_page()
+            self.assertEqual(app.i2c_page_label_var.get(),
+                             app._t("Page %d / %d", 255, 256))
+            buffer_text = app.i2c_write_buffer_text.get("1.0", "end")
+            self.assertIn("0000FE00", buffer_text)
+
+            app._i2c_set_page(0)
+            self.assertEqual(app.i2c_page_label_var.get(),
+                             app._t("Page %d / %d", 1, 256))
             self.assertIn("Loaded 65536 bytes from",
                           app.log_text.get("1.0", "end"))
+        finally:
+            os.unlink(path)
+
+    def test_i2c_file_write_sends_pages_and_last_partial(self):
+        app = self.app
+        payload = bytes((index * 5 + 1) & 0xFF for index in range(600))
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".bin") as fp:
+            fp.write(payload)
+            path = fp.name
+        try:
+            with mock.patch.object(
+                    gui_module.filedialog, "askopenfilename",
+                    return_value=path):
+                app._i2c_load_write_file()
+            app.i2c_slave_var.set("0x50")
+            app.i2c_access_address_var.set("0x10")
+            app.i2c_access_address_length_var.set("1")
+            calls = []
+            original = app.client.i2c_write
+
+            def recording(*args, **kwargs):
+                calls.append((bytes(args[1]), dict(kwargs)))
+                return original(*args, **kwargs)
+
+            with mock.patch.object(
+                    app.client, "i2c_write", side_effect=recording):
+                app._i2c_write()
+                self.wait_idle()
+            self.assertEqual([len(item[0]) for item in calls],
+                             [256, 256, 88])
+            self.assertEqual(b"".join(item[0] for item in calls), payload)
+            for _chunk, kwargs in calls:
+                self.assertEqual(kwargs["access_address"], 0x10)
+                self.assertEqual(kwargs["access_address_length"], 1)
+                self.assertEqual(kwargs["clock_khz"], 100)
+                self.assertEqual(kwargs["timeout_ms"], 1000)
+                self.assertEqual(kwargs["index"], 0)
+            self.assertEqual(app.i2c_write_status_var.get(),
+                             app._t("I2C write completed (%d bytes)",
+                                    len(payload)))
+
+            calls.clear()
+            app.i2c_write_length_var.set("300")
+            with mock.patch.object(
+                    app.client, "i2c_write", side_effect=recording):
+                app._i2c_write()
+                self.wait_idle()
+            self.assertEqual([len(item[0]) for item in calls], [256, 44])
+            self.assertEqual(b"".join(item[0] for item in calls),
+                             payload[:300])
+            self.assertEqual(app.i2c_write_status_var.get(),
+                             app._t("I2C write completed (%d bytes)", 300))
+
+            commands_before = len(self.device.commands)
+            app.i2c_write_length_var.set("601")
+            app._i2c_write()
+            self.assertTrue(self.errors)
+            self.assertIn("Write length must be 0..600",
+                          self.errors[-1][1][1])
+            self.assertFalse(app.busy)
+            self.assertEqual(len(self.device.commands), commands_before)
+            self.errors.clear()
         finally:
             os.unlink(path)
 

@@ -12,7 +12,6 @@
     "%s must be an integer (0x prefix supported)": "%s 必须是整数（支持 0x 前缀）",
     "%s must be between 0 and %d": "%s 必须介于 0 和 %d 之间",
     "... showing first %d bytes only (of %d bytes); save to a file for the full content": "...仅显示前 %d 字节（%d 字节）；保存到文件以获取完整内容",
-    "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes": "...仅显示前 %d 字节（共 %d 字节）；单次 I2C 传输最多支持 %d 字节",
     "Default: clock 100 kHz, timeout 1000 ms (0 selects the device default); access address length 0..4; data length 0..256.": "默认：时钟 100 kHz，超时 1000 ms（填 0 使用设备默认值）；访问地址长度 0..4；数据长度 0..256。",
     "0 = keep low, 1 = high-Z/off, 2 = reset pulse then off": "0 = 保持低电平，1 = 关闭/高阻，2 = 复位脉冲后关闭",
     "0..0xFFFFFFFF; passed to PowerWriter only (e.g. channel index), not sent to the I2C slave": "0..0xFFFFFFFF；仅传递给 PowerWriter（例如通道索引），不发送到 I2C 从机",
@@ -442,6 +441,8 @@
     "removal debounce": "去除去抖",
     "reset pin control": "复位引脚控制",
     "sector address": "扇区地址",
-    "sector length": "扇区长度"
+    "sector length": "扇区长度",
+    "Page %d / %d": "第 %d / %d 页",
+    "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.": "加载的文件按 256 字节分页发送，每页使用相同 I2C 参数；最后一页按实际剩余长度发送。"
   }
 }

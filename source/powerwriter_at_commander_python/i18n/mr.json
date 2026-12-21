@@ -12,7 +12,6 @@
     "%s must be an integer (0x prefix supported)": "%s हा पूर्णांक असावा (0x उपसर्गाला समर्थन देणे)",
     "%s must be between 0 and %d": "%s 0 आणि %d दरम्यान असावा",
     "... showing first %d bytes only (of %d bytes); save to a file for the full content": "...फक्त पहिल्या %d बाइट्स दाखवा (एकूण %d बाइट्स); पूर्ण सामग्रीसाठी फाईलमध्ये जतन करा",
-    "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes": "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes",
     "Default: clock 100 kHz, timeout 1000 ms (0 selects the device default); access address length 0..4; data length 0..256.": "Default: clock 100 kHz, timeout 1000 ms (0 selects the device default); access address length 0..4; data length 0..256.",
     "0 = keep low, 1 = high-Z/off, 2 = reset pulse then off": "0 = कमी स्तर ठेवणे, 1 = बंद / उच्च प्रतिबंध, 2 = रिसेट पल्सनंतर बंद",
     "0..0xFFFFFFFF; passed to PowerWriter only (e.g. channel index), not sent to the I2C slave": "0..0xFFFFFFFF; passed to PowerWriter only (e.g. channel index), not sent to the I2C slave",
@@ -442,6 +441,8 @@
     "removal debounce": "डिबाउन्स काढा",
     "reset pin control": "रीसेट पिन नियंत्रण",
     "sector address": "सेक्टर पत्ता",
-    "sector length": "सेक्टर लांबी"
+    "sector length": "सेक्टर लांबी",
+    "Page %d / %d": "Page %d / %d",
+    "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.": "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length."
   }
 }

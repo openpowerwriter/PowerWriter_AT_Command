@@ -12,7 +12,6 @@
     "%s must be an integer (0x prefix supported)": "%s முழு எண் இருக்க வேண்டும்（0x முன்னொட்டை ஆதரிக்கிறது）",
     "%s must be between 0 and %d": "%s 0 மற்றும் %d இடையே இருக்க வேண்டும்",
     "... showing first %d bytes only (of %d bytes); save to a file for the full content": "...முதல் %d பைட்டுகள் மட்டும் காட்டு (%d பைட்டுகள்); முழு உள்ளடக்கத்தை பெற கோப்பு சேமிக்கவும்",
-    "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes": "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes",
     "Default: clock 100 kHz, timeout 1000 ms (0 selects the device default); access address length 0..4; data length 0..256.": "Default: clock 100 kHz, timeout 1000 ms (0 selects the device default); access address length 0..4; data length 0..256.",
     "0 = keep low, 1 = high-Z/off, 2 = reset pulse then off": "0 = குறைந்த நிலை பராமரிக்கவும், 1 = அணை/உயர் எதிர்ப்பு, 2 = ரீசெட் பல்‌ஸ் பிறகு அணை",
     "0..0xFFFFFFFF; passed to PowerWriter only (e.g. channel index), not sent to the I2C slave": "0..0xFFFFFFFF; passed to PowerWriter only (e.g. channel index), not sent to the I2C slave",
@@ -442,6 +441,8 @@
     "removal debounce": "தடையை நீக்கு",
     "reset pin control": "மீட்டமைக்க বিএடு கட்டுப்பாடு",
     "sector address": "செக்டர் முகவரி",
-    "sector length": "செக்டர் நீளம்"
+    "sector length": "செக்டர் நீளம்",
+    "Page %d / %d": "Page %d / %d",
+    "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.": "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length."
   }
 }

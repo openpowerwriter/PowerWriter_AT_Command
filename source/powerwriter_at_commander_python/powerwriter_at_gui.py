@@ -888,7 +888,7 @@ class PowerWriterGui:
         self._render_limit_enable()
         self._render_project_state()
         if hasattr(self, "i2c_write_hex_text"):
-            self._update_i2c_write_data_info()
+            self._update_i2c_write_data_info(reset_page=False)
         if self.client is not None:
             self.info_vars["encrypt"].set(
                 self._t("Enabled") if self.client.encrypt else self._t("Disabled"))
@@ -1063,6 +1063,12 @@ class PowerWriterGui:
         self.i2c_read_info_var = tk.StringVar(value="")
         self._i2c_loaded_data = None
         self._i2c_updating_input = False
+        self._i2c_buffer_data = b""
+        self._i2c_page_index = 0
+        self._i2c_page_count_pages = 1
+        self._i2c_page_syncing = False
+        self.i2c_page_var = tk.DoubleVar(value=0)
+        self.i2c_page_label_var = tk.StringVar(value="Page 1 / 1")
 
         self.show_frames_var = tk.BooleanVar(value=False)
         self.status_var = tk.StringVar(value="Ready")
@@ -1662,6 +1668,12 @@ class PowerWriterGui:
                  "access address length 0..4; data length 0..256.",
             style="Hint.TLabel")\
             .grid(row=2, column=0, columnspan=11, sticky="w", pady=(4, 0))
+        ttk.Label(
+            parameters,
+            text="Loaded files are sent in 256-byte pages with the same "
+                 "I2C parameters; the last page uses the actual remaining length.",
+            style="Hint.TLabel")\
+            .grid(row=3, column=0, columnspan=11, sticky="w", pady=(2, 0))
 
         write = ttk.LabelFrame(tab, text="I2C Write", padding=8)
         write.grid(row=2, column=0, sticky="nsew", padx=(0, 4))
@@ -1679,8 +1691,24 @@ class PowerWriterGui:
             write, textvariable=self.i2c_write_data_info_var, style="Hint.TLabel")
         self.i2c_write_data_info_label._i18n_skip = True
         self.i2c_write_data_info_label.grid(row=2, column=0, sticky="w")
-        ttk.Label(write, text="Write buffer:")\
-            .grid(row=3, column=0, sticky="w", pady=(4, 0))
+        pager = ttk.Frame(write)
+        pager.grid(row=3, column=0, sticky="ew", pady=(4, 0))
+        ttk.Label(pager, text="Write buffer:").pack(side="left")
+        self.i2c_page_prev_button = ttk.Button(
+            pager, text="<", width=3, state="disabled",
+            command=self._i2c_prev_page)
+        self.i2c_page_prev_button.pack(side="left", padx=(8, 2))
+        self.i2c_page_scale = ttk.Scale(
+            pager, from_=0, to=0, orient="horizontal",
+            variable=self.i2c_page_var, command=self._on_i2c_page_scale)
+        self.i2c_page_scale.pack(side="left", fill="x", expand=True, padx=(2, 2))
+        self.i2c_page_scale.state(["disabled"])
+        self.i2c_page_next_button = ttk.Button(
+            pager, text=">", width=3, state="disabled",
+            command=self._i2c_next_page)
+        self.i2c_page_next_button.pack(side="left")
+        self.i2c_page_label = ttk.Label(pager, textvariable=self.i2c_page_label_var)
+        self.i2c_page_label.pack(side="left", padx=(8, 0))
         self.i2c_write_buffer_text = scrolledtext.ScrolledText(
             write, height=8, wrap="none", font=("Consolas", 9), state="disabled")
         self.i2c_write_buffer_text._i18n_skip = True
@@ -2996,7 +3024,64 @@ class PowerWriterGui:
             self._i2c_loaded_data = None
         return parse_hex_bytes(raw)
 
-    def _update_i2c_write_data_info(self) -> None:
+    def _i2c_page_count_of(self, data_length: int) -> int:
+        if data_length <= 0:
+            return 1
+        page = POWERWRITER_AT_I2C_PAGE_SIZE
+        return max(1, (data_length + page - 1) // page)
+
+    def _refresh_i2c_write_buffer(self) -> None:
+        if not hasattr(self, "i2c_write_buffer_text"):
+            return
+        data = self._i2c_buffer_data
+        page_count = self._i2c_page_count_of(len(data))
+        page = min(max(self._i2c_page_index, 0), page_count - 1)
+        self._i2c_page_index = page
+        self._i2c_page_count_pages = page_count
+        start = page * POWERWRITER_AT_I2C_PAGE_SIZE
+        chunk = data[start:start + POWERWRITER_AT_I2C_PAGE_SIZE]
+        self._set_hex_buffer(self.i2c_write_buffer_text, chunk, start)
+        self._i2c_page_syncing = True
+        try:
+            self.i2c_page_scale.configure(to=max(0, page_count - 1))
+            self.i2c_page_var.set(float(page))
+        finally:
+            self._i2c_page_syncing = False
+        self.i2c_page_label_var.set(
+            self._t("Page %d / %d", page + 1, page_count))
+        if page_count > 1:
+            self.i2c_page_scale.state(["!disabled"])
+            self.i2c_page_prev_button.configure(state="normal")
+            self.i2c_page_next_button.configure(state="normal")
+        else:
+            self.i2c_page_scale.state(["disabled"])
+            self.i2c_page_prev_button.configure(state="disabled")
+            self.i2c_page_next_button.configure(state="disabled")
+
+    def _i2c_set_page(self, page: int) -> None:
+        page_count = self._i2c_page_count_of(len(self._i2c_buffer_data))
+        page = max(0, min(int(page), page_count - 1))
+        if page == self._i2c_page_index:
+            return
+        self._i2c_page_index = page
+        self._refresh_i2c_write_buffer()
+
+    def _i2c_prev_page(self) -> None:
+        self._i2c_set_page(self._i2c_page_index - 1)
+
+    def _i2c_next_page(self) -> None:
+        self._i2c_set_page(self._i2c_page_index + 1)
+
+    def _on_i2c_page_scale(self, value) -> None:
+        if self._i2c_page_syncing:
+            return
+        try:
+            page = int(round(float(value)))
+        except (TypeError, ValueError):
+            return
+        self._i2c_set_page(page)
+
+    def _update_i2c_write_data_info(self, reset_page: bool = True) -> None:
         if not hasattr(self, "i2c_write_hex_text"):
             return
         try:
@@ -3004,17 +3089,16 @@ class PowerWriterGui:
         except ValueError as exc:
             self.i2c_write_data_info_var.set(
                 self._t("Invalid hex format: %s", self._t(str(exc))))
-            self._set_hex_buffer(self.i2c_write_buffer_text, b"")
+            self._i2c_buffer_data = b""
+            if reset_page:
+                self._i2c_page_index = 0
+            self._refresh_i2c_write_buffer()
             return
         self.i2c_write_data_info_var.set(self._t("%d bytes", len(data)))
-        limit = POWERWRITER_AT_I2C_PAGE_SIZE
-        notice = None
-        if len(data) > limit:
-            notice = self._t(
-                "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes",
-                limit, len(data), limit)
-        self._set_hex_buffer(
-            self.i2c_write_buffer_text, data, 0, limit, notice)
+        self._i2c_buffer_data = bytes(data)
+        if reset_page:
+            self._i2c_page_index = 0
+        self._refresh_i2c_write_buffer()
 
     def _on_i2c_write_data_changed(self, _event=None) -> None:
         widget = self.i2c_write_hex_text
@@ -3114,7 +3198,7 @@ class PowerWriterGui:
         self.i2c_write_hex_text.edit_modified(False)
         self._i2c_updating_input = False
         self._i2c_loaded_data = data
-        self._update_i2c_write_data_info()
+        self._update_i2c_write_data_info(reset_page=True)
         self._append_log(
             "info", self._t("Loaded %d bytes from %s", len(data), path))
 
@@ -3130,6 +3214,9 @@ class PowerWriterGui:
         except ValueError as exc:
             messagebox.showerror(self._t("Invalid parameter"), str(exc))
             return
+        loaded_file = (
+            self._i2c_loaded_data is not None and
+            not self.i2c_write_hex_text.get("1.0", "end").strip())
         try:
             data = self._i2c_current_write_data()
         except ValueError as exc:
@@ -3147,21 +3234,28 @@ class PowerWriterGui:
                     self._t("%s must be an integer (0x prefix supported)",
                             self._t("Write length")))
                 return
-            if not 0 <= write_length <= POWERWRITER_AT_I2C_PAGE_SIZE:
-                messagebox.showerror(
-                    self._t("Invalid parameter"),
-                    self._t("Write length must be 0..%d",
-                            POWERWRITER_AT_I2C_PAGE_SIZE))
-                return
-            if write_length > len(data):
-                messagebox.showerror(
-                    self._t("Invalid parameter"),
-                    self._t(
-                        "Write length must not exceed the input data (%d bytes)",
-                        len(data)))
-                return
+            if loaded_file:
+                if not 0 <= write_length <= len(data):
+                    messagebox.showerror(
+                        self._t("Invalid parameter"),
+                        self._t("Write length must be 0..%d", len(data)))
+                    return
+            else:
+                if not 0 <= write_length <= POWERWRITER_AT_I2C_PAGE_SIZE:
+                    messagebox.showerror(
+                        self._t("Invalid parameter"),
+                        self._t("Write length must be 0..%d",
+                                POWERWRITER_AT_I2C_PAGE_SIZE))
+                    return
+                if write_length > len(data):
+                    messagebox.showerror(
+                        self._t("Invalid parameter"),
+                        self._t(
+                            "Write length must not exceed the input data (%d bytes)",
+                            len(data)))
+                    return
             data = data[:write_length]
-        elif len(data) > POWERWRITER_AT_I2C_PAGE_SIZE:
+        elif not loaded_file and len(data) > POWERWRITER_AT_I2C_PAGE_SIZE:
             messagebox.showerror(
                 self._t("Invalid parameter"),
                 self._t("I2C write data must be at most %d bytes",
@@ -3169,15 +3263,19 @@ class PowerWriterGui:
             return
         flags = int(I2cFlag.TEN_BIT_ADDRESS) if ten_bit else 0
         payload = bytes(data)
+        page = POWERWRITER_AT_I2C_PAGE_SIZE
+        chunks = [payload[offset:offset + page]
+                  for offset in range(0, len(payload), page)] or [b""]
         self.i2c_write_status_var.set("")
 
         def task():
             try:
-                self.client.i2c_write(
-                    slave, payload, access_address=access_address,
-                    access_address_length=access_address_length, flags=flags,
-                    clock_khz=clock_khz, timeout_ms=timeout_ms,
-                    index=index)
+                for chunk in chunks:
+                    self.client.i2c_write(
+                        slave, chunk, access_address=access_address,
+                        access_address_length=access_address_length,
+                        flags=flags, clock_khz=clock_khz,
+                        timeout_ms=timeout_ms, index=index)
             except Exception:
                 self._post(lambda: self.i2c_write_status_var.set(
                     self._t("I2C write failed")))

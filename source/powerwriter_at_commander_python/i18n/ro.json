@@ -12,7 +12,6 @@
     "%s must be an integer (0x prefix supported)": "%s trebuie să fie un număr întreg (suportă prefixul 0x)",
     "%s must be between 0 and %d": "%s trebuie să fie între 0 și %d",
     "... showing first %d bytes only (of %d bytes); save to a file for the full content": "...se afișează doar primii %d octeți (%d octeți); salvați în fișier pentru conținut complet",
-    "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes": "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes",
     "Default: clock 100 kHz, timeout 1000 ms (0 selects the device default); access address length 0..4; data length 0..256.": "Default: clock 100 kHz, timeout 1000 ms (0 selects the device default); access address length 0..4; data length 0..256.",
     "0 = keep low, 1 = high-Z/off, 2 = reset pulse then off": "0 = menține nivel scăzut, 1 = oprit/înalt impedanță, 2 = închidere după impuls de resetare",
     "0..0xFFFFFFFF; passed to PowerWriter only (e.g. channel index), not sent to the I2C slave": "0..0xFFFFFFFF; passed to PowerWriter only (e.g. channel index), not sent to the I2C slave",
@@ -442,6 +441,8 @@
     "removal debounce": "Înlăturare de-bouncing",
     "reset pin control": "Control pin reset",
     "sector address": "Adresă sector",
-    "sector length": "Lungime sector"
+    "sector length": "Lungime sector",
+    "Page %d / %d": "Page %d / %d",
+    "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.": "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length."
   }
 }

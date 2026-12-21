@@ -12,7 +12,6 @@
     "%s must be an integer (0x prefix supported)": "%s은 정수여야 합니다(0x 접두사 지원).",
     "%s must be between 0 and %d": "%s은 0과 %d 사이여야 합니다.",
     "... showing first %d bytes only (of %d bytes); save to a file for the full content": "...첫 번째 %d 바이트(%d 바이트)만 표시합니다. 전체 콘텐츠를 보려면 파일에 저장하세요.",
-    "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes": "... showing first %d bytes only (of %d bytes); one I2C transfer supports at most %d bytes",
     "Default: clock 100 kHz, timeout 1000 ms (0 selects the device default); access address length 0..4; data length 0..256.": "Default: clock 100 kHz, timeout 1000 ms (0 selects the device default); access address length 0..4; data length 0..256.",
     "0 = keep low, 1 = high-Z/off, 2 = reset pulse then off": "0 = 낮게 유지, 1 = high-Z/끄기, 2 = 리셋 펄스 후 끄기",
     "0..0xFFFFFFFF; passed to PowerWriter only (e.g. channel index), not sent to the I2C slave": "0..0xFFFFFFFF; passed to PowerWriter only (e.g. channel index), not sent to the I2C slave",
@@ -442,6 +441,8 @@
     "removal debounce": "디바운스 제거",
     "reset pin control": "핀 제어 재설정",
     "sector address": "섹터 주소",
-    "sector length": "섹터 길이"
+    "sector length": "섹터 길이",
+    "Page %d / %d": "Page %d / %d",
+    "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length.": "Loaded files are sent in 256-byte pages with the same I2C parameters; the last page uses the actual remaining length."
   }
 }

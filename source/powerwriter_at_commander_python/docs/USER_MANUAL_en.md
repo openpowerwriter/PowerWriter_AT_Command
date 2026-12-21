@@ -356,10 +356,15 @@ Page layout:
   accept and ignore it; device policy may reject a value with invalid-parameter/not-supported. Values
   outside 0..0xFFFFFFFF show a parameter error and prevent sending; logs and results display the Index.
 - **Write area**: direct hex input, a read-only **Write buffer**, load binary file, optional write length, **Write** button.
-  The write buffer shares the same address / hex / ASCII dump format as the online read buffer (starting at base 0);
-  direct input and file load replace each other as the active data source. One transfer writes at most 256 bytes:
-  large files stay in memory while the buffer previews only the first 256 bytes with a truncation note; set
-  "Write length" to 0..256 to select how many leading bytes of a loaded file to send.
+  The write buffer shares the same address / hex / ASCII dump format as the online read buffer, shown as a sliding
+  256-byte page window: use the `<` / `>` buttons or the slider to browse pages, and the address column shows the
+  current page's offset in the full input (for example page 2 starts at `00000100`). Large files stay in memory and
+  only the current page is rendered, so loading a 64 KB file does not expand the whole file in the text box.
+  Direct input and file load replace each other as the active data source. Direct hex input is limited to 256 bytes
+  per write. When writing a loaded file, the data is sent automatically in 256-byte pages in order, with the same I2C
+  parameters (slave address, access address, access address length, clock, timeout, Index, flags) for every page; the
+  last page sends only the actual remaining bytes. Leave "Write length" empty to send the whole loaded file, or enter
+  0..file size to send that many leading bytes (split into pages the same way).
   With no data: access address length 1 (default) writes the access-address prefix only; access address length 0 performs
   an address probe.
 - **Read area**: read length (1..256), **Read** button, hex dump buffer (address / hex / ASCII columns),
@@ -382,8 +387,10 @@ Typical steps:
 
 Limitations and notes:
 
-- One call transfers at most 256 bytes (write may include up to 4 access-address prefix bytes). The page does not
-  chunk larger transfers automatically; split them into multiple operations.
+- One protocol transfer (one 501 command) carries at most 256 bytes (write may include up to 4 access-address prefix
+  bytes). The Python GUI splits a loaded file into 256-byte pages automatically and sends the last page with its actual
+  remaining length; each page reuses the same I2C parameters and does not auto-increment the access address. Direct hex
+  input, read operations and other clients (CLI/Web) still send a single 256-byte transfer and do not split automatically.
 - Index is device-side metadata for PowerWriter firmware only; it is never sent to the I2C slave and is not
   counted in write/read lengths. Valid range: 0..0xFFFFFFFF.
 - Available only on specific devices/firmware; not guaranteed on all chips/devices.
