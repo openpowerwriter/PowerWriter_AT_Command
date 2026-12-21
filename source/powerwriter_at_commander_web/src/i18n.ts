@@ -480,6 +480,39 @@ const zhCN: Record<string, string> = {
   "4-byte value (little-endian)": "4 字节值（小端序）",
   "Extensions": "扩展",
   "Barcode Start": "条码启动",
+  "Extension Actions": "扩展动作",
+  "Action parameters": "动作参数",
+  "Action result": "动作结果",
+  "PowerOnReset": "PowerOnReset",
+  "Execute one board-level PowerOnReset sequence.": "执行一次板级 PowerOnReset 时序。",
+  "Enter Test Mode": "进入测试模式",
+  "Mode": "模式",
+  "Mode must be 0..0xFFFFFFFF": "模式必须为 0..0xFFFFFFFF",
+  "0 = default test mode": "0 = 默认测试模式",
+  "Bus Recover": "总线恢复",
+  "Recover Bus": "恢复总线",
+  "Bus": "总线",
+  "Bus must be 0..0xFFFFFFFF": "总线必须为 0..0xFFFFFFFF",
+  "0 = I2C": "0 = I2C",
+  "SCL pulses": "SCL 脉冲数",
+  "SCL pulses must be 0..255": "SCL 脉冲数必须为 0..255",
+  "0 = default 9; range 1..255": "0 = 默认 9；范围 1..255",
+  "Extension command for specific chips only. Target action commands are available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.":
+    "扩展命令，仅适用于特定芯片。目标动作命令仅在具备特定定制固件并面向特定定制芯片的 PowerWriter 设备上可用；使用前请与技术支持确认是否支持，并非所有设备都保证支持。",
+  "Target action status": "目标动作状态",
+  "Invalid target action request parameter": "目标动作请求参数无效",
+  "Target action command is not supported by this device/firmware or the requested mode/bus is unsupported":
+    "当前设备/固件不支持目标动作命令，或请求的模式/总线不受支持",
+  "Target action execution failed": "目标动作执行失败",
+  "PowerOnReset complete (timeout={timeout} ms, index={index})":
+    "PowerOnReset 完成（超时={timeout} ms，Index={index}）",
+  "PowerOnReset failed": "PowerOnReset 失败",
+  "Enter test mode complete: mode={mode} (timeout={timeout} ms, index={index})":
+    "进入测试模式完成：mode={mode}（超时={timeout} ms，Index={index}）",
+  "Enter test mode failed": "进入测试模式失败",
+  "Bus recover complete: bus={bus}, scl-pulses={sclPulses} (timeout={timeout} ms, index={index})":
+    "总线恢复完成：bus={bus}，scl-pulses={sclPulses}（超时={timeout} ms，Index={index}）",
+  "Bus recover failed": "总线恢复失败",
 };
 
 const remoteDictionaries: Record<string, Record<string, string>> = {};

@@ -87,15 +87,21 @@ extern "C"
 		 * @brief Extension command area (501+).
 		 * @details Extension commands provide chip/device-specific
 		 * capabilities and are not guaranteed to be available on every
-		 * PowerWriter device. I2C pass-through (501/502) and target checksum
-		 * reading (503/504) are provided only by specific custom firmware for
-		 * specific custom chips. Confirm support with technical support before
-		 * relying on these commands.
+		 * PowerWriter device. I2C pass-through (501/502), target checksum
+		 * reading (503/504) and target actions (505..510) are provided only by
+		 * specific custom firmware for specific custom chips. Confirm support
+		 * with technical support before relying on these commands.
 		 */
 		ATCmdI2cTransfer = 501,			/**< I2C pass-through transfer request (extension). */
 		ATCmdRspI2cTransfer,			/**< I2C pass-through transfer response (extension). */
 		ATCmdReadTargetChecksum = 503,	/**< Read target checksum request (extension). */
 		ATCmdRspTargetChecksum,			/**< Read target checksum response (extension). */
+		ATCmdTargetPowerOnReset = 505,	/**< Target PowerOnReset action request (extension). */
+		ATCmdRspTargetPowerOnReset,		/**< Target PowerOnReset action response (extension). */
+		ATCmdTargetEnterTestMode = 507, /**< Enter target test mode action request (extension). */
+		ATCmdRspTargetEnterTestMode,	/**< Enter target test mode action response (extension). */
+		ATCmdBusRecover = 509,			/**< Bus recovery action request (extension). */
+		ATCmdRspBusRecover,				/**< Bus recovery action response (extension). */
 
 		// State instruction
 		ATCmdStatusOK = (PW_ENUM_MAX - 100), // Status Ok
@@ -576,6 +582,145 @@ extern "C"
 	CHECK_STRUCT_SIZE(S_ATCmdReadTargetChecksum, 8);
 	CHECK_STRUCT_SIZE(S_ATCmdRspTargetChecksum, 8);
 
+	/**
+	 * @brief Operation status returned by the target action extensions.
+	 *
+	 * @details Values 0..5 are wire values carried in the response
+	 * `m_status` field of ATCmdRspTargetPowerOnReset (506),
+	 * ATCmdRspTargetEnterTestMode (508) and ATCmdRspBusRecover (510).
+	 * ATTargetActionStatusTransportError and ATTargetActionStatusUnknown are
+	 * used by the host API for failures that happen before a valid device
+	 * response is available. Device firmware must not return
+	 * ATTargetActionStatusTransportError (6) or ATTargetActionStatusUnknown.
+	 */
+	typedef enum E_ATTargetActionStatus
+	{
+		ATTargetActionStatusOk = 0,				   /**< Action completed successfully. */
+		ATTargetActionStatusInvalidParameter = 1,  /**< Request parameter is out of range or inconsistent. */
+		ATTargetActionStatusTimeout = 2,		   /**< Action timed out. */
+		ATTargetActionStatusBusy = 3,			   /**< Target/programmer resource is busy. */
+		ATTargetActionStatusNotSupported = 4,	   /**< Action command, mode or bus is unsupported. */
+		ATTargetActionStatusFailed = 5,			   /**< Action execution failed. */
+		ATTargetActionStatusTransportError = 6,	   /**< No valid AT response or malformed response (host-side only). */
+		ATTargetActionStatusUnknown = PW_ENUM_MAX /**< Unrecognized or unavailable status. */
+	} E_ATTargetActionStatus;
+
+	/**
+	 * @brief Request payload for ATCmdTargetPowerOnReset (505).
+	 *
+	 * @details Extension command: target action commands are available only
+	 * with specific custom firmware for specific custom chips. Confirm support
+	 * with technical support before use; the command is not guaranteed to be
+	 * available on every device.
+	 *
+	 * The device executes one board-level PowerOnReset sequence using its
+	 * board defaults (power off, discharge, power on, reset hold, reset release
+	 * and settle). `m_timeoutMs` covers the complete sequence. The request has
+	 * a fixed size of sizeof(S_ATCmdTargetPowerOnReset) bytes (m_cmdSize = 8).
+	 * All multi-byte integer fields use the native little-endian layout of the
+	 * AT protocol.
+	 */
+	typedef struct S_ATCmdTargetPowerOnReset
+	{
+		uint32_t m_timeoutMs; /**< Device-side action timeout in ms; 0 selects the default 3000 ms; max 120000 ms. */
+		uint32_t m_index;	  /**< Device-side auxiliary index (channel or device-defined), default 0. */
+	} S_ATCmdTargetPowerOnReset;
+
+	/**
+	 * @brief Response payload for ATCmdRspTargetPowerOnReset (506).
+	 *
+	 * @details Fixed-size payload of sizeof(S_ATCmdRspTargetPowerOnReset) bytes
+	 * (m_cmdSize = 8).
+	 * - `m_status` is an E_ATTargetActionStatus wire value (0..5; device
+	 *   firmware must not return 6 or Unknown).
+	 * - `m_reserved` is reserved for future use; device firmware must write 0
+	 *   and the host ignores it.
+	 */
+	typedef struct S_ATCmdRspTargetPowerOnReset
+	{
+		uint32_t m_status;	 /**< E_ATTargetActionStatus wire value. */
+		uint32_t m_reserved; /**< Reserved; firmware must write 0. */
+	} S_ATCmdRspTargetPowerOnReset;
+
+	/**
+	 * @brief Request payload for ATCmdTargetEnterTestMode (507).
+	 *
+	 * @details Extension command: target action commands are available only
+	 * with specific custom firmware for specific custom chips. Confirm support
+	 * with technical support before use; the command is not guaranteed to be
+	 * available on every device.
+	 *
+	 * The device enters the target test mode using its board defaults.
+	 * `m_mode` selects a device-defined test mode; 0 selects the firmware
+	 * default test mode (POWERWRITER_AT_TARGET_TEST_MODE_DEFAULT). The request
+	 * has a fixed size of sizeof(S_ATCmdTargetEnterTestMode) bytes
+	 * (m_cmdSize = 12). All multi-byte integer fields use the native
+	 * little-endian layout of the AT protocol.
+	 */
+	typedef struct S_ATCmdTargetEnterTestMode
+	{
+		uint32_t m_timeoutMs; /**< Device-side action timeout in ms; 0 selects the default 3000 ms; max 120000 ms. */
+		uint32_t m_index;	  /**< Device-side auxiliary index (channel or device-defined), default 0. */
+		uint32_t m_mode;	  /**< Device-defined test mode selector; 0 selects the firmware default. */
+	} S_ATCmdTargetEnterTestMode;
+
+	/**
+	 * @brief Response payload for ATCmdRspTargetEnterTestMode (508).
+	 *
+	 * @details Fixed-size payload of sizeof(S_ATCmdRspTargetEnterTestMode) bytes
+	 * (m_cmdSize = 8). Field semantics match S_ATCmdRspTargetPowerOnReset.
+	 */
+	typedef struct S_ATCmdRspTargetEnterTestMode
+	{
+		uint32_t m_status;	 /**< E_ATTargetActionStatus wire value. */
+		uint32_t m_reserved; /**< Reserved; firmware must write 0. */
+	} S_ATCmdRspTargetEnterTestMode;
+
+	/**
+	 * @brief Request payload for ATCmdBusRecover (509).
+	 *
+	 * @details Extension command: target action commands are available only
+	 * with specific custom firmware for specific custom chips. Confirm support
+	 * with technical support before use; the command is not guaranteed to be
+	 * available on every device.
+	 *
+	 * The device recovers the selected bus using its board defaults. `m_bus`
+	 * selects the bus; 0 selects I2C (POWERWRITER_AT_BUS_RECOVER_BUS_I2C) and
+	 * other values are device-defined. `m_sclPulses` selects the number of SCL
+	 * clock pulses; 0 selects the default 9
+	 * (POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES) and the maximum accepted
+	 * value is 255 (POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES). The request has
+	 * a fixed size of sizeof(S_ATCmdBusRecover) bytes (m_cmdSize = 16). All
+	 * multi-byte integer fields use the native little-endian layout of the AT
+	 * protocol.
+	 */
+	typedef struct S_ATCmdBusRecover
+	{
+		uint32_t m_timeoutMs; /**< Device-side action timeout in ms; 0 selects the default 3000 ms; max 120000 ms. */
+		uint32_t m_index;	  /**< Device-side auxiliary index (channel or device-defined), default 0. */
+		uint32_t m_bus;		  /**< Device-defined bus selector; 0 selects the default I2C bus. */
+		uint32_t m_sclPulses; /**< SCL pulse count; 0 selects the default 9; valid range 1..255. */
+	} S_ATCmdBusRecover;
+
+	/**
+	 * @brief Response payload for ATCmdRspBusRecover (510).
+	 *
+	 * @details Fixed-size payload of sizeof(S_ATCmdRspBusRecover) bytes
+	 * (m_cmdSize = 8). Field semantics match S_ATCmdRspTargetPowerOnReset.
+	 */
+	typedef struct S_ATCmdRspBusRecover
+	{
+		uint32_t m_status;	 /**< E_ATTargetActionStatus wire value. */
+		uint32_t m_reserved; /**< Reserved; firmware must write 0. */
+	} S_ATCmdRspBusRecover;
+
+	CHECK_STRUCT_SIZE(S_ATCmdTargetPowerOnReset, 8);
+	CHECK_STRUCT_SIZE(S_ATCmdRspTargetPowerOnReset, 8);
+	CHECK_STRUCT_SIZE(S_ATCmdTargetEnterTestMode, 12);
+	CHECK_STRUCT_SIZE(S_ATCmdRspTargetEnterTestMode, 8);
+	CHECK_STRUCT_SIZE(S_ATCmdBusRecover, 16);
+	CHECK_STRUCT_SIZE(S_ATCmdRspBusRecover, 8);
+
 	typedef struct S_ChipMemoryCfg
 	{
 		uint32_t m_s_addr;
@@ -631,6 +776,12 @@ extern "C"
 		S_ATCmdRspI2cTransfer m_ATCmdRspI2cTransfer;
 		S_ATCmdReadTargetChecksum m_ATCmdReadTargetChecksum;
 		S_ATCmdRspTargetChecksum m_ATCmdRspTargetChecksum;
+		S_ATCmdTargetPowerOnReset m_ATCmdTargetPowerOnReset;
+		S_ATCmdRspTargetPowerOnReset m_ATCmdRspTargetPowerOnReset;
+		S_ATCmdTargetEnterTestMode m_ATCmdTargetEnterTestMode;
+		S_ATCmdRspTargetEnterTestMode m_ATCmdRspTargetEnterTestMode;
+		S_ATCmdBusRecover m_ATCmdBusRecover;
+		S_ATCmdRspBusRecover m_ATCmdRspBusRecover;
 
 		S_ATCmdStatusOK m_ATCmdStatusOk;
 		S_ATCmdStatusError m_ATCmdStatusError;

@@ -643,3 +643,77 @@ POWERWRITER_AT_API int powerwriter_at_bridge_target_read_checksum(
     }
     return result;
 }
+
+/* ------------------------------------------------------------------ */
+/* Target action extension (505..510)                                   */
+/* ------------------------------------------------------------------ */
+POWERWRITER_AT_API int powerwriter_at_bridge_target_power_on_reset(
+    void *handle, uint32_t timeout_ms, uint32_t index, uint32_t *status)
+{
+    E_ATTargetActionStatus value = ATTargetActionStatusInvalidParameter;
+    int result;
+
+    if (status)
+    {
+        *status = (uint32_t)ATTargetActionStatusInvalidParameter;
+    }
+    if (!handle)
+    {
+        return 0;
+    }
+    result = powerwriter_at_target_power_on_reset(&CTX(handle)->ch, timeout_ms,
+                                                  index, &value) ? 1 : 0;
+    if (status)
+    {
+        *status = (uint32_t)value;
+    }
+    return result;
+}
+
+POWERWRITER_AT_API int powerwriter_at_bridge_target_enter_test_mode(
+    void *handle, uint32_t timeout_ms, uint32_t index, uint32_t mode,
+    uint32_t *status)
+{
+    E_ATTargetActionStatus value = ATTargetActionStatusInvalidParameter;
+    int result;
+
+    if (status)
+    {
+        *status = (uint32_t)ATTargetActionStatusInvalidParameter;
+    }
+    if (!handle)
+    {
+        return 0;
+    }
+    result = powerwriter_at_target_enter_test_mode(&CTX(handle)->ch, timeout_ms,
+                                                   index, mode, &value) ? 1 : 0;
+    if (status)
+    {
+        *status = (uint32_t)value;
+    }
+    return result;
+}
+
+POWERWRITER_AT_API int powerwriter_at_bridge_bus_recover(
+    void *handle, uint32_t timeout_ms, uint32_t index, uint32_t bus,
+    uint32_t scl_pulses, uint32_t *status)
+{
+    E_ATTargetActionStatus value = ATTargetActionStatusInvalidParameter;
+    int result;
+
+    if (status)
+    {
+        *status = (uint32_t)ATTargetActionStatusInvalidParameter;
+    }
+    if (!handle)
+    {
+        return 0;
+    }
+    result = powerwriter_at_bus_recover(&CTX(handle)->ch, timeout_ms, index, bus,
+                                        scl_pulses, &value) ? 1 : 0;
+    if (status)
+    {
+        *status = (uint32_t)value;
+    }
+    return result;
+}

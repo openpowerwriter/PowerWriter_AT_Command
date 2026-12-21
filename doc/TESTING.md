@@ -69,6 +69,37 @@ python -m unittest discover -s tests
 
 设备固件真机验收场景与清单见 [目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
 
+### 1.3 目标动作扩展测试
+
+> [!WARNING]
+> 目标动作为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+目标动作（`ATCmdTargetPowerOnReset = 505` / `ATCmdRspTargetPowerOnReset = 506`、
+`ATCmdTargetEnterTestMode = 507` / `ATCmdRspTargetEnterTestMode = 508`、
+`ATCmdBusRecover = 509` / `ATCmdRspBusRecover = 510`）有独立的仿真测试套件：
+
+```bash
+cd source/powerwriter_at_commander_python
+
+# 目标动作专项测试
+python -m unittest tests.test_target_actions -v
+
+# 与全量测试一起执行
+python -m unittest discover -s tests
+```
+
+测试分层与覆盖内容：
+
+| 测试/工具 | 覆盖内容 |
+| --- | --- |
+| `tests/test_target_actions.py` | C 核心请求属性布局（PowerOnReset 8 字节、EnterTestMode 12 字节、BusRecover 16 字节）、默认值与生效超时、`timeout`/`index`/`mode`/`bus`/`scl_pulses` 边界与越界本地拒绝、全部设备状态到错误码/状态映射（1/2/3/4/5）、旧固件 `ATCmdStatusError(43)` → 不支持、畸形响应（错误类型/长度/未知状态/线值 6）、状态文本、Python 客户端与 bridge、CLI/扩展命令组输出与错误、AES128-CBC 加密会话、`device_sim.py` 联调；Web 端由 `tests/actions.test.ts` 与 `tests/extensions.test.ts` 覆盖 |
+| `tools/device_sim.py` | 处理 505..510（格式非法/属性不足也返回对应响应）；场景 JSON `actions.enabled`、`actions.<action>.enabled` / `status` / `delay_ms` 可模拟不支持、失败与超时；记录 `last_power_on_reset_request`、`last_enter_test_mode_request`、`last_bus_recover_request` 且不向目标发送 index |
+| `tools/test_sim.py` | 505..510 成功请求/响应、请求截断、超时参数越界、EnterTestMode 模式/索引记录、BusRecover 总线/SCL 脉冲记录与 `scl_pulses > 255`、动作未启用、失败状态、超时状态 |
+| `tools/run_sim_cli_smoke.py` | Python CLI `extension power-on-reset` / `enter-test-mode` / `bus-recover` 与子命令写法子进程联调（默认参数、显式参数、越界校验、扩展 `--help`） |
+| `tools/compare_cli.py` | 四端 CLI 对拍包含目标动作子命令与 `extension` 组成功、参数错误、设备失败/超时状态、帮助文本与加密会话 |
+
+设备固件真机验收场景与清单见 [目标动作扩展设备端开发指南](TARGET_ACTION_DEVICE.md)。
+
 ## 2. 真机 golden
 
 `tools/capture_golden.py` 通过真实设备录制帧级会话（tx/rx、分包、时间戳与错误码），
@@ -149,7 +180,7 @@ python tools/compare_cli.py --candidate <C++ 或 C# 可执行文件>
 `config-set`、`set-baud`、工厂测试、`benchmark`
 （安全与破坏性）、`extension i2c-write`/`extension i2c-read` 与旧写法（成功与 NACK/参数错误等状态、
 `--no-repeated-start`、10 位地址、`--index`/`-index` 成功与越界校验、读输出文件）、
-`extension` 命令组帮助与错误、帮助文本、版本、
+`extension` 命令组帮助与错误、目标校验值与目标动作（`power-on-reset`、`enter-test-mode`、`bus-recover`）成功/参数错误/失败状态用例、帮助文本、版本、
 参数错误，以及错误注入与加密会话
 （默认密钥、自定义密钥、错误密钥）。
 

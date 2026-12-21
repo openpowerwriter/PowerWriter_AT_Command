@@ -120,6 +120,12 @@ CMD_I2C_TRANSFER = 501
 CMD_RSP_I2C_TRANSFER = 502
 CMD_READ_TARGET_CHECKSUM = 503
 CMD_RSP_TARGET_CHECKSUM = 504
+CMD_TARGET_POWER_ON_RESET = 505
+CMD_RSP_TARGET_POWER_ON_RESET = 506
+CMD_TARGET_ENTER_TEST_MODE = 507
+CMD_RSP_TARGET_ENTER_TEST_MODE = 508
+CMD_BUS_RECOVER = 509
+CMD_RSP_BUS_RECOVER = 510
 
 
 def make_frame(cmd, prop=b""):
@@ -214,6 +220,23 @@ class FakeDevice:
         self.last_checksum_request = None
         self.last_checksum_timeout = None
         self.last_checksum_index = None
+        # Target action extension (505..510).
+        self.power_on_reset_status = 0
+        self.enter_test_mode_status = 0
+        self.bus_recover_status = 0
+        self.action_response_hooks = {}
+        self.last_power_on_reset_request = None
+        self.last_power_on_reset_timeout = None
+        self.last_power_on_reset_index = None
+        self.last_enter_test_mode_request = None
+        self.last_enter_test_mode_timeout = None
+        self.last_enter_test_mode_index = None
+        self.last_enter_test_mode_mode = None
+        self.last_bus_recover_request = None
+        self.last_bus_recover_timeout = None
+        self.last_bus_recover_index = None
+        self.last_bus_recover_bus = None
+        self.last_bus_recover_scl_pulses = None
 
     def handle(self, frame):
         cmd, prop = parse_request(frame)
@@ -353,6 +376,49 @@ class FakeDevice:
             if self.checksum_response_hook is not None:
                 return self.checksum_response_hook(payload)
             return make_frame(CMD_RSP_TARGET_CHECKSUM, payload)
+        if cmd == CMD_TARGET_POWER_ON_RESET:
+            self.last_power_on_reset_request = bytes(prop)
+            if len(prop) < 8:
+                payload = struct.pack("<II", 1, 0)
+            else:
+                timeout_ms, index = struct.unpack_from("<II", prop, 0)
+                self.last_power_on_reset_timeout = timeout_ms
+                self.last_power_on_reset_index = index
+                payload = struct.pack("<II", int(self.power_on_reset_status), 0)
+            hook = self.action_response_hooks.get("power_on_reset")
+            if hook is not None:
+                return hook(payload)
+            return make_frame(CMD_RSP_TARGET_POWER_ON_RESET, payload)
+        if cmd == CMD_TARGET_ENTER_TEST_MODE:
+            self.last_enter_test_mode_request = bytes(prop)
+            if len(prop) < 12:
+                payload = struct.pack("<II", 1, 0)
+            else:
+                timeout_ms, index, mode = struct.unpack_from("<III", prop, 0)
+                self.last_enter_test_mode_timeout = timeout_ms
+                self.last_enter_test_mode_index = index
+                self.last_enter_test_mode_mode = mode
+                payload = struct.pack("<II", int(self.enter_test_mode_status), 0)
+            hook = self.action_response_hooks.get("enter_test_mode")
+            if hook is not None:
+                return hook(payload)
+            return make_frame(CMD_RSP_TARGET_ENTER_TEST_MODE, payload)
+        if cmd == CMD_BUS_RECOVER:
+            self.last_bus_recover_request = bytes(prop)
+            if len(prop) < 16:
+                payload = struct.pack("<II", 1, 0)
+            else:
+                timeout_ms, index, bus, scl_pulses = struct.unpack_from(
+                    "<IIII", prop, 0)
+                self.last_bus_recover_timeout = timeout_ms
+                self.last_bus_recover_index = index
+                self.last_bus_recover_bus = bus
+                self.last_bus_recover_scl_pulses = scl_pulses
+                payload = struct.pack("<II", int(self.bus_recover_status), 0)
+            hook = self.action_response_hooks.get("bus_recover")
+            if hook is not None:
+                return hook(payload)
+            return make_frame(CMD_RSP_BUS_RECOVER, payload)
         return err_frame(ATError.CMD)
 
 

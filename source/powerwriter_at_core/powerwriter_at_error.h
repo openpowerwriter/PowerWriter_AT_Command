@@ -162,6 +162,17 @@ extern "C"
 		ATErrorTargetChecksumNotSupported,	   /**< Target checksum extension is not supported. */
 		ATErrorTargetChecksumFailed,		   /**< Target checksum reading or computation failed. */
 
+		/**
+		 * @brief Target action extension errors.
+		 * @details These are extension-command errors; target actions (power-on
+		 * reset, enter test mode and bus recovery) are available only with
+		 * specific custom firmware for specific custom chips. Detailed operation
+		 * status is also returned in E_ATTargetActionStatus.
+		 */
+		ATErrorTargetActionInvalidParameter, /**< Target action request parameter is invalid. */
+		ATErrorTargetActionNotSupported,	 /**< Target action command or mode is not supported. */
+		ATErrorTargetActionFailed,			 /**< Target action execution failed. */
+
 		_ATErrorMAX = PW_ENUM_MAX
 	} E_ATCmdError;
 

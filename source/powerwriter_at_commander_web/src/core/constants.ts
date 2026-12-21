@@ -67,6 +67,12 @@ export const Cmd = {
   RspI2cTransfer: 502,
   ReadTargetChecksum: 503,
   RspTargetChecksum: 504,
+  TargetPowerOnReset: 505,
+  RspTargetPowerOnReset: 506,
+  TargetEnterTestMode: 507,
+  RspTargetEnterTestMode: 508,
+  BusRecover: 509,
+  RspBusRecover: 510,
 
   StatusOK: ENUM_MAX - 100,
   StatusError: ENUM_MAX - 99,
@@ -295,6 +301,61 @@ export type TargetChecksumStatusValue =
 /** User-facing notice for the chip-specific target checksum extension command. */
 export const TARGET_CHECKSUM_EXTENSION_NOTICE =
   "Extension command for specific chips only. Target checksum reading is " +
+  "available only on PowerWriter devices with specific custom firmware for " +
+  "specific custom chips; confirm support with technical support before use. " +
+  "It is not guaranteed on all devices.";
+
+/*
+ * Target action extensions (ATCmdTargetPowerOnReset = 505 /
+ * ATCmdTargetEnterTestMode = 507 / ATCmdBusRecover = 509 and responses
+ * 506/508/510). These values mirror powerwriter_at_config.h and
+ * powerwriter_at_type.h. The commands are available only on specific
+ * PowerWriter devices/firmware.
+ */
+
+/** Default device-side target action timeout in milliseconds. */
+export const TARGET_ACTION_TIMEOUT_DEFAULT_MS = 3000;
+/** Maximum accepted device-side target action timeout in milliseconds. */
+export const TARGET_ACTION_TIMEOUT_MAX_MS = 120000;
+/** Default device-side auxiliary index. */
+export const TARGET_ACTION_INDEX_DEFAULT = 0;
+/** Maximum device-side auxiliary index (full unsigned 32-bit range). */
+export const TARGET_ACTION_INDEX_MAX = 0xffffffff;
+/** Test mode selector value meaning the firmware default test mode. */
+export const TARGET_TEST_MODE_DEFAULT = 0;
+/** Bus selector value meaning the default I2C bus. */
+export const BUS_RECOVER_BUS_I2C = 0;
+/** Number of SCL pulses used when the request selects the default. */
+export const BUS_RECOVER_DEFAULT_SCL_PULSES = 9;
+/** Maximum accepted SCL pulse count for a bus-recover request. */
+export const BUS_RECOVER_MAX_SCL_PULSES = 255;
+/** Fixed PowerOnReset request property size in bytes. */
+export const TARGET_POWER_ON_RESET_REQUEST_SIZE = 8;
+/** Fixed EnterTestMode request property size in bytes. */
+export const TARGET_ENTER_TEST_MODE_REQUEST_SIZE = 12;
+/** Fixed BusRecover request property size in bytes. */
+export const BUS_RECOVER_REQUEST_SIZE = 16;
+/** Fixed target action response property size in bytes (status + reserved). */
+export const TARGET_ACTION_RESPONSE_SIZE = 8;
+
+/** Operation status carried in target action response `status`. */
+export const TargetActionStatus = {
+  Ok: 0,
+  InvalidParameter: 1,
+  Timeout: 2,
+  Busy: 3,
+  NotSupported: 4,
+  Failed: 5,
+  TransportError: 6,
+  Unknown: ENUM_MAX,
+} as const;
+
+export type TargetActionStatusValue =
+  (typeof TargetActionStatus)[keyof typeof TargetActionStatus];
+
+/** User-facing notice for the chip-specific target action extension commands. */
+export const TARGET_ACTION_EXTENSION_NOTICE =
+  "Extension command for specific chips only. Target action commands are " +
   "available only on PowerWriter devices with specific custom firmware for " +
   "specific custom chips; confirm support with technical support before use. " +
   "It is not guaranteed on all devices.";

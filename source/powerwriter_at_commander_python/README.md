@@ -10,14 +10,16 @@
 > I2C 透传为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 >
 > 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+>
+> 目标动作（PowerOnReset / EnterTestMode / BusRecover）为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 
 ## 形态
 
 | 组件 | 文件 | 说明 |
 | --- | --- | --- |
-| CLI | `powerwriter_at_cli.py` | 子命令与 C++ 扁平参数两种风格（含 `extension i2c-write` / `extension i2c-read` / `extension target-checksum` / `extension offline-start-with-barcode` 扩展命令集） |
-| GUI | `powerwriter_at_gui.py` | 图形界面，含 48 种界面语言、**扩展 / Extensions** 分类（子页：I2C 透传、目标校验值、条码启动） |
-| bridge | `lib/<platform>/<arch>/` | 由 C 核心编译的动态库（含 `powerwriter_at_bridge_i2c_*`、`powerwriter_at_bridge_target_read_checksum`） |
+| CLI | `powerwriter_at_cli.py` | 子命令与 C++ 扁平参数两种风格（含 `extension i2c-write` / `extension i2c-read` / `extension target-checksum` / `extension power-on-reset` / `extension enter-test-mode` / `extension bus-recover` / `extension offline-start-with-barcode` 扩展命令集） |
+| GUI | `powerwriter_at_gui.py` | 图形界面，含 48 种界面语言、**扩展 / Extensions** 分类（子页：I2C 透传、目标校验值、扩展动作、条码启动） |
+| bridge | `lib/<platform>/<arch>/` | 由 C 核心编译的动态库（含 `powerwriter_at_bridge_i2c_*`、`powerwriter_at_bridge_target_read_checksum`、`powerwriter_at_bridge_target_power_on_reset`、`powerwriter_at_bridge_target_enter_test_mode`、`powerwriter_at_bridge_bus_recover`） |
 
 协议层（组帧、CRC32、AES128-CBC、超时与响应校验）全部位于 `../powerwriter_at_core`；
 Python 侧仅负责参数、串口字节流与输出。
@@ -67,6 +69,11 @@ python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x50 --acc
 python powerwriter_at_cli.py --port COM23 extension target-checksum
 python powerwriter_at_cli.py --port COM23 extension target-checksum --timeout 4500 --index 0x2A
 
+# 目标动作扩展命令（仅特定芯片/设备可用，使用前请与技术支持确认）
+python powerwriter_at_cli.py --port COM23 extension power-on-reset --timeout 3000 --index 0
+python powerwriter_at_cli.py --port COM23 extension enter-test-mode --timeout 3000 --index 0 --mode 0
+python powerwriter_at_cli.py --port COM23 extension bus-recover --timeout 3000 --index 0 --bus 0 --scl-pulses 9
+
 # 带条码启动离线烧录（仅 Python 版支持 --image 图片解码）
 python powerwriter_at_cli.py --port COM23 extension offline-start-with-barcode --code 1234567890 --address 0x08001000 -y
 
@@ -90,7 +97,7 @@ python powerwriter_at_gui.py
 ```
 
 界面语言跟随系统，可在设置中切换。GUI 与 CLI 共用同一 bridge 与命令语义。
-GUI 顶层新增 **扩展 / Extensions** 分类，内含三个子页：**I2C 透传**、**目标校验值** 与 **条码启动**
+GUI 顶层新增 **扩展 / Extensions** 分类，内含四个子页：**I2C 透传**、**目标校验值**、**扩展动作** 与 **条码启动**
 （条码启动已从离线编程页移入扩展分类；离线编程页保留工程信息/加载/禁用/切换/启动与状态）。
 **I2C 透传** 子页带扩展命令警告条，共享从机地址/10 位地址/访问地址/访问地址长度/时钟/超时/
 设备侧 Index（0..0xFFFFFFFF，默认 0）/Repeated START 参数，支持十六进制直接输入或二进制文件写数据；
@@ -104,6 +111,7 @@ Index 仅传给 PowerWriter 设备固件（例如多通道烧录器的通道号�
 **目标校验值** 子页读取目标芯片 4 字节校验值，支持超时（默认 3000 ms，最大 120000 ms，填 0 使用设备默认值）
 与设备侧 Index（0..0xFFFFFFFF，默认 0；仅传给 PowerWriter 固件，不发送到目标芯片）；结果同时显示 8 位十六进制数值与
 4 字节小端序数值；使用前请确认设备固件支持扩展命令 503/504。
+**扩展动作** 子页提供板级 **PowerOnReset**、**Enter Test Mode**（Mode，默认 0）与 **Recover Bus**（Bus，默认 0 = I2C；SCL pulses，默认 9），共享超时（默认 3000 ms，最大 120000 ms，填 0 使用设备默认值）与设备侧 Index（0..0xFFFFFFFF，默认 0；仅传给 PowerWriter 固件，不发送到目标芯片）；使用前请确认设备固件支持扩展命令 505..510。
 **条码启动** 子页提供条码内容/图片解码、条码类型、烧录方式、地址（必填）、对齐选项、图片预览、启动按钮与离线状态/进度显示。
 
 ## 打包独立可执行文件
@@ -121,6 +129,7 @@ python build_exe.py
 python -m unittest discover -s tests
 python -m unittest tests.test_i2c -v
 python -m unittest tests.test_target_checksum -v
+python -m unittest tests.test_target_actions -v
 python tools/verify_sim_golden.py
 python tools/test_sim.py
 python tools/run_sim_cli_smoke.py
@@ -161,6 +170,10 @@ powerwriter_at_commander_python/
   3000 ms、最大 120000 ms、填 0 使用设备默认值；设备侧 `index` / `--index` / `-index` 仅传给 PowerWriter
   固件，不发送到目标芯片；越界时提示 `Target checksum timeout must be 0..120000 ms` /
   `Target checksum index must be 0..0xFFFFFFFF`。
+- 目标动作为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持；默认超时 3000 ms、
+  最大 120000 ms、填 0 使用设备默认值；`enter-test-mode --mode` 默认 0（固件默认测试模式）；`bus-recover --bus`
+  默认 0（I2C）、`--scl-pulses` 默认 9（0 使用设备默认 9，显式范围 1..255）；`index` 仅传给 PowerWriter
+  固件，不发送到目标芯片；越界时提示对应命令的 `... timeout/index/mode/bus/SCL pulses ...` 错误。
 
 ## 文档
 
@@ -169,4 +182,5 @@ powerwriter_at_commander_python/
 - [CLI 参考](../../doc/CLI_REFERENCE.md)
 - [I2C 透传扩展设备端开发指南](../../doc/I2C_PASSTHROUGH_DEVICE.md)
 - [目标校验值读取扩展设备端开发指南](../../doc/TARGET_CHECKSUM_DEVICE.md)
+- [目标动作扩展设备端开发指南](../../doc/TARGET_ACTION_DEVICE.md)
 - [测试指南](../../doc/TESTING.md)

@@ -49,6 +49,17 @@ from device_sim import (  # noqa: E402
     CHECKSUM_STATUS_TIMEOUT,
     CHECKSUM_STATUS_NOT_SUPPORTED,
     CHECKSUM_STATUS_FAILED,
+    CMD_TARGET_POWER_ON_RESET,
+    CMD_RSP_TARGET_POWER_ON_RESET,
+    CMD_TARGET_ENTER_TEST_MODE,
+    CMD_RSP_TARGET_ENTER_TEST_MODE,
+    CMD_BUS_RECOVER,
+    CMD_RSP_BUS_RECOVER,
+    ACTION_STATUS_OK,
+    ACTION_STATUS_INVALID_PARAMETER,
+    ACTION_STATUS_TIMEOUT,
+    ACTION_STATUS_NOT_SUPPORTED,
+    ACTION_STATUS_FAILED,
 )
 from renesas_i2c_sim import (  # noqa: E402
     CMD_I2C_TRANSFER,
@@ -100,6 +111,22 @@ def target_checksum_response_fields(frames):
         return None
     length = struct.unpack_from("<I", frames[0], 4)[0]
     if struct.unpack_from("<i", frames[0], 8)[0] != CMD_RSP_TARGET_CHECKSUM:
+        return None
+    prop = frames[0][16 : length - 4]
+    if len(prop) != 8:
+        return None
+    return struct.unpack_from("<II", prop, 0)
+
+
+def target_action_response_fields(frames, response_command):
+    """Decode one fixed 8-byte target action response frame.
+
+    Returns (status, reserved) or None when malformed or the wrong command id.
+    """
+    if not frames or not frame_is_valid(frames[0]):
+        return None
+    length = struct.unpack_from("<I", frames[0], 4)[0]
+    if struct.unpack_from("<i", frames[0], 8)[0] != response_command:
         return None
     prop = frames[0][16 : length - 4]
     if len(prop) != 8:
@@ -418,6 +445,129 @@ def main():
               response == (CHECKSUM_STATUS_TIMEOUT, 0),
               "response=%r" % (response,))
     server.device.checksum_delay_ms = 0
+
+    # Target action extensions (505..510): fixed request layouts, response
+    # layouts, validation, support flags and timeout behavior.
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_TARGET_POWER_ON_RESET,
+                                      struct.pack("<II", 3000, 0x2A)))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = target_action_response_fields(
+            frames, CMD_RSP_TARGET_POWER_ON_RESET)
+        check("action-power-on-reset",
+              len(frames) == 1 and response == (ACTION_STATUS_OK, 0),
+              "response=%r" % (response,))
+        check("action-power-on-reset-recorded",
+              server.device.last_power_on_reset_request
+              == {"timeout_ms": 3000, "index": 0x2A},
+              "request=%r" % (server.device.last_power_on_reset_request,))
+
+    for name, command, rsp_cmd, argument in [
+        ("action-power-on-reset-truncated", CMD_TARGET_POWER_ON_RESET,
+         CMD_RSP_TARGET_POWER_ON_RESET, b"\x00" * 4),
+        ("action-enter-test-mode-truncated", CMD_TARGET_ENTER_TEST_MODE,
+         CMD_RSP_TARGET_ENTER_TEST_MODE, b"\x00" * 8),
+        ("action-bus-recover-truncated", CMD_BUS_RECOVER,
+         CMD_RSP_BUS_RECOVER, b"\x00" * 12),
+    ]:
+        with open_connection(address) as connection:
+            connection.sendall(make_frame(command, argument))
+            raw = read_raw(connection)
+            frames, _ = split_frames(raw)
+            response = target_action_response_fields(frames, rsp_cmd)
+            check(name,
+                  len(frames) == 1
+                  and response == (ACTION_STATUS_INVALID_PARAMETER, 0),
+                  "response=%r" % (response,))
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_TARGET_POWER_ON_RESET,
+                                      struct.pack("<II", 120001, 0)))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = target_action_response_fields(
+            frames, CMD_RSP_TARGET_POWER_ON_RESET)
+        check("action-timeout-too-large",
+              response == (ACTION_STATUS_INVALID_PARAMETER, 0),
+              "response=%r" % (response,))
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_TARGET_ENTER_TEST_MODE,
+                                      struct.pack("<III", 4000, 7, 5)))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = target_action_response_fields(
+            frames, CMD_RSP_TARGET_ENTER_TEST_MODE)
+        check("action-enter-test-mode",
+              len(frames) == 1 and response == (ACTION_STATUS_OK, 0),
+              "response=%r" % (response,))
+        check("action-enter-test-mode-recorded",
+              server.device.last_enter_test_mode_request
+              == {"timeout_ms": 4000, "index": 7, "mode": 5},
+              "request=%r" % (server.device.last_enter_test_mode_request,))
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_BUS_RECOVER,
+                                      struct.pack("<IIII", 5000, 8, 2, 12)))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = target_action_response_fields(frames, CMD_RSP_BUS_RECOVER)
+        check("action-bus-recover",
+              len(frames) == 1 and response == (ACTION_STATUS_OK, 0),
+              "response=%r" % (response,))
+        check("action-bus-recover-recorded",
+              server.device.last_bus_recover_request
+              == {"timeout_ms": 5000, "index": 8, "bus": 2, "scl_pulses": 12},
+              "request=%r" % (server.device.last_bus_recover_request,))
+
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_BUS_RECOVER,
+                                      struct.pack("<IIII", 3000, 0, 0, 256)))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = target_action_response_fields(frames, CMD_RSP_BUS_RECOVER)
+        check("action-bus-recover-scl-range",
+              response == (ACTION_STATUS_INVALID_PARAMETER, 0),
+              "response=%r" % (response,))
+
+    server.device.action_config["enter_test_mode"]["enabled"] = False
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_TARGET_ENTER_TEST_MODE,
+                                      struct.pack("<III", 3000, 0, 0)))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = target_action_response_fields(
+            frames, CMD_RSP_TARGET_ENTER_TEST_MODE)
+        check("action-disabled",
+              response == (ACTION_STATUS_NOT_SUPPORTED, 0),
+              "response=%r" % (response,))
+    server.device.action_config["enter_test_mode"]["enabled"] = True
+
+    server.device.action_config["power_on_reset"]["status"] = ACTION_STATUS_FAILED
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_TARGET_POWER_ON_RESET,
+                                      struct.pack("<II", 3000, 0)))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = target_action_response_fields(
+            frames, CMD_RSP_TARGET_POWER_ON_RESET)
+        check("action-failed-status",
+              response == (ACTION_STATUS_FAILED, 0),
+              "response=%r" % (response,))
+    server.device.action_config["power_on_reset"]["status"] = ACTION_STATUS_OK
+
+    server.device.action_config["bus_recover"]["delay_ms"] = 30
+    with open_connection(address) as connection:
+        connection.sendall(make_frame(CMD_BUS_RECOVER,
+                                      struct.pack("<IIII", 1, 0, 0, 0)))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        response = target_action_response_fields(frames, CMD_RSP_BUS_RECOVER)
+        check("action-timeout-status",
+              response == (ACTION_STATUS_TIMEOUT, 0),
+              "response=%r" % (response,))
+    server.device.action_config["bus_recover"]["delay_ms"] = 0
 
     server.stop()
     if FAILURES:

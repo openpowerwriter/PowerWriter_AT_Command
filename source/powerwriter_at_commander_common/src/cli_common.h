@@ -97,6 +97,16 @@ struct PowerWriterTargetChecksumState {
     int64_t index = 0;      /**< Device-side auxiliary index, 0..0xFFFFFFFF. */
 };
 
+/** @brief Validated target action parameters prepared by the precheck phase. */
+struct PowerWriterTargetActionState {
+    bool prepared = false;   /**< Whether precheck populated this state. */
+    int64_t timeout_ms = 3000; /**< Device-side action timeout in ms (0 = default). */
+    int64_t index = 0;       /**< Device-side auxiliary index, 0..0xFFFFFFFF. */
+    int64_t mode = 0;        /**< Device-defined test mode selector, 0..0xFFFFFFFF. */
+    int64_t bus = 0;         /**< Device-defined bus selector, 0..0xFFFFFFFF. */
+    int64_t scl_pulses = 0;  /**< SCL pulse count, 0..255 (0 = default 9). */
+};
+
 /** @brief Parsed command-line options shared by all commands. */
 struct CliOptions {
     std::string port;                    /**< Serial port or tcp:// endpoint. */
@@ -113,6 +123,7 @@ struct CliOptions {
     std::vector<std::string> positional; /**< Positional arguments. */
     PowerWriterI2cState i2c;             /**< Validated I2C state prepared by precheck. */
     PowerWriterTargetChecksumState checksum; /**< Validated target checksum state. */
+    PowerWriterTargetActionState action; /**< Validated target action state. */
 };
 
 /** @brief Open AT channel plus its byte-stream transport. */

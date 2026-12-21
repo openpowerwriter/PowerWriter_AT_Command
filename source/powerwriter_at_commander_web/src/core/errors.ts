@@ -1,6 +1,6 @@
 /** Error codes and helpers mirroring powerwriter_at_error.h. */
 
-import { I2cStatus, TargetChecksumStatus } from "./constants";
+import { I2cStatus, TargetActionStatus, TargetChecksumStatus } from "./constants";
 
 export const ATError = {
   None: 0,
@@ -113,6 +113,9 @@ export const ATError = {
   TargetChecksumInvalidParameter: 107,
   TargetChecksumNotSupported: 108,
   TargetChecksumFailed: 109,
+  TargetActionInvalidParameter: 110,
+  TargetActionNotSupported: 111,
+  TargetActionFailed: 112,
 } as const;
 
 const messages: Record<number, string> = {
@@ -193,6 +196,9 @@ const messages: Record<number, string> = {
   107: "Invalid target checksum request parameter",
   108: "Target checksum reading is not supported by this device/firmware",
   109: "Target checksum reading or calculation failed",
+  110: "Invalid target action request parameter",
+  111: "Target action command is not supported by this device/firmware or the requested mode/bus is unsupported",
+  112: "Target action execution failed",
 };
 
 export function describeError(code: number): string {
@@ -382,6 +388,87 @@ export class PowerWriterTargetChecksumError extends PowerWriterError {
     );
     this.name = "PowerWriterTargetChecksumError";
     this.checksumStatus = checksumStatus;
+  }
+}
+
+const targetActionStatusMessages: Record<number, string> = {
+  0: "OK",
+  1: "invalid parameter",
+  2: "timeout",
+  3: "busy",
+  4: "not supported",
+  5: "failed",
+  6: "transport error",
+  2147483647: "unknown status",
+};
+
+/** Return a short English description for a target action status wire value. */
+export function describeTargetActionStatus(status: number): string {
+  const value = status >>> 0;
+  return targetActionStatusMessages[value]
+    ?? `unknown status (0x${value.toString(16).toUpperCase().padStart(8, "0")})`;
+}
+
+/**
+ * Map a device-reported target action status to the host ATError code.
+ * Mirrors `_targetActionStatusToError` in powerwriter_at_api.c.
+ */
+export function targetActionStatusToError(status: number): number {
+  switch (status) {
+    case TargetActionStatus.Ok:
+      return ATError.None;
+    case TargetActionStatus.InvalidParameter:
+      return ATError.TargetActionInvalidParameter;
+    case TargetActionStatus.Timeout:
+      return ATError.Timeout;
+    case TargetActionStatus.Busy:
+      return ATError.Busy;
+    case TargetActionStatus.NotSupported:
+      return ATError.TargetActionNotSupported;
+    case TargetActionStatus.Failed:
+      return ATError.TargetActionFailed;
+    case TargetActionStatus.TransportError:
+      return ATError.Packet;
+    default:
+      return ATError.Packet;
+  }
+}
+
+/**
+ * Map a host-side ATError code to a target action status when no valid action
+ * response is available. Mirrors `_targetActionTransportStatus` in the core.
+ */
+export function targetActionStatusForHostError(code: number): number {
+  switch (code) {
+    case ATError.Timeout:
+      return TargetActionStatus.Timeout;
+    case ATError.Cmd:
+    case ATError.Type:
+    case ATError.TargetActionNotSupported:
+      return TargetActionStatus.NotSupported;
+    case ATError.Busy:
+      return TargetActionStatus.Busy;
+    default:
+      return TargetActionStatus.TransportError;
+  }
+}
+
+/**
+ * Target action failure carrying both the mapped host ATError code and the
+ * detailed E_ATTargetActionStatus wire/transport status.
+ */
+export class PowerWriterTargetActionError extends PowerWriterError {
+  readonly actionStatus: number;
+
+  constructor(code: number, actionStatus: number, message?: string, bytes?: Uint8Array) {
+    super(
+      code,
+      message
+        ?? `${describeError(code)} [target action status ${actionStatus}: ${describeTargetActionStatus(actionStatus)}]`,
+      bytes,
+    );
+    this.name = "PowerWriterTargetActionError";
+    this.actionStatus = actionStatus;
   }
 }
 

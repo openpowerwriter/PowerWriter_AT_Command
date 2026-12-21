@@ -72,7 +72,14 @@ from powerwriter_at.constants import (
     BARCODE_PROGRAM_NAMES,
     BARCODE_VALUE_TYPE_NAMES,
     I2C_EXTENSION_NOTICE,
+    TARGET_ACTION_EXTENSION_NOTICE,
     TARGET_CHECKSUM_EXTENSION_NOTICE,
+    POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES,
+    POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES,
+    POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS,
+    POWERWRITER_AT_TARGET_ACTION_INDEX_DEFAULT,
+    POWERWRITER_AT_TARGET_ACTION_INDEX_MAX,
+    POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS,
     POWERWRITER_AT_I2C_CLOCK_MAX_KHZ,
     POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS,
     POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS_LENGTH,
@@ -128,11 +135,30 @@ TARGET_CHECKSUM_DESCRIPTION = (
     "The operation timeout defaults to 3000 ms and may be set up to 120000 ms.\n"
     "\n" + TARGET_CHECKSUM_EXTENSION_NOTICE
 )
+POWER_ON_RESET_DESCRIPTION = (
+    "Execute a board-level PowerOnReset action on the target through the extension command.\n"
+    "The operation timeout defaults to 3000 ms and may be set up to 120000 ms.\n"
+    "\n" + TARGET_ACTION_EXTENSION_NOTICE
+)
+ENTER_TEST_MODE_DESCRIPTION = (
+    "Enter the target test mode through the extension command.\n"
+    "The operation timeout defaults to 3000 ms and may be set up to 120000 ms.\n"
+    "\n" + TARGET_ACTION_EXTENSION_NOTICE
+)
+BUS_RECOVER_DESCRIPTION = (
+    "Recover the target bus (default I2C) through the extension command.\n"
+    "The operation timeout defaults to 3000 ms and may be set up to 120000 ms.\n"
+    "\n" + TARGET_ACTION_EXTENSION_NOTICE
+)
 
 EXTENSION_SUBCOMMANDS = (
     ("i2c-write", "Write data to an I2C slave (extension command)"),
     ("i2c-read", "Read data from an I2C slave (extension command)"),
     ("target-checksum", "Read the target checksum (extension command)"),
+    ("power-on-reset",
+     "Execute a board-level PowerOnReset action (extension command)"),
+    ("enter-test-mode", "Enter the target test mode (extension command)"),
+    ("bus-recover", "Recover the target bus (extension command)"),
     ("offline-start-with-barcode",
      "Start offline programming with a barcode value or QR/barcode image"),
     ("barcode-start", "Alias of offline-start-with-barcode"),
@@ -142,11 +168,15 @@ EXTENSION_TOP_SECTION = """Extension commands (chip-specific / custom firmware s
   extension i2c-write         Write data to an I2C slave (extension command)
   extension i2c-read          Read data from an I2C slave (extension command)
   extension target-checksum   Read the target checksum (extension command)
+  extension power-on-reset    Execute a board-level PowerOnReset action (extension command)
+  extension enter-test-mode   Enter the target test mode (extension command)
+  extension bus-recover       Recover the target bus (extension command)
   extension offline-start-with-barcode (alias: barcode-start)
                               Start offline programming with a barcode value or QR/barcode image
 
 Legacy top-level extension commands (i2c-write, i2c-read, target-checksum,
-offline-start-with-barcode, barcode-start) remain accepted for compatibility."""
+power-on-reset, enter-test-mode, bus-recover, offline-start-with-barcode,
+barcode-start) remain accepted for compatibility."""
 
 EXTENSION_HELP = """usage: powerwriter_at_commander extension [-h] <extension-command> ...
 
@@ -154,6 +184,9 @@ Extension commands (chip-specific / custom firmware support):
   i2c-write                   Write data to an I2C slave (extension command)
   i2c-read                    Read data from an I2C slave (extension command)
   target-checksum             Read the target checksum (extension command)
+  power-on-reset              Execute a board-level PowerOnReset action (extension command)
+  enter-test-mode             Enter the target test mode (extension command)
+  bus-recover                 Recover the target bus (extension command)
   offline-start-with-barcode  Start offline programming with a barcode value or QR/barcode image
   barcode-start               Alias of offline-start-with-barcode
 
@@ -166,7 +199,10 @@ I2C pass-through warning:
 """ + I2C_EXTENSION_NOTICE + """
 
 Target checksum warning:
-""" + TARGET_CHECKSUM_EXTENSION_NOTICE + "\n"
+""" + TARGET_CHECKSUM_EXTENSION_NOTICE + """
+
+Target action warning:
+""" + TARGET_ACTION_EXTENSION_NOTICE + "\n"
 
 
 # ---------------------------------------------------------------------------
@@ -656,6 +692,82 @@ def cmd_target_checksum(args) -> int:
     return 0
 
 
+def cmd_power_on_reset(args) -> int:
+    """Execute a board-level PowerOnReset action through the extension command."""
+    timeout_ms = int(args.timeout)
+    index = int(args.index)
+    if not 0 <= timeout_ms <= POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS:
+        raise SystemExit("PowerOnReset timeout must be 0..%d ms"
+                         % POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS)
+    if not 0 <= index <= POWERWRITER_AT_TARGET_ACTION_INDEX_MAX:
+        raise SystemExit("PowerOnReset index must be 0..0x%X"
+                         % POWERWRITER_AT_TARGET_ACTION_INDEX_MAX)
+    effective_timeout = (
+        timeout_ms if timeout_ms
+        else POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS)
+    with open_device(args) as pw:
+        pw.target_power_on_reset(timeout_ms=timeout_ms, index=index)
+    print("PowerOnReset complete: timeout=%u ms, index=%u"
+          % (effective_timeout, index))
+    return 0
+
+
+def cmd_enter_test_mode(args) -> int:
+    """Enter the target test mode through the extension command."""
+    timeout_ms = int(args.timeout)
+    index = int(args.index)
+    mode = int(args.mode)
+    if not 0 <= timeout_ms <= POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS:
+        raise SystemExit("Enter test mode timeout must be 0..%d ms"
+                         % POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS)
+    if not 0 <= index <= POWERWRITER_AT_TARGET_ACTION_INDEX_MAX:
+        raise SystemExit("Enter test mode index must be 0..0x%X"
+                         % POWERWRITER_AT_TARGET_ACTION_INDEX_MAX)
+    if not 0 <= mode <= 0xFFFFFFFF:
+        raise SystemExit("Enter test mode mode must be 0..0xFFFFFFFF")
+    effective_timeout = (
+        timeout_ms if timeout_ms
+        else POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS)
+    with open_device(args) as pw:
+        pw.target_enter_test_mode(
+            timeout_ms=timeout_ms, index=index, mode=mode)
+    print("Enter test mode complete: mode=%u, timeout=%u ms, index=%u"
+          % (mode, effective_timeout, index))
+    return 0
+
+
+def cmd_bus_recover(args) -> int:
+    """Recover the target bus through the extension command."""
+    timeout_ms = int(args.timeout)
+    index = int(args.index)
+    bus = int(args.bus)
+    scl_pulses = int(args.scl_pulses)
+    if not 0 <= timeout_ms <= POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS:
+        raise SystemExit("Bus recover timeout must be 0..%d ms"
+                         % POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS)
+    if not 0 <= index <= POWERWRITER_AT_TARGET_ACTION_INDEX_MAX:
+        raise SystemExit("Bus recover index must be 0..0x%X"
+                         % POWERWRITER_AT_TARGET_ACTION_INDEX_MAX)
+    if not 0 <= bus <= 0xFFFFFFFF:
+        raise SystemExit("Bus recover bus must be 0..0xFFFFFFFF")
+    if not 0 <= scl_pulses <= POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES:
+        raise SystemExit("Bus recover SCL pulses must be 0..%d"
+                         % POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES)
+    effective_timeout = (
+        timeout_ms if timeout_ms
+        else POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS)
+    effective_pulses = (
+        scl_pulses if scl_pulses
+        else POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES)
+    with open_device(args) as pw:
+        pw.bus_recover(
+            timeout_ms=timeout_ms, index=index, bus=bus,
+            scl_pulses=scl_pulses)
+    print("Bus recover complete: bus=%u, scl-pulses=%u, timeout=%u ms, index=%u"
+          % (bus, effective_pulses, effective_timeout, index))
+    return 0
+
+
 def cmd_write_prepare(args) -> int:
     with open_device(args) as pw:
         pw.target_write_prepare(args.total)
@@ -998,6 +1110,9 @@ Extension commands (chip-specific / custom firmware support):
     extension i2c-write ...             Write to an I2C slave
     extension i2c-read ...              Read from an I2C slave
     extension target-checksum ...       Read the target chip 4-byte checksum value
+    extension power-on-reset ...        Execute a board-level PowerOnReset action
+    extension enter-test-mode ...       Enter the target test mode
+    extension bus-recover ...           Recover the target bus (default I2C)
     extension offline-start-with-barcode ... (alias: barcode-start)
                                         Start offline programming with a barcode
   Legacy flat flags (still accepted for compatibility):
@@ -1046,6 +1161,20 @@ Target checksum extension arguments (-target-checksum):
 Target checksum extension warning:
 """ + TARGET_CHECKSUM_EXTENSION_NOTICE + """
 
+Target action extension arguments (power-on-reset / enter-test-mode / bus-recover):
+  --timeout MS  Device-side action timeout in ms, 0..120000 (default 3000; 0 = device default)
+  --index N     Device-side auxiliary index 0..0xFFFFFFFF (default 0);
+                passed to PowerWriter only, never to the target chip
+  --mode N      (enter-test-mode) Device-defined test mode 0..0xFFFFFFFF
+                (default 0 = firmware default test mode)
+  --bus N       (bus-recover) Device-defined bus selector 0..0xFFFFFFFF
+                (default 0 = I2C)
+  --scl-pulses N
+                (bus-recover) SCL pulse count 0..255 (default 9; 0 = device default)
+
+Target action extension warning:
+""" + TARGET_ACTION_EXTENSION_NOTICE + """
+
 Barcode arguments (-barcode-start):
   -code S      Barcode text value
   -image F     QR/barcode image file
@@ -1079,6 +1208,9 @@ Examples:
   powerwriter_at_commander extension i2c-write -slave 0x49 -access-address 0x10 -data "A5 5A 3C"
   powerwriter_at_commander extension i2c-read -slave 0x49 -access-address 0x10 -s 3
   powerwriter_at_commander extension target-checksum -t 3000 -index 0
+  powerwriter_at_commander extension power-on-reset --timeout 3000 --index 0
+  powerwriter_at_commander extension enter-test-mode --timeout 3000 --index 0 --mode 0
+  powerwriter_at_commander extension bus-recover --timeout 3000 --index 0 --bus 0 --scl-pulses 9
   powerwriter_at_commander extension offline-start-with-barcode -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
   # Legacy flat flags remain accepted:
   powerwriter_at_commander -i2c-write -slave 0x49 -access-address 0x10 -data "A5 5A 3C"
@@ -1829,6 +1961,74 @@ def build_parser() -> argparse.ArgumentParser:
                         "e.g. channel index for one-to-many programmers; passed "
                         "to PowerWriter only, never to the target chip)")
     p.set_defaults(func=cmd_target_checksum)
+
+    p = sub.add_parser(
+        "power-on-reset",
+        help="Execute a board-level PowerOnReset action (extension command)",
+        description=POWER_ON_RESET_DESCRIPTION,
+        formatter_class=_PowerWriterDescriptionHelpFormatter,
+    )
+    add_common(p, suppress=True)
+    p.add_argument("--timeout", type=parse_int,
+                   default=POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS,
+                   metavar="MS",
+                   help="Device-side action timeout in ms, 0..120000 "
+                        "(default 3000; 0 = device default)")
+    p.add_argument("--index", type=parse_int,
+                   default=POWERWRITER_AT_TARGET_ACTION_INDEX_DEFAULT,
+                   metavar="N",
+                   help="Device-side auxiliary index 0..0xFFFFFFFF (default 0; "
+                        "e.g. channel index for one-to-many programmers; passed "
+                        "to PowerWriter only, never to the target chip)")
+    p.set_defaults(func=cmd_power_on_reset)
+
+    p = sub.add_parser(
+        "enter-test-mode",
+        help="Enter the target test mode (extension command)",
+        description=ENTER_TEST_MODE_DESCRIPTION,
+        formatter_class=_PowerWriterDescriptionHelpFormatter,
+    )
+    add_common(p, suppress=True)
+    p.add_argument("--timeout", type=parse_int,
+                   default=POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS,
+                   metavar="MS",
+                   help="Device-side action timeout in ms, 0..120000 "
+                        "(default 3000; 0 = device default)")
+    p.add_argument("--index", type=parse_int,
+                   default=POWERWRITER_AT_TARGET_ACTION_INDEX_DEFAULT,
+                   metavar="N",
+                   help="Device-side auxiliary index 0..0xFFFFFFFF (default 0; "
+                        "passed to PowerWriter only, never to the target chip)")
+    p.add_argument("--mode", type=parse_int, default=0, metavar="N",
+                   help="Device-defined test mode selector 0..0xFFFFFFFF "
+                        "(default 0 = firmware default test mode)")
+    p.set_defaults(func=cmd_enter_test_mode)
+
+    p = sub.add_parser(
+        "bus-recover",
+        help="Recover the target bus (extension command)",
+        description=BUS_RECOVER_DESCRIPTION,
+        formatter_class=_PowerWriterDescriptionHelpFormatter,
+    )
+    add_common(p, suppress=True)
+    p.add_argument("--timeout", type=parse_int,
+                   default=POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS,
+                   metavar="MS",
+                   help="Device-side action timeout in ms, 0..120000 "
+                        "(default 3000; 0 = device default)")
+    p.add_argument("--index", type=parse_int,
+                   default=POWERWRITER_AT_TARGET_ACTION_INDEX_DEFAULT,
+                   metavar="N",
+                   help="Device-side auxiliary index 0..0xFFFFFFFF (default 0; "
+                        "passed to PowerWriter only, never to the target chip)")
+    p.add_argument("--bus", type=parse_int, default=0, metavar="N",
+                   help="Device-defined bus selector 0..0xFFFFFFFF "
+                        "(default 0 = I2C)")
+    p.add_argument("--scl-pulses", dest="scl_pulses", type=parse_int,
+                   default=POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES,
+                   metavar="N",
+                   help="SCL pulse count 0..255 (default 9; 0 = device default)")
+    p.set_defaults(func=cmd_bus_recover)
 
     p = sub.add_parser("write-prepare", help="Send write prepare command")
     add_common(p, suppress=True)

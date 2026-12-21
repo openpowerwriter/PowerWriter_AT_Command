@@ -35,9 +35,14 @@ from .constants import (
     POWERWRITER_AT_I2C_PAGE_SIZE,
     POWERWRITER_AT_I2C_ACCESS_ADDRESS_MAX_BYTES,
     POWERWRITER_AT_I2C_TIMEOUT_MAX_MS,
+    POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS,
+    POWERWRITER_AT_TARGET_ACTION_INDEX_MAX,
+    POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS,
     POWERWRITER_AT_TARGET_CHECKSUM_DEFAULT_TIMEOUT_MS,
     POWERWRITER_AT_TARGET_CHECKSUM_INDEX_MAX,
     POWERWRITER_AT_TARGET_CHECKSUM_TIMEOUT_MAX_MS,
+    POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES,
+    POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES,
     PW_AT_DEFAULT_BAUDRATE,
     PW_MAX_FILE_NAME,
     PW_PACKAGE_SIZE,
@@ -48,12 +53,14 @@ from .constants import (
     I2cFlag,
     ResetType,
     SwitchReloadType,
+    TargetActionStatus,
     TargetChecksumStatus,
     describe_error,
 )
 from .errors import (
     PowerWriterATError,
     PowerWriterI2cError,
+    PowerWriterTargetActionError,
     PowerWriterTargetChecksumError,
 )
 from .ffi import Bridge, load_library
@@ -848,3 +855,130 @@ class PowerWriterAT:
                 "Target checksum: 0x%08X (timeout=%d ms, index=0x%X)"
                 % (checksum, effective_timeout, index))
             return checksum
+
+    # ------------------------------------------------------------------
+    # Target action extensions (ATCmdTargetPowerOnReset = 505,
+    # ATCmdTargetEnterTestMode = 507, ATCmdBusRecover = 509)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _validate_target_action_common(timeout_ms: int, index: int,
+                                       label: str) -> None:
+        if not 0 <= timeout_ms <= POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS:
+            raise PowerWriterTargetActionError(
+                int(ATError.TARGET_ACTION_INVALID_PARAMETER),
+                int(TargetActionStatus.INVALID_PARAMETER),
+                "%s timeout must be 0..%d ms"
+                % (label, POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS))
+        if not 0 <= index <= POWERWRITER_AT_TARGET_ACTION_INDEX_MAX:
+            raise PowerWriterTargetActionError(
+                int(ATError.TARGET_ACTION_INVALID_PARAMETER),
+                int(TargetActionStatus.INVALID_PARAMETER),
+                "%s index must be 0..0x%X"
+                % (label, POWERWRITER_AT_TARGET_ACTION_INDEX_MAX))
+
+    @staticmethod
+    def _validate_target_action_u32(value: int, name: str, label: str) -> None:
+        if not 0 <= value <= 0xFFFFFFFF:
+            raise PowerWriterTargetActionError(
+                int(ATError.TARGET_ACTION_INVALID_PARAMETER),
+                int(TargetActionStatus.INVALID_PARAMETER),
+                "%s %s must be 0..0xFFFFFFFF" % (label, name))
+
+    def target_power_on_reset(self, timeout_ms: int = 0,
+                              index: int = 0) -> None:
+        """Execute a board-level PowerOnReset action (extension command).
+
+        ``timeout_ms`` is the device-side action timeout: 0 selects the
+        default 3000 ms; valid range 0..120000 ms. ``index`` is a device-side
+        auxiliary index (0..0xFFFFFFFF, default 0) passed to firmware only.
+        Raises PowerWriterTargetActionError with the operation status on
+        failure.
+        """
+        timeout_ms = int(timeout_ms)
+        index = int(index)
+        self._validate_target_action_common(timeout_ms, index, "PowerOnReset")
+        effective_timeout = (timeout_ms if timeout_ms
+                             else POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS)
+        with self._op_lock:
+            self._require_open()
+            try:
+                self._bridge.target_power_on_reset(timeout_ms, index)
+            except PowerWriterTargetActionError as exc:
+                raise PowerWriterTargetActionError(
+                    exc.code, exc.action_status,
+                    "power on reset failed: %s" % describe_error(exc.code)) from exc
+            self._log(
+                "info",
+                "PowerOnReset: timeout=%d ms index=0x%X"
+                % (effective_timeout, index))
+
+    def target_enter_test_mode(self, timeout_ms: int = 0, index: int = 0,
+                               mode: int = 0) -> None:
+        """Enter the target test mode (extension command).
+
+        ``timeout_ms`` is the device-side action timeout: 0 selects the
+        default 3000 ms; valid range 0..120000 ms. ``index`` is a device-side
+        auxiliary index (0..0xFFFFFFFF, default 0). ``mode`` selects a
+        device-defined test mode; 0 selects the firmware default. Raises
+        PowerWriterTargetActionError with the operation status on failure.
+        """
+        timeout_ms = int(timeout_ms)
+        index = int(index)
+        mode = int(mode)
+        self._validate_target_action_common(timeout_ms, index, "Enter test mode")
+        self._validate_target_action_u32(mode, "mode", "Enter test mode")
+        effective_timeout = (timeout_ms if timeout_ms
+                             else POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS)
+        with self._op_lock:
+            self._require_open()
+            try:
+                self._bridge.target_enter_test_mode(timeout_ms, index, mode)
+            except PowerWriterTargetActionError as exc:
+                raise PowerWriterTargetActionError(
+                    exc.code, exc.action_status,
+                    "enter test mode failed: %s" % describe_error(exc.code)) from exc
+            self._log(
+                "info",
+                "Enter test mode: mode=%d timeout=%d ms index=0x%X"
+                % (mode, effective_timeout, index))
+
+    def bus_recover(self, timeout_ms: int = 0, index: int = 0, bus: int = 0,
+                    scl_pulses: int = 0) -> None:
+        """Recover the target bus (extension command).
+
+        ``timeout_ms`` is the device-side action timeout: 0 selects the
+        default 3000 ms; valid range 0..120000 ms. ``index`` is a device-side
+        auxiliary index (0..0xFFFFFFFF, default 0). ``bus`` selects the bus;
+        0 selects the default I2C bus. ``scl_pulses`` selects the SCL pulse
+        count; 0 selects the default 9, valid range 1..255. Raises
+        PowerWriterTargetActionError with the operation status on failure.
+        """
+        timeout_ms = int(timeout_ms)
+        index = int(index)
+        bus = int(bus)
+        scl_pulses = int(scl_pulses)
+        self._validate_target_action_common(timeout_ms, index, "Bus recover")
+        self._validate_target_action_u32(bus, "bus", "Bus recover")
+        if not 0 <= scl_pulses <= POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES:
+            raise PowerWriterTargetActionError(
+                int(ATError.TARGET_ACTION_INVALID_PARAMETER),
+                int(TargetActionStatus.INVALID_PARAMETER),
+                "Bus recover SCL pulses must be 0..%d"
+                % POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES)
+        effective_timeout = (timeout_ms if timeout_ms
+                             else POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS)
+        effective_pulses = (scl_pulses if scl_pulses
+                            else POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES)
+        with self._op_lock:
+            self._require_open()
+            try:
+                self._bridge.bus_recover(
+                    timeout_ms, index, bus, scl_pulses)
+            except PowerWriterTargetActionError as exc:
+                raise PowerWriterTargetActionError(
+                    exc.code, exc.action_status,
+                    "bus recover failed: %s" % describe_error(exc.code)) from exc
+            self._log(
+                "info",
+                "Bus recover: bus=%d scl-pulses=%d timeout=%d ms index=0x%X"
+                % (bus, effective_pulses, effective_timeout, index))

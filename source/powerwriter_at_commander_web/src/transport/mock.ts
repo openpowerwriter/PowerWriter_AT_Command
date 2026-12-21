@@ -12,6 +12,7 @@ import {
   PW_PROJECT_PWD_SIZE,
   ResetType,
   Status,
+  TargetActionStatus,
   TargetChecksumStatus,
 } from "../core/constants";
 import { ATError } from "../core/errors";
@@ -21,10 +22,14 @@ import {
   I2cTransferResponse,
   decodeI2cTransferRequest,
   decodeProjectInfo,
+  decodePropertyBusRecover,
   decodePropertyReadTargetChecksum,
+  decodePropertyTargetEnterTestMode,
+  decodePropertyTargetPowerOnReset,
   decodeWriterConfig,
   encodeFrame,
   encodePropertyI2cTransferResponse,
+  encodePropertyTargetActionResponse,
   encodePropertyTargetChecksumResponse,
   encodePropertyU32,
 } from "../core/protocol";
@@ -60,6 +65,16 @@ export interface MockOptions {
     status?: number;
     supported?: boolean;
   };
+  /**
+   * Target action extensions (505..510) behavior: per-command wire status
+   * (0 = OK) and support flags. All actions default to OK and supported.
+   */
+  actions?: {
+    supported?: boolean;
+    powerOnReset?: { status?: number; supported?: boolean };
+    enterTestMode?: { status?: number; supported?: boolean };
+    busRecover?: { status?: number; supported?: boolean };
+  };
 }
 
 function writeString(target: Uint8Array, offset: number, length: number, value: string): void {
@@ -88,6 +103,9 @@ export class MockDeviceTransport implements AtTransport {
   private readonly checksumValue: number;
   private readonly checksumStatus: number;
   private readonly checksumSupported: boolean;
+  private readonly actionsSupported: boolean;
+  private readonly actionStatuses: Record<"powerOnReset" | "enterTestMode" | "busRecover", number>;
+  private readonly actionSupported: Record<"powerOnReset" | "enterTestMode" | "busRecover", boolean>;
 
   constructor(private readonly options: MockOptions = {}) {
     this.writerInfo = options.writerInfo ?? {
@@ -102,6 +120,17 @@ export class MockDeviceTransport implements AtTransport {
     this.checksumValue = (options.checksum?.value ?? 0x12345678) >>> 0;
     this.checksumStatus = options.checksum?.status ?? TargetChecksumStatus.Ok;
     this.checksumSupported = options.checksum?.supported ?? true;
+    this.actionsSupported = options.actions?.supported ?? true;
+    this.actionStatuses = {
+      powerOnReset: options.actions?.powerOnReset?.status ?? TargetActionStatus.Ok,
+      enterTestMode: options.actions?.enterTestMode?.status ?? TargetActionStatus.Ok,
+      busRecover: options.actions?.busRecover?.status ?? TargetActionStatus.Ok,
+    };
+    this.actionSupported = {
+      powerOnReset: options.actions?.powerOnReset?.supported ?? true,
+      enterTestMode: options.actions?.enterTestMode?.supported ?? true,
+      busRecover: options.actions?.busRecover?.supported ?? true,
+    };
     this.parser = new FrameParser(this.decodeOptions());
     for (let i = 0; i < this.memory.length; i += 1) this.memory[i] = 0xff;
   }
@@ -324,6 +353,60 @@ export class MockDeviceTransport implements AtTransport {
           encodePropertyTargetChecksumResponse({
             status,
             checksum: status === TargetChecksumStatus.Ok ? this.checksumValue : 0,
+          }),
+        );
+      }
+      case Cmd.TargetPowerOnReset: {
+        if (!this.actionsSupported || !this.actionSupported.powerOnReset) {
+          return this.statusError(ATError.Cmd);
+        }
+        let valid = true;
+        try {
+          decodePropertyTargetPowerOnReset(frame.property);
+        } catch {
+          valid = false;
+        }
+        return this.response(
+          Cmd.RspTargetPowerOnReset,
+          encodePropertyTargetActionResponse({
+            status: valid ? this.actionStatuses.powerOnReset : TargetActionStatus.InvalidParameter,
+            reserved: 0,
+          }),
+        );
+      }
+      case Cmd.TargetEnterTestMode: {
+        if (!this.actionsSupported || !this.actionSupported.enterTestMode) {
+          return this.statusError(ATError.Cmd);
+        }
+        let valid = true;
+        try {
+          decodePropertyTargetEnterTestMode(frame.property);
+        } catch {
+          valid = false;
+        }
+        return this.response(
+          Cmd.RspTargetEnterTestMode,
+          encodePropertyTargetActionResponse({
+            status: valid ? this.actionStatuses.enterTestMode : TargetActionStatus.InvalidParameter,
+            reserved: 0,
+          }),
+        );
+      }
+      case Cmd.BusRecover: {
+        if (!this.actionsSupported || !this.actionSupported.busRecover) {
+          return this.statusError(ATError.Cmd);
+        }
+        let valid = true;
+        try {
+          decodePropertyBusRecover(frame.property);
+        } catch {
+          valid = false;
+        }
+        return this.response(
+          Cmd.RspBusRecover,
+          encodePropertyTargetActionResponse({
+            status: valid ? this.actionStatuses.busRecover : TargetActionStatus.InvalidParameter,
+            reserved: 0,
           }),
         );
       }

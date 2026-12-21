@@ -7,6 +7,8 @@
 > Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 >
 > Target checksum reading is also an extension command, available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+>
+> Target action commands (PowerOnReset / EnterTestMode / BusRecover) are also extension commands, available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 > Version 1.0.0. The Windows / Linux / macOS native C++ CLIs and the C# CLI follow the
 > same command behavior. Platform-specific notes are in each directory's README and in
@@ -18,7 +20,7 @@
   online read/write/erase, OptionByte, reset, offline projects, broadcast, factory tests and the
   sample workflow; extension commands are grouped under the `extension` command set.
 - **GUI**: device information, configuration, online operations, offline programming,
-  **Extensions** (sub-tabs: I2C Pass-through, Target Checksum, Barcode Start), broadcast, sample
+  **Extensions** (sub-tabs: I2C Pass-through, Target Checksum, Extension Actions, Barcode Start), broadcast, sample
   workflow and logs.
 - **I2C pass-through (extension command)**: the `extension i2c-write` / `extension i2c-read` CLI
   commands (legacy `i2c-write` / `i2c-read` remain accepted) and the GUI **Extensions → I2C Pass-through**
@@ -29,6 +31,11 @@
   page read the target chip's 4-byte checksum value, with an adjustable timeout (default 3000 ms,
   max 120000 ms) and a device-side Index. Only specific chips/devices and firmware support it;
   confirm with technical support before use.
+- **Extension actions (extension commands)**: the `extension power-on-reset`, `extension enter-test-mode`
+  and `extension bus-recover` CLI commands and the GUI **Extensions → Extension Actions** page provide
+  board-level PowerOnReset, enter test mode and bus recovery. Combined with I2C pass-through and target
+  checksum they support online programming, data reading and verification flows for custom target chips.
+  Only specific chips/devices and firmware support them; confirm with technical support before use.
 - **Barcode start (extension scenario)**: the `extension offline-start-with-barcode` CLI command
   (alias `extension barcode-start`; legacy forms remain accepted) and the GUI **Extensions → Barcode
   Start** sub-tab start offline programming with a barcode.
@@ -118,9 +125,9 @@ devices cause a prompt and exit code 2.
 | Online | `connect`, `status`, `id`, `read`, `write`, `write-prepare`, `erase`, `erase-sector`, `ob-read`, `ob-write-vendor`, `ob-write-user`, `reset` |
 | Offline | `project-info`, `project-load`, `project-disable`, `offline-start`, `offline-status`, `project-switch` |
 | Other | `broadcast`, `factory-sram`, `factory-flash`, `benchmark` |
-| Extension command set | `extension i2c-write`, `extension i2c-read` (see section 4.9), `extension target-checksum` (see section 4.10), `extension offline-start-with-barcode` (alias `extension barcode-start`); only for specific chips/devices or extension scenarios |
+| Extension command set | `extension i2c-write`, `extension i2c-read` (see section 4.9), `extension target-checksum` (see section 4.10), `extension power-on-reset` / `extension enter-test-mode` / `extension bus-recover` (see section 4.11), `extension offline-start-with-barcode` (alias `extension barcode-start`); only for specific chips/devices or extension scenarios |
 
-See [CLI Reference](../../../doc/CLI_REFERENCE.md) for the complete parameter contract. Legacy top-level commands `i2c-write`, `i2c-read`, `target-checksum`, `offline-start-with-barcode`, `barcode-start` and the C++ flat flags remain accepted as compatibility aliases; `extension --help` lists the extension group and its warnings separately.
+See [CLI Reference](../../../doc/CLI_REFERENCE.md) for the complete parameter contract. Legacy top-level commands `i2c-write`, `i2c-read`, `target-checksum`, `power-on-reset`, `enter-test-mode`, `bus-recover`, `offline-start-with-barcode`, `barcode-start` and the C++ flat flags remain accepted as compatibility aliases; `extension --help` lists the extension group and its warnings separately.
 
 Common examples:
 
@@ -356,6 +363,71 @@ python powerwriter_at_cli.py --port COM23 extension target-checksum --timeout 0 
 python powerwriter_at_cli.py --port COM23 -target-checksum -t 5000 -index 7
 ```
 
+### 4.11 Target actions (extension commands)
+
+> [!WARNING]
+> Target action commands are extension commands, available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
+Target actions provide generic board-level capabilities. Combined with `extension i2c-write` / `extension i2c-read`
+and `extension target-checksum`, they support power-on reset, test mode entry, bus recovery, data access and
+verification over the AT interface; they contain no chip-specific register sequences. See the
+[target action device guide](../../../doc/TARGET_ACTION_DEVICE.md) for firmware details.
+
+| Command | Action | Protocol commands |
+| --- | --- | --- |
+| `extension power-on-reset` | Execute a board-level PowerOnReset sequence | 505/506 |
+| `extension enter-test-mode` | Enter test mode | 507/508 |
+| `extension bus-recover` | Recover the bus (default I2C) | 509/510 |
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--timeout MS` | `3000` | Device-side action timeout in ms, `0`..`120000`; default 3000 ms, `0` selects the device default (3000 ms) |
+| `--index N` | `0` | Device-side auxiliary/channel index, `0`..`0xFFFFFFFF`; passed to PowerWriter firmware only, **never sent to the target chip**, not echoed in the response |
+| `--mode N` (`enter-test-mode` only) | `0` | Device-defined test mode, `0`..`0xFFFFFFFF`; `0` selects the firmware default test mode |
+| `--bus N` (`bus-recover` only) | `0` | Device-defined bus, `0`..`0xFFFFFFFF`; `0` selects the default I2C bus |
+| `--scl-pulses N` (`bus-recover` only) | `9` | SCL pulse count, `0`..`255`; `0` selects the device default (9) |
+
+- Effective timeout = the `--timeout` value when non-zero, otherwise 3000 ms; the host waits `5000 + effective timeout` ms (default 8000 ms, max 125000 ms).
+- Success output (`timeout` and `scl-pulses` are effective values):
+  - `PowerOnReset complete: timeout=%u ms, index=%u`
+  - `Enter test mode complete: mode=%u, timeout=%u ms, index=%u`
+  - `Bus recover complete: bus=%u, scl-pulses=%u, timeout=%u ms, index=%u`
+- Local validation failures (no command sent, exit code 1):
+  - `PowerOnReset timeout must be 0..120000 ms` / `PowerOnReset index must be 0..0xFFFFFFFF`
+  - `Enter test mode timeout must be 0..120000 ms` / `Enter test mode index must be 0..0xFFFFFFFF` / `Enter test mode mode must be 0..0xFFFFFFFF`
+  - `Bus recover timeout must be 0..120000 ms` / `Bus recover index must be 0..0xFFFFFFFF` / `Bus recover bus must be 0..0xFFFFFFFF` / `Bus recover SCL pulses must be 0..255`
+- Device failure statuses (invalid parameter, timeout, busy, not supported, failed) and host-side errors (old firmware without the extension, malformed response, transport error, etc.) print an error and exit with code 1.
+
+Examples:
+
+```bash
+# PowerOnReset (default timeout 3000 ms, index 0)
+python powerwriter_at_cli.py --port COM23 extension power-on-reset
+
+# Explicit timeout and index
+python powerwriter_at_cli.py --port COM23 extension power-on-reset --timeout 4500 --index 0x2A
+
+# Enter test mode (mode 0 = firmware default)
+python powerwriter_at_cli.py --port COM23 extension enter-test-mode --timeout 3000 --index 0 --mode 0
+
+# Recover I2C bus (bus 0 = I2C; scl-pulses 9)
+python powerwriter_at_cli.py --port COM23 extension bus-recover --timeout 3000 --index 0 --bus 0 --scl-pulses 9
+
+# Subcommand form (legacy scripts remain accepted)
+python powerwriter_at_cli.py --port COM23 power-on-reset --timeout 3000
+```
+
+Typical online combination with I2C and target checksum:
+
+```bash
+python powerwriter_at_cli.py --port COM23 extension power-on-reset --index 0
+python powerwriter_at_cli.py --port COM23 extension bus-recover --index 0 --scl-pulses 9
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x49 --access-address 0x31 --data 3E
+python powerwriter_at_cli.py --port COM23 extension i2c-read  --slave 0x49 --access-address 0x33 --length 1
+python powerwriter_at_cli.py --port COM23 extension target-checksum --timeout 3000 --index 0
+python powerwriter_at_cli.py --port COM23 extension enter-test-mode --mode 0 --index 0
+```
+
 ## 5. GUI
 
 ```bash
@@ -382,7 +454,7 @@ Encrypted sessions can be configured here.
 | Device Config | read/write configuration, set AT baud rate |
 | Online Operations | connect, status, ID, read/write, erase, OptionByte, reset, factory firmware |
 | Offline Programming | project info, load, disable, start, status, switch |
-| Extensions | Custom/extension feature category with three sub-tabs: **I2C Pass-through** (warning banner, shared parameters, write data/file, read dump and save), **Target Checksum** (warning banner, timeout/Index parameters, 4-byte checksum result), and **Barcode Start** (barcode value/image, type, programming, address, alignment, preview, start and offline status) |
+| Extensions | Custom/extension feature category with four sub-tabs: **I2C Pass-through** (warning banner, shared parameters, write data/file, read dump and save), **Target Checksum** (warning banner, timeout/Index parameters, 4-byte checksum result), **Extension Actions** (warning banner, timeout/Index, PowerOnReset, Enter Test Mode with Mode, Bus Recover with Bus/SCL pulses), and **Barcode Start** (barcode value/image, type, programming, address, alignment, preview, start and offline status) |
 | Broadcast | send and receive broadcast data |
 | Sample Workflow | full workflow matching `powerwriter_at_samples.c` |
 | Log | communication frames, errors and progress; can be saved |
@@ -502,7 +574,55 @@ Limitations and notes:
 - Available only on specific devices/firmware; real target-chip flows must be validated on a real device that supports
   the extension.
 
-### 5.7 Extensions → Barcode Start page
+### 5.7 Extensions → Extension Actions page
+
+> [!WARNING]
+> Target action commands are extension commands, available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
+The **Extensions → Extension Actions** sub-tab provides the board-level **PowerOnReset**, **Enter Test Mode** and
+**Recover Bus** actions and shows the extension warning banner at the top. Confirm first that the PowerWriter device
+firmware supports extension commands 505..510; otherwise operations fail with a not-supported error.
+
+Page layout:
+
+- **Action Parameters**:
+  - **Timeout (ms)**: device-side action timeout, default `3000`, max `120000`; `0` selects the device default
+    (3000 ms); blank uses the default.
+  - **Device index**: device-side auxiliary/channel index, default `0`, range `0..0xFFFFFFFF` (decimal or `0x` hex);
+    passed to PowerWriter firmware only (for example a channel index on a multi-channel programmer), never sent to the
+    target chip and not echoed by the response.
+- **Actions**:
+  - **PowerOnReset** button: executes one board-level PowerOnReset sequence (power off → power on → reset release →
+    settle) using board defaults.
+  - **Enter Test Mode** button and **Mode** field: `0` selects the firmware default test mode; other values are
+    device-defined.
+  - **Recover Bus** button with **Bus** (`0` = I2C) and **SCL pulses** (default `9`; `0` selects the device default 9,
+    explicit range `1..255`) fields.
+  - The status line shows running/success (including effective timeout and Index, plus effective SCL pulses for Bus
+    Recover) or the failure reason.
+- All three action buttons are disabled while disconnected or busy; out-of-range parameters prevent sending and show a
+  parameter error; failures are also written to the Log page.
+
+Typical steps:
+
+1. Connect a device that supports the target action extensions (or use a test/simulated transport for UI verification).
+2. Open **Extensions → Extension Actions**, read the warning banner and fill in Timeout and Device index
+   (defaults `3000` / `0`).
+3. Click **PowerOnReset**, **Enter Test Mode** or **Recover Bus**, fill in Mode/Bus/SCL pulses as needed, and check the
+   status line and Log page.
+4. On failure, use the dialog and Log page to diagnose invalid parameter, timeout, busy, not supported or action
+   failure.
+
+Limitations and notes:
+
+- Target actions provide generic board-level capabilities only and contain no chip-specific register sequences; combine
+  them with the **I2C Pass-through** and **Target Checksum** sub-tabs for custom target flows.
+- Default timeout 3000 ms, max 120000 ms; host wait time is `5000 + effective timeout` ms (default 8000 ms, max 125000 ms).
+- Index is device-side metadata for PowerWriter firmware only; it is never sent to the target chip. Valid range: 0..0xFFFFFFFF.
+- Available only on specific devices/firmware; real target-chip flows must be validated on a real device that supports
+  the extensions.
+
+### 5.8 Extensions → Barcode Start page
 
 The **Extensions → Barcode Start** sub-tab was moved from the Offline Programming page and starts offline programming with a barcode, retaining all original controls:
 
@@ -581,6 +701,19 @@ The **Extensions → Barcode Start** sub-tab was moved from the Offline Programm
 2. Open **Extensions → Barcode Start**, enter the barcode value (or decode an image with Browse), barcode type, programming mode, and write address (for example `0x08001000`).
 3. Click **Start with barcode** and confirm; watch the offline status/progress. CLI equivalent: `extension offline-start-with-barcode --code 1234567890 --address 0x08001000 -y`.
 
+### 6.10 Extension actions (extension commands, device support required)
+
+1. Confirm the device firmware supports the target action extensions (otherwise a not-supported error is shown).
+2. Open **Extensions → Extension Actions** with Timeout `3000` and Device index `0` (defaults).
+3. Click **PowerOnReset**; the status line shows `PowerOnReset complete: timeout=3000 ms, index=0` (CLI equivalent:
+   `extension power-on-reset --timeout 3000 --index 0`).
+4. Set Mode (for example `0`) and click **Enter Test Mode**; the status line shows
+   `Enter test mode complete: mode=0, timeout=3000 ms, index=0`.
+5. Set Bus (default `0` = I2C) and SCL pulses (default `9`) and click **Recover Bus**; the status line shows
+   `Bus recover complete: bus=0, scl-pulses=9, timeout=3000 ms, index=0`.
+6. Combine the actions with I2C pass-through and target checksum in the order required by the chip datasheet for
+   online programming, data reading and verification.
+
 ## 7. FAQ
 
 | Symptom | Action |
@@ -599,12 +732,16 @@ The **Extensions → Barcode Start** sub-tab was moved from the Offline Programm
 | I2C reports timeout | Check whether the slave holds the bus/clock-stretches too long or the bus is busy; increase `--timeout` if needed (max 60000 ms) |
 | I2C write length or data-file error | At most 256 bytes per transfer; `--length` cannot exceed the input; `--data` and `-f` are mutually exclusive |
 | Extension sub-tab buttons disabled | The device is not connected or is busy; connect and wait for the current operation to finish |
-| Cannot find I2C pass-through or Target Checksum | Both moved under the **Extensions** category sub-tabs (I2C Pass-through / Target Checksum / Barcode Start) |
+| Cannot find I2C pass-through, Target Checksum or Extension Actions | They are under the **Extensions** category sub-tabs (I2C Pass-through / Target Checksum / Extension Actions / Barcode Start) |
 | Cannot find barcode start | Barcode start moved from Offline Programming to **Extensions → Barcode Start** |
 | Target checksum reports NotSupported | The device/firmware does not implement extension commands 503/504, or the target/chip does not support that checksum method; contact technical support |
 | Target checksum reports Failed / Timeout | Check target connection and power; the checksum may be computed by the programmer or target chip, so increase Timeout if needed (default 3000 ms, max 120000 ms) |
 | Target checksum reports InvalidParameter | Check Timeout (0..120000) and Index (0..0xFFFFFFFF); firmware policy may also reject a specific Index with invalid-parameter/not-supported |
 | Target Checksum page buttons disabled | The device is not connected or is busy; connect and wait for the current operation to finish |
+| Target actions report NotSupported | The device/firmware does not implement extension commands 505..510, or the Mode/Bus requested by Enter Test Mode / Recover Bus is unsupported; contact technical support |
+| Target actions report Failed / Timeout | Check target power, reset and bus wiring; increase Timeout if needed (default 3000 ms, max 120000 ms); for Recover Bus timeouts check whether SCL/SDA are held low |
+| Target actions report InvalidParameter | Check Timeout 0..120000, Index 0..0xFFFFFFFF and SCL pulses 0..255; firmware policy may also reject a specific Index with invalid-parameter/not-supported |
+| Extension Actions page buttons disabled | The device is not connected or is busy; connect and wait for the current operation to finish |
 | I2C `index` parameter error | Index/`--index` must be in `0..0xFFFFFFFF` (CLI error `I2C index must be 0..0xFFFFFFFF`); it is passed to the device only and never sent to the I2C slave |
 
 ## 8. Safety

@@ -106,6 +106,12 @@ CMD_FACTORY_RUN_FLASH_FW = 301
 CMD_BROADCAST = 400
 CMD_READ_TARGET_CHECKSUM = 503
 CMD_RSP_TARGET_CHECKSUM = 504
+CMD_TARGET_POWER_ON_RESET = 505
+CMD_RSP_TARGET_POWER_ON_RESET = 506
+CMD_TARGET_ENTER_TEST_MODE = 507
+CMD_RSP_TARGET_ENTER_TEST_MODE = 508
+CMD_BUS_RECOVER = 509
+CMD_RSP_BUS_RECOVER = 510
 
 # Target checksum status values (E_ATTargetChecksumStatus)
 CHECKSUM_STATUS_OK = 0
@@ -116,6 +122,18 @@ CHECKSUM_STATUS_NOT_SUPPORTED = 4
 CHECKSUM_STATUS_FAILED = 5
 CHECKSUM_TIMEOUT_DEFAULT_MS = 3000
 CHECKSUM_TIMEOUT_MAX_MS = 120000
+
+# Target action status values (E_ATTargetActionStatus)
+ACTION_STATUS_OK = 0
+ACTION_STATUS_INVALID_PARAMETER = 1
+ACTION_STATUS_TIMEOUT = 2
+ACTION_STATUS_BUSY = 3
+ACTION_STATUS_NOT_SUPPORTED = 4
+ACTION_STATUS_FAILED = 5
+ACTION_TIMEOUT_DEFAULT_MS = 3000
+ACTION_TIMEOUT_MAX_MS = 120000
+ACTION_INDEX_MAX = 0xFFFFFFFF
+BUS_RECOVER_MAX_SCL_PULSES = 255
 
 # Error codes (E_ATCmdError)
 ERROR_NONE = 0
@@ -362,6 +380,25 @@ class Device:
         self.checksum_status = int(checksum_status)
         self.checksum_delay_ms = float(checksum_delay_ms)
         self.last_checksum_request = None
+
+        # Target action extension (505..510). The default scenario supports
+        # all three actions and reports success unless a section overrides it.
+        action_scenario = scenario.get("actions", {})
+        self.action_enabled = bool(action_scenario.get("enabled", True))
+        self.action_config = {}
+        for action_name in ("power_on_reset", "enter_test_mode", "bus_recover"):
+            section = action_scenario.get(action_name, {})
+            status = section.get("status", ACTION_STATUS_OK)
+            if isinstance(status, str):
+                status = int(status, 0)
+            self.action_config[action_name] = {
+                "enabled": bool(section.get("enabled", self.action_enabled)),
+                "status": int(status),
+                "delay_ms": float(section.get("delay_ms", 0)),
+            }
+        self.last_power_on_reset_request = None
+        self.last_enter_test_mode_request = None
+        self.last_bus_recover_request = None
 
     # ------------------------------------------------------------------
     # Command handling
@@ -688,7 +725,72 @@ class Device:
             return [make_frame(CMD_RSP_TARGET_CHECKSUM, struct.pack(
                 "<II", status, value))]
 
+        if command == CMD_TARGET_POWER_ON_RESET:
+            if len(argument) < 8:
+                return [make_frame(CMD_RSP_TARGET_POWER_ON_RESET, struct.pack(
+                    "<II", ACTION_STATUS_INVALID_PARAMETER, 0))]
+            timeout_ms, index = struct.unpack_from("<II", argument, 0)
+            self.last_power_on_reset_request = {
+                "timeout_ms": timeout_ms,
+                "index": index,
+            }
+            return [self._action_frame("power_on_reset",
+                                       CMD_RSP_TARGET_POWER_ON_RESET,
+                                       timeout_ms)]
+
+        if command == CMD_TARGET_ENTER_TEST_MODE:
+            if len(argument) < 12:
+                return [make_frame(CMD_RSP_TARGET_ENTER_TEST_MODE, struct.pack(
+                    "<II", ACTION_STATUS_INVALID_PARAMETER, 0))]
+            timeout_ms, index, mode = struct.unpack_from("<III", argument, 0)
+            self.last_enter_test_mode_request = {
+                "timeout_ms": timeout_ms,
+                "index": index,
+                "mode": mode,
+            }
+            return [self._action_frame("enter_test_mode",
+                                       CMD_RSP_TARGET_ENTER_TEST_MODE,
+                                       timeout_ms)]
+
+        if command == CMD_BUS_RECOVER:
+            if len(argument) < 16:
+                return [make_frame(CMD_RSP_BUS_RECOVER, struct.pack(
+                    "<II", ACTION_STATUS_INVALID_PARAMETER, 0))]
+            timeout_ms, index, bus, scl_pulses = struct.unpack_from(
+                "<IIII", argument, 0)
+            self.last_bus_recover_request = {
+                "timeout_ms": timeout_ms,
+                "index": index,
+                "bus": bus,
+                "scl_pulses": scl_pulses,
+            }
+            if scl_pulses > BUS_RECOVER_MAX_SCL_PULSES:
+                return [make_frame(CMD_RSP_BUS_RECOVER, struct.pack(
+                    "<II", ACTION_STATUS_INVALID_PARAMETER, 0))]
+            return [self._action_frame("bus_recover", CMD_RSP_BUS_RECOVER,
+                                       timeout_ms)]
+
         return [status_error(ERROR_CMD)]
+
+    def _action_frame(self, action_name: str, response_command: int,
+                      timeout_ms: int) -> bytes:
+        """Build one target action response frame from the scenario state."""
+        config = self.action_config[action_name]
+        if not config["enabled"]:
+            return make_frame(response_command, struct.pack(
+                "<II", ACTION_STATUS_NOT_SUPPORTED, 0))
+        if timeout_ms > ACTION_TIMEOUT_MAX_MS:
+            return make_frame(response_command, struct.pack(
+                "<II", ACTION_STATUS_INVALID_PARAMETER, 0))
+        effective_timeout = timeout_ms or ACTION_TIMEOUT_DEFAULT_MS
+        delay_ms = config["delay_ms"]
+        if delay_ms > 0:
+            time.sleep(delay_ms / 1000.0)
+            if delay_ms > effective_timeout:
+                return make_frame(response_command, struct.pack(
+                    "<II", ACTION_STATUS_TIMEOUT, 0))
+        return make_frame(response_command, struct.pack(
+            "<II", config["status"], 0))
 
     def _start_offline(self) -> None:
         self.offline_state = "progress"

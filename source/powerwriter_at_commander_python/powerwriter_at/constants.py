@@ -68,6 +68,28 @@ TARGET_CHECKSUM_EXTENSION_NOTICE = (
     "It is not guaranteed on all devices."
 )
 
+# Target action extension constants (mirror powerwriter_at_config.h).
+# ATCmdTargetPowerOnReset/ATCmdRspTargetPowerOnReset (505/506),
+# ATCmdTargetEnterTestMode/ATCmdRspTargetEnterTestMode (507/508) and
+# ATCmdBusRecover/ATCmdRspBusRecover (509/510) are extension commands
+# available only with specific custom firmware for specific custom chips;
+# confirm support with technical support before use.
+POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS = 3000  # Default action timeout
+POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS = 120000    # Maximum action timeout
+POWERWRITER_AT_TARGET_ACTION_INDEX_DEFAULT = 0          # Default device-side index
+POWERWRITER_AT_TARGET_ACTION_INDEX_MAX = 0xFFFFFFFF     # Maximum device-side index
+POWERWRITER_AT_TARGET_TEST_MODE_DEFAULT = 0             # Firmware default test mode
+POWERWRITER_AT_BUS_RECOVER_BUS_I2C = 0                  # Default I2C bus selector
+POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES = 9       # Default SCL pulse count
+POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES = 255         # Maximum SCL pulse count
+
+TARGET_ACTION_EXTENSION_NOTICE = (
+    "Extension command for specific chips only. Target action commands are "
+    "available only on PowerWriter devices with specific custom firmware for "
+    "specific custom chips; confirm support with technical support before use. "
+    "It is not guaranteed on all devices."
+)
+
 
 # ---------------------------------------------------------------------------
 # Error codes (E_ATCmdError)
@@ -204,6 +226,11 @@ class ATError(IntEnum):
     TARGET_CHECKSUM_NOT_SUPPORTED = 108
     TARGET_CHECKSUM_FAILED = 109
 
+    # Target action extension errors (extension commands, chip-specific).
+    TARGET_ACTION_INVALID_PARAMETER = 110
+    TARGET_ACTION_NOT_SUPPORTED = 111
+    TARGET_ACTION_FAILED = 112
+
 
 # Human-readable descriptions for common errors. These are user-facing strings.
 ERROR_MESSAGES = {
@@ -268,6 +295,12 @@ ERROR_MESSAGES = {
         "Target checksum reading is not supported by this device/firmware"
     ),
     ATError.TARGET_CHECKSUM_FAILED: "Target checksum reading or calculation failed",
+    ATError.TARGET_ACTION_INVALID_PARAMETER: "Invalid target action request parameter",
+    ATError.TARGET_ACTION_NOT_SUPPORTED: (
+        "Target action command is not supported by this device/firmware or the "
+        "requested mode/bus is unsupported"
+    ),
+    ATError.TARGET_ACTION_FAILED: "Target action execution failed",
 }
 
 
@@ -426,6 +459,41 @@ def describe_target_checksum_status(status: int) -> str:
     except ValueError:
         return "unknown status (0x%08X)" % (int(status) & 0xFFFFFFFF)
     return TARGET_CHECKSUM_STATUS_MESSAGES.get(value, "unknown status")
+
+
+# Target action operation status (match E_ATTargetActionStatus)
+class TargetActionStatus(IntEnum):
+    """Operation status returned by the target action extensions."""
+
+    OK = 0
+    INVALID_PARAMETER = 1
+    TIMEOUT = 2
+    BUSY = 3
+    NOT_SUPPORTED = 4
+    FAILED = 5
+    TRANSPORT_ERROR = 6
+    UNKNOWN = 2147483647  # Matches PW_ENUM_MAX in the C core
+
+
+TARGET_ACTION_STATUS_MESSAGES = {
+    TargetActionStatus.OK: "OK",
+    TargetActionStatus.INVALID_PARAMETER: "invalid parameter",
+    TargetActionStatus.TIMEOUT: "timeout",
+    TargetActionStatus.BUSY: "busy",
+    TargetActionStatus.NOT_SUPPORTED: "not supported",
+    TargetActionStatus.FAILED: "failed",
+    TargetActionStatus.TRANSPORT_ERROR: "transport error",
+    TargetActionStatus.UNKNOWN: "unknown status",
+}
+
+
+def describe_target_action_status(status: int) -> str:
+    """Return a short English description for a target action status value."""
+    try:
+        value = TargetActionStatus(int(status))
+    except ValueError:
+        return "unknown status (0x%08X)" % (int(status) & 0xFFFFFFFF)
+    return TARGET_ACTION_STATUS_MESSAGES.get(value, "unknown status")
 
 
 # Barcode data representation (matches E_BarcodeValueType)

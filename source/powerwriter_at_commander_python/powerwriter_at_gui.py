@@ -60,8 +60,17 @@ from powerwriter_at.constants import (
     CLOCK_LABELS,
     ERASE_TYPE_LABELS,
     I2C_EXTENSION_NOTICE,
+    TARGET_ACTION_EXTENSION_NOTICE,
     TARGET_CHECKSUM_EXTENSION_NOTICE,
     OB_UPDATE_LABELS,
+    POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES,
+    POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES,
+    POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS,
+    POWERWRITER_AT_TARGET_ACTION_INDEX_DEFAULT,
+    POWERWRITER_AT_TARGET_ACTION_INDEX_MAX,
+    POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS,
+    POWERWRITER_AT_TARGET_TEST_MODE_DEFAULT,
+    POWERWRITER_AT_BUS_RECOVER_BUS_I2C,
     POWERWRITER_AT_I2C_CLOCK_MAX_KHZ,
     POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS,
     POWERWRITER_AT_I2C_DEFAULT_ACCESS_ADDRESS_LENGTH,
@@ -902,6 +911,8 @@ class PowerWriterGui:
             self._update_i2c_write_data_info(reset_page=False)
         if hasattr(self, "checksum_status_var"):
             self._render_checksum_status()
+        if hasattr(self, "action_status_var"):
+            self._render_action_status()
         if self.client is not None:
             self.info_vars["encrypt"].set(
                 self._t("Enabled") if self.client.encrypt else self._t("Disabled"))
@@ -1094,6 +1105,21 @@ class PowerWriterGui:
         self._target_checksum_value: int | None = None
         self._checksum_status_template = "Not read yet"
         self._checksum_status_args: tuple = ()
+
+        # Target action extension (chip-specific)
+        self.action_timeout_var = tk.StringVar(
+            value=str(POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS))
+        self.action_index_var = tk.StringVar(
+            value=str(POWERWRITER_AT_TARGET_ACTION_INDEX_DEFAULT))
+        self.action_mode_var = tk.StringVar(
+            value=str(POWERWRITER_AT_TARGET_TEST_MODE_DEFAULT))
+        self.action_bus_var = tk.StringVar(
+            value=str(POWERWRITER_AT_BUS_RECOVER_BUS_I2C))
+        self.action_scl_pulses_var = tk.StringVar(
+            value=str(POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES))
+        self.action_status_var = tk.StringVar(value="Not run yet")
+        self._action_status_template = "Not run yet"
+        self._action_status_args: tuple = ()
 
         self.show_frames_var = tk.BooleanVar(value=False)
         self.status_var = tk.StringVar(value="Ready")
@@ -1526,6 +1552,7 @@ class PowerWriterGui:
         self.extension_notebook.grid(row=0, column=0, sticky="nsew")
         self._build_i2c_tab(self.extension_notebook)
         self._build_checksum_tab(self.extension_notebook)
+        self._build_action_tab(self.extension_notebook)
         self._build_barcode_tab(self.extension_notebook)
 
     def _build_barcode_tab(self, notebook) -> None:
@@ -1868,6 +1895,90 @@ class PowerWriterGui:
         self.checksum_status_label.grid(
             row=2, column=0, columnspan=2, sticky="w", pady=(12, 0))
 
+    def _build_action_tab(self, notebook=None) -> None:
+        notebook = notebook or self.extension_notebook
+        tab = ttk.Frame(notebook, padding=8)
+        notebook.add(tab, text="Extension Actions")
+        tab.columnconfigure(0, weight=1)
+        tab.rowconfigure(2, weight=1)
+
+        ttk.Label(
+            tab, text=TARGET_ACTION_EXTENSION_NOTICE, style="Bad.TLabel",
+            wraplength=1100, justify="left")\
+            .grid(row=0, column=0, sticky="ew", pady=(0, 8))
+
+        parameters = ttk.LabelFrame(tab, text="Action Parameters", padding=8)
+        parameters.grid(row=1, column=0, sticky="ew", pady=(0, 8))
+
+        ttk.Label(parameters, text="Timeout (ms):")\
+            .grid(row=0, column=0, sticky="w")
+        ttk.Entry(parameters, textvariable=self.action_timeout_var, width=10)\
+            .grid(row=0, column=1, sticky="w", padx=(4, 12))
+        ttk.Label(parameters, text="Device index:")\
+            .grid(row=0, column=2, sticky="w")
+        ttk.Entry(parameters, textvariable=self.action_index_var, width=12)\
+            .grid(row=0, column=3, sticky="w", padx=(4, 12))
+
+        ttk.Label(
+            parameters,
+            text="Default: timeout 3000 ms, max 120000 ms "
+                 "(0 selects the device default); index 0..0xFFFFFFFF.",
+            style="Hint.TLabel")\
+            .grid(row=1, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        ttk.Label(
+            parameters,
+            text="Index is passed to PowerWriter only "
+                 "(e.g. channel index), not sent to the target chip.",
+            style="Hint.TLabel")\
+            .grid(row=2, column=0, columnspan=4, sticky="w", pady=(2, 0))
+
+        actions = ttk.LabelFrame(tab, text="Actions", padding=8)
+        actions.grid(row=2, column=0, sticky="nsew")
+        actions.columnconfigure(1, weight=1)
+
+        self.power_on_reset_button = ttk.Button(
+            actions, text="PowerOnReset", command=self._power_on_reset)
+        self.power_on_reset_button.grid(row=0, column=0, sticky="w")
+        ttk.Label(
+            actions,
+            text="Execute one board-level PowerOnReset sequence.")\
+            .grid(row=0, column=1, sticky="w", padx=(12, 0))
+
+        self.enter_test_mode_button = ttk.Button(
+            actions, text="Enter Test Mode", command=self._enter_test_mode)
+        self.enter_test_mode_button.grid(
+            row=1, column=0, sticky="w", pady=(8, 0))
+        mode_frame = ttk.Frame(actions)
+        mode_frame.grid(row=1, column=1, sticky="w", padx=(12, 0), pady=(8, 0))
+        ttk.Label(mode_frame, text="Mode:").pack(side="left")
+        ttk.Entry(mode_frame, textvariable=self.action_mode_var, width=10)\
+            .pack(side="left", padx=(4, 12))
+        ttk.Label(mode_frame, text="0 = firmware default test mode",
+                  style="Hint.TLabel").pack(side="left")
+
+        self.bus_recover_button = ttk.Button(
+            actions, text="Recover Bus", command=self._bus_recover)
+        self.bus_recover_button.grid(
+            row=2, column=0, sticky="w", pady=(8, 0))
+        bus_frame = ttk.Frame(actions)
+        bus_frame.grid(row=2, column=1, sticky="w", padx=(12, 0), pady=(8, 0))
+        ttk.Label(bus_frame, text="Bus:").pack(side="left")
+        ttk.Entry(bus_frame, textvariable=self.action_bus_var, width=8)\
+            .pack(side="left", padx=(4, 12))
+        ttk.Label(bus_frame, text="SCL pulses:").pack(side="left")
+        ttk.Entry(bus_frame, textvariable=self.action_scl_pulses_var, width=8)\
+            .pack(side="left", padx=(4, 12))
+        ttk.Label(bus_frame,
+                  text="(bus 0 = I2C; SCL pulses 0 = default 9)",
+                  style="Hint.TLabel").pack(side="left")
+
+        self.action_status_label = ttk.Label(
+            actions, textvariable=self.action_status_var,
+            style="Hint.TLabel", wraplength=1100, justify="left")
+        self.action_status_label._i18n_skip = True
+        self.action_status_label.grid(
+            row=3, column=0, columnspan=2, sticky="w", pady=(12, 0))
+
     def _build_demo_tab(self) -> None:
         tab = ttk.Frame(self.notebook, padding=12)
         self.notebook.add(tab, text="Sample Workflow")
@@ -2029,6 +2140,11 @@ class PowerWriterGui:
         if hasattr(self, "checksum_read_button"):
             self.checksum_read_button.configure(
                 state="normal" if connected and not self.busy else "disabled")
+        if hasattr(self, "power_on_reset_button"):
+            action_ready = "normal" if connected and not self.busy else "disabled"
+            self.power_on_reset_button.configure(state=action_ready)
+            self.enter_test_mode_button.configure(state=action_ready)
+            self.bus_recover_button.configure(state=action_ready)
 
     def _set_conn_status(self, template: str, *args, ok: bool = False,
                          busy: bool = False) -> None:
@@ -3553,6 +3669,198 @@ class PowerWriterGui:
         self._set_checksum_status(template, value, effective_timeout, index)
         self._append_log(
             "info", self._t(template, value, effective_timeout, index))
+
+    # ==================================================================
+    # Target action extension (chip-specific)
+    # ==================================================================
+    def _render_action_status(self) -> None:
+        self.action_status_var.set(
+            self._t(self._action_status_template, *self._action_status_args))
+
+    def _set_action_status(self, template: str, *args) -> None:
+        self._action_status_template = template
+        self._action_status_args = args
+        self._render_action_status()
+
+    def _action_connection_ready(self) -> bool:
+        if self.client is None or not self.client.is_open:
+            messagebox.showwarning(
+                self._t("Not connected"),
+                self._t("Connect the PowerWriter device first"))
+            return False
+        return True
+
+    def _parse_action_common(self):
+        """Parse and validate the timeout/index shared by action commands."""
+        try:
+            timeout_ms = (
+                POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS
+                if not self.action_timeout_var.get().strip()
+                else self._parse_target_int(self.action_timeout_var, "Timeout"))
+            index = (
+                POWERWRITER_AT_TARGET_ACTION_INDEX_DEFAULT
+                if not self.action_index_var.get().strip()
+                else self._parse_target_int(
+                    self.action_index_var, "Device index"))
+        except ValueError as exc:
+            messagebox.showerror(self._t("Invalid parameter"), str(exc))
+            return None
+        if not 0 <= timeout_ms <= POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS:
+            messagebox.showerror(
+                self._t("Invalid parameter"),
+                self._t("Target action timeout must be 0..%d ms",
+                        POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS))
+            return None
+        if not 0 <= index <= POWERWRITER_AT_TARGET_ACTION_INDEX_MAX:
+            messagebox.showerror(
+                self._t("Invalid parameter"),
+                self._t("Target action index must be 0..0x%X",
+                        POWERWRITER_AT_TARGET_ACTION_INDEX_MAX))
+            return None
+        return timeout_ms, index
+
+    def _power_on_reset(self) -> None:
+        if not self._action_connection_ready():
+            return
+        parsed = self._parse_action_common()
+        if parsed is None:
+            return
+        timeout_ms, index = parsed
+        effective_timeout = (
+            timeout_ms if timeout_ms
+            else POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS)
+        self._set_action_status("Running...")
+
+        def task():
+            try:
+                self.client.target_power_on_reset(
+                    timeout_ms=timeout_ms, index=index)
+            except Exception:
+                self._post(lambda: self._set_action_status("PowerOnReset failed"))
+                raise
+            self._post(
+                lambda: self._power_on_reset_succeeded(
+                    effective_timeout, index))
+
+        self._run(task)
+
+    def _power_on_reset_succeeded(self, effective_timeout: int,
+                                  index: int) -> None:
+        template = "PowerOnReset complete: timeout=%d ms, index=%u"
+        self._set_action_status(template, effective_timeout, index)
+        self._append_log(
+            "info", self._t(template, effective_timeout, index))
+
+    def _enter_test_mode(self) -> None:
+        if not self._action_connection_ready():
+            return
+        parsed = self._parse_action_common()
+        if parsed is None:
+            return
+        timeout_ms, index = parsed
+        try:
+            mode = (
+                POWERWRITER_AT_TARGET_TEST_MODE_DEFAULT
+                if not self.action_mode_var.get().strip()
+                else self._parse_target_int(self.action_mode_var, "Mode"))
+        except ValueError as exc:
+            messagebox.showerror(self._t("Invalid parameter"), str(exc))
+            return
+        if not 0 <= mode <= 0xFFFFFFFF:
+            messagebox.showerror(
+                self._t("Invalid parameter"),
+                self._t("Target action mode must be 0..0xFFFFFFFF"))
+            return
+        effective_timeout = (
+            timeout_ms if timeout_ms
+            else POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS)
+        self._set_action_status("Running...")
+
+        def task():
+            try:
+                self.client.target_enter_test_mode(
+                    timeout_ms=timeout_ms, index=index, mode=mode)
+            except Exception:
+                self._post(
+                    lambda: self._set_action_status("Enter test mode failed"))
+                raise
+            self._post(
+                lambda: self._enter_test_mode_succeeded(
+                    mode, effective_timeout, index))
+
+        self._run(task)
+
+    def _enter_test_mode_succeeded(self, mode: int, effective_timeout: int,
+                                   index: int) -> None:
+        template = (
+            "Enter test mode complete: mode=%u, timeout=%d ms, index=%u")
+        self._set_action_status(template, mode, effective_timeout, index)
+        self._append_log(
+            "info", self._t(template, mode, effective_timeout, index))
+
+    def _bus_recover(self) -> None:
+        if not self._action_connection_ready():
+            return
+        parsed = self._parse_action_common()
+        if parsed is None:
+            return
+        timeout_ms, index = parsed
+        try:
+            bus = (
+                POWERWRITER_AT_BUS_RECOVER_BUS_I2C
+                if not self.action_bus_var.get().strip()
+                else self._parse_target_int(self.action_bus_var, "Bus"))
+            scl_pulses = (
+                POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES
+                if not self.action_scl_pulses_var.get().strip()
+                else self._parse_target_int(
+                    self.action_scl_pulses_var, "SCL pulses"))
+        except ValueError as exc:
+            messagebox.showerror(self._t("Invalid parameter"), str(exc))
+            return
+        if not 0 <= bus <= 0xFFFFFFFF:
+            messagebox.showerror(
+                self._t("Invalid parameter"),
+                self._t("Target action bus must be 0..0xFFFFFFFF"))
+            return
+        if not 0 <= scl_pulses <= POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES:
+            messagebox.showerror(
+                self._t("Invalid parameter"),
+                self._t("Target action SCL pulses must be 0..%d",
+                        POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES))
+            return
+        effective_timeout = (
+            timeout_ms if timeout_ms
+            else POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS)
+        effective_pulses = (
+            scl_pulses if scl_pulses
+            else POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES)
+        self._set_action_status("Running...")
+
+        def task():
+            try:
+                self.client.bus_recover(
+                    timeout_ms=timeout_ms, index=index, bus=bus,
+                    scl_pulses=scl_pulses)
+            except Exception:
+                self._post(lambda: self._set_action_status("Bus recover failed"))
+                raise
+            self._post(
+                lambda: self._bus_recover_succeeded(
+                    bus, effective_pulses, effective_timeout, index))
+
+        self._run(task)
+
+    def _bus_recover_succeeded(self, bus: int, effective_pulses: int,
+                               effective_timeout: int, index: int) -> None:
+        template = (
+            "Bus recover complete: bus=%u, scl-pulses=%u, "
+            "timeout=%d ms, index=%u")
+        self._set_action_status(
+            template, bus, effective_pulses, effective_timeout, index)
+        self._append_log(
+            "info",
+            self._t(template, bus, effective_pulses, effective_timeout, index))
 
     # ==================================================================
     # Sample workflow

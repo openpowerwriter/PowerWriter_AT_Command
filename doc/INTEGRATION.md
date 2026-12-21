@@ -292,6 +292,97 @@ if (powerwriter_at_target_read_checksum(&g_channel, 3000, 2, &checksum, &status)
   GUI 位于 **扩展 → 目标校验值** 子页；设备端实现要点、状态码与示例见
   [目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
 
+### 1.8 目标动作扩展（505..510）
+
+> [!WARNING]
+> 目标动作为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+协议核心在 `powerwriter_at_api.h` 提供三条目标动作 API 与状态文本函数：
+
+```c
+bool powerwriter_at_target_power_on_reset(
+    S_ATChannel *ch,
+    uint32_t timeout_ms,
+    uint32_t index,
+    E_ATTargetActionStatus *status);
+
+bool powerwriter_at_target_enter_test_mode(
+    S_ATChannel *ch,
+    uint32_t timeout_ms,
+    uint32_t index,
+    uint32_t mode,
+    E_ATTargetActionStatus *status);
+
+bool powerwriter_at_bus_recover(
+    S_ATChannel *ch,
+    uint32_t timeout_ms,
+    uint32_t index,
+    uint32_t bus,
+    uint32_t scl_pulses,
+    E_ATTargetActionStatus *status);
+
+const char *powerwriter_at_target_action_status_text(
+    E_ATTargetActionStatus status);
+```
+
+调用示例：
+
+```c
+E_ATTargetActionStatus status = ATTargetActionStatusOk;
+
+/* 板级 PowerOnReset；timeout_ms=0 使用默认 3000 ms；index 仅传给设备固件 */
+if (!powerwriter_at_target_power_on_reset(&g_channel, 3000, 2, &status)) {
+    E_ATCmdError error = powerwriter_at_last_error(&g_channel);
+    /* status 为 E_ATTargetActionStatus，error 为 E_ATCmdError */
+}
+
+/* 进入测试模式（mode=0 为固件默认测试模式） */
+if (!powerwriter_at_target_enter_test_mode(&g_channel, 3000, 2, 0, &status)) {
+    /* 处理失败 */
+}
+
+/* 恢复 I2C 总线（bus=0；scl_pulses=0 使用默认 9） */
+if (!powerwriter_at_bus_recover(&g_channel, 3000, 2, 0, 9, &status)) {
+    /* 处理失败 */
+}
+```
+
+参数与边界（与 CLI/GUI 共用同一契约）：
+
+| 参数 | 取值范围 / 默认值 | 说明 |
+| --- | --- | --- |
+| `timeout_ms` | 0..120000；0 = 默认 3000 ms | 设备侧动作超时（ms），覆盖动作全过程；主机等待超时 = `5000 + 有效超时` ms（默认 8000 ms，最大 125000 ms） |
+| `index` | uint32 `0..0xFFFFFFFF`；默认 `0` | 设备侧辅助/通道索引（不透明）：仅传给 PowerWriter 设备固件，不发送到目标芯片；设备固件可自用或忽略，也可按自身策略返回 `InvalidParameter`/`NotSupported` |
+| `mode` | uint32 `0..0xFFFFFFFF`；0 = 固件默认测试模式 | 仅 `enter_test_mode` 使用；由设备定义，不支持的取值由设备返回 `NotSupported` |
+| `bus` | uint32 `0..0xFFFFFFFF`；0 = 默认 I2C 总线 | 仅 `bus_recover` 使用；由设备定义，不支持的总线由设备返回 `NotSupported` |
+| `scl_pulses` | 0..255；0 = 默认 9 | 仅 `bus_recover` 使用；大于 255 时本地拒绝，不发送命令 |
+| `status` | 可选输出 `E_ATTargetActionStatus` | 成功为 `Ok(0)`；设备失败为对应状态；本地校验失败为 `InvalidParameter(1)`；传输失败按 `lastError` 映射 |
+
+- 请求属性固定为 8 字节（PowerOnReset：`timeoutMs`、`index`）、12 字节（EnterTestMode：增加 `mode`）或
+  16 字节（BusRecover：增加 `bus`、`sclPulses`），响应固定 8 字节（`m_status`、`m_reserved`），
+  `m_reserved` 由固件写 0，主机忽略；响应不回显 index。
+- 有效超时 = `timeout_ms ? timeout_ms : 3000`。`timeout_ms > 120000` 或 `bus_recover` 的
+  `scl_pulses > 255` 时本地拒绝，不发送命令：`status = ATTargetActionStatusInvalidParameter`，
+  `lastError = ATErrorTargetActionInvalidParameter(110)`。
+- 仅在设备返回 `m_status == ATTargetActionStatusOk` 时 API 返回 `true`；其它设备状态返回 `false`。
+- 设备状态到 `lastError` 的映射：0→0、1→`ATErrorTargetActionInvalidParameter(110)`、
+  2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、4→`ATErrorTargetActionNotSupported(111)`、
+  5→`ATErrorTargetActionFailed(112)`、6/未知/畸形响应→`ATErrorPacket(39)`。
+- 设备未实现扩展（对 505/507/509 回复 `ATCmdStatusError(ATErrorCmd=43)`）：API 返回 `false`，
+  `status = ATTargetActionStatusNotSupported`，`lastError = ATErrorCmd(43)`。
+- 异常模型：传输失败（无有效响应、响应类型/长度畸形、主机等待超时等）按 `lastError` 映射为
+  `Timeout`/`NotSupported`/`Busy`/`TransportError`，并保留原始 `lastError`。
+- 线程模型与 I2C/目标校验值扩展相同：同一 `S_ATChannel` 上一次只能有一条命令在途；不要与其它 API 并发调用。
+- 各端入口：
+  - CLI：`extension power-on-reset`、`extension enter-test-mode`、`extension bus-recover`（也支持对应子命令写法）；
+  - Python：`PowerWriterAT.target_power_on_reset(timeout_ms=0, index=0)`、
+    `target_enter_test_mode(timeout_ms=0, index=0, mode=0)`、
+    `bus_recover(timeout_ms=0, index=0, bus=0, scl_pulses=0)`，失败抛出 `PowerWriterTargetActionError`（含 `action_status`）；
+  - Web：`PowerWriterClient.targetPowerOnReset(options)`、`targetEnterTestMode(options)`、`busRecover(options)`，
+    失败抛出 `PowerWriterTargetActionError`（含 `actionStatus`）；
+  - GUI：**扩展 → 扩展动作** 子页（Web `?tab=extensions&ext=actions`）；
+  - 设备端实现要点、状态码、示例与验收见 [目标动作扩展设备端开发指南](TARGET_ACTION_DEVICE.md)。
+
 ## 2. Python 集成
 
 ### 2.1 高层客户端
@@ -494,12 +585,16 @@ powerwriter_at_cli_python --port COM23 write 0x08001000 app.bin --verify -y
 | I2C 报 `Timeout` | 检查从机是否拉低/时钟拉伸超时、总线是否被占用，必要时增大 `timeout`（最大 60000 ms） |
 | 目标校验值报 `NotSupported` | 设备/固件未实现扩展命令 503/504，或目标/芯片不支持该校验方式；联系技术支持确认 |
 | 目标校验值报 `Failed` / `Timeout` | 检查目标连接与供电；校验值由烧录器或目标芯片计算，必要时增大 `timeout`（默认 3000 ms，最大 120000 ms） |
+| 目标动作报 `NotSupported` | 设备/固件未实现扩展命令 505..510，或 `enter-test-mode` 的 `mode` / `bus-recover` 的 `bus` 不被设备支持；联系技术支持确认 |
+| 目标动作报 `InvalidParameter` | 检查 `timeout`（0..120000）、`index`（0..0xFFFFFFFF）、`scl-pulses`（0..255）与设备的 index 策略 |
+| 目标动作报 `Failed` / `Timeout` | 检查目标供电/复位/总线接线；必要时增大 `timeout`（默认 3000 ms，最大 120000 ms）；`bus-recover` 超时检查 SCL/SDA 是否被从机拉低 |
 
 ## 6. 相关文档
 
 - [AT 协议](AT_PROTOCOL.md)
 - [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)
 - [目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)
+- [目标动作扩展设备端开发指南](TARGET_ACTION_DEVICE.md)
 - [CLI 参考](CLI_REFERENCE.md)
 - [构建指南](BUILDING.md)
 - [测试指南](TESTING.md)

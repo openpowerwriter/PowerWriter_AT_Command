@@ -1515,6 +1515,127 @@ namespace PowerWriterAT.Cli
             return 0;
         }
 
+        /// <summary>Validate target action options before opening the device.</summary>
+        private static void PrepareTargetAction(string command, CliOptions options)
+        {
+            string label = command switch
+            {
+                "enter-test-mode" => "Enter test mode",
+                "bus-recover" => "Bus recover",
+                _ => "PowerOnReset",
+            };
+            if (!ReadI2cNumber(options, "timeout", 3000, out long timeout) ||
+                !ReadI2cNumber(options, "index", 0, out long index))
+            {
+                throw new CliException("Invalid target action option value");
+            }
+            if (timeout < 0 || timeout > 120000)
+            {
+                throw new CliException($"{label} timeout must be 0..120000 ms");
+            }
+            if (index < 0 || index > 0xFFFFFFFFL)
+            {
+                throw new CliException($"{label} index must be 0..0xFFFFFFFF");
+            }
+            long mode = 0;
+            long bus = 0;
+            long sclPulses = 0;
+            if (command == "enter-test-mode")
+            {
+                if (!ReadI2cNumber(options, "mode", 0, out mode))
+                {
+                    throw new CliException("Invalid target action option value");
+                }
+                if (mode < 0 || mode > 0xFFFFFFFFL)
+                {
+                    throw new CliException("Enter test mode mode must be 0..0xFFFFFFFF");
+                }
+            }
+            else if (command == "bus-recover")
+            {
+                if (!ReadI2cNumber(options, "bus", 0, out bus) ||
+                    !ReadI2cNumber(options, "scl-pulses", 9, out sclPulses))
+                {
+                    throw new CliException("Invalid target action option value");
+                }
+                if (bus < 0 || bus > 0xFFFFFFFFL)
+                {
+                    throw new CliException("Bus recover bus must be 0..0xFFFFFFFF");
+                }
+                if (sclPulses < 0 || sclPulses > 255)
+                {
+                    throw new CliException("Bus recover SCL pulses must be 0..255");
+                }
+            }
+            options.ActionTimeout = timeout;
+            options.ActionIndex = index;
+            options.ActionMode = mode;
+            options.ActionBus = bus;
+            options.ActionSclPulses = sclPulses;
+            options.ActionPrepared = true;
+        }
+
+        /// <summary>Execute a board-level PowerOnReset action.</summary>
+        private static int CommandPowerOnReset(CliOptions options, AtDevice device)
+        {
+            uint timeoutMs = unchecked((uint)options.ActionTimeout);
+            uint index = unchecked((uint)options.ActionIndex);
+            uint status = 0;
+            if (Bridge.powerwriter_at_bridge_target_power_on_reset(
+                    device.Handle, timeoutMs, index, out status) == 0)
+            {
+                return Fail(device, "power on reset");
+            }
+            uint effectiveTimeout = timeoutMs != 0 ? timeoutMs : 3000u;
+            Log(options, "info",
+                $"PowerOnReset: timeout={effectiveTimeout} ms index=0x{index:X}");
+            Console.WriteLine(
+                $"PowerOnReset complete: timeout={effectiveTimeout} ms, index={index}");
+            return 0;
+        }
+
+        /// <summary>Enter the target test mode through the board-level action.</summary>
+        private static int CommandEnterTestMode(CliOptions options, AtDevice device)
+        {
+            uint timeoutMs = unchecked((uint)options.ActionTimeout);
+            uint index = unchecked((uint)options.ActionIndex);
+            uint mode = unchecked((uint)options.ActionMode);
+            uint status = 0;
+            if (Bridge.powerwriter_at_bridge_target_enter_test_mode(
+                    device.Handle, timeoutMs, index, mode, out status) == 0)
+            {
+                return Fail(device, "enter test mode");
+            }
+            uint effectiveTimeout = timeoutMs != 0 ? timeoutMs : 3000u;
+            Log(options, "info",
+                $"Enter test mode: mode={mode} timeout={effectiveTimeout} ms index=0x{index:X}");
+            Console.WriteLine(
+                $"Enter test mode complete: mode={mode}, timeout={effectiveTimeout} ms, index={index}");
+            return 0;
+        }
+
+        /// <summary>Recover the target bus through the board-level action.</summary>
+        private static int CommandBusRecover(CliOptions options, AtDevice device)
+        {
+            uint timeoutMs = unchecked((uint)options.ActionTimeout);
+            uint index = unchecked((uint)options.ActionIndex);
+            uint bus = unchecked((uint)options.ActionBus);
+            uint sclPulses = unchecked((uint)options.ActionSclPulses);
+            uint status = 0;
+            if (Bridge.powerwriter_at_bridge_bus_recover(
+                    device.Handle, timeoutMs, index, bus, sclPulses, out status) == 0)
+            {
+                return Fail(device, "bus recover");
+            }
+            uint effectiveTimeout = timeoutMs != 0 ? timeoutMs : 3000u;
+            uint effectivePulses = sclPulses != 0 ? sclPulses : 9u;
+            Log(options, "info",
+                $"Bus recover: bus={bus} scl-pulses={effectivePulses} timeout={effectiveTimeout} ms index=0x{index:X}");
+            Console.WriteLine(
+                $"Bus recover complete: bus={bus}, scl-pulses={effectivePulses}, timeout={effectiveTimeout} ms, index={index}");
+            return 0;
+        }
+
         /// <summary>Run factory SRAM or Flash firmware.</summary>
         private static int CommandFactory(CliOptions options, AtDevice device)
         {

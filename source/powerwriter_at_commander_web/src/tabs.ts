@@ -13,6 +13,7 @@ export type TabId = (typeof tabs)[number]["id"];
 export const EXTENSION_TABS = [
   { id: "i2c", label: "I2C Pass-through" },
   { id: "checksum", label: "Target Checksum" },
+  { id: "actions", label: "Extension Actions" },
   { id: "barcode", label: "Barcode Start" },
 ] as const;
 

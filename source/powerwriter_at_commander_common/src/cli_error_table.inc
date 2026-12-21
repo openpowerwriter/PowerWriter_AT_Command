@@ -120,4 +120,7 @@ static const PowerWriterErrorEntry g_powerwriter_error_table[] = {
     {107, "ATErrorTargetChecksumInvalidParameter", "Invalid target checksum request parameter"},
     {108, "ATErrorTargetChecksumNotSupported", "Target checksum reading is not supported by this device/firmware"},
     {109, "ATErrorTargetChecksumFailed", "Target checksum reading or calculation failed"},
+    {110, "ATErrorTargetActionInvalidParameter", "Invalid target action request parameter"},
+    {111, "ATErrorTargetActionNotSupported", "Target action command is not supported by this device/firmware or the requested mode/bus is unsupported"},
+    {112, "ATErrorTargetActionFailed", "Target action execution failed"},
 };

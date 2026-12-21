@@ -115,6 +115,23 @@ CASES = [
     ("extension-target-checksum-default", ["extension", "target-checksum"]),
     ("extension-target-checksum-options",
      ["extension", "target-checksum", "--timeout", "4500", "--index", "0x2A"]),
+    ("power-on-reset-default", ["power-on-reset"]),
+    ("power-on-reset-options",
+     ["power-on-reset", "--timeout", "4500", "--index", "0x2A"]),
+    ("enter-test-mode-default", ["enter-test-mode"]),
+    ("enter-test-mode-options",
+     ["enter-test-mode", "--timeout", "4500", "--index", "7", "--mode", "5"]),
+    ("bus-recover-default", ["bus-recover"]),
+    ("bus-recover-options",
+     ["bus-recover", "--timeout", "0", "--index", "3", "--bus", "2",
+      "--scl-pulses", "12"]),
+    ("bus-recover-zero-pulses", ["bus-recover", "--scl-pulses", "0"]),
+    ("extension-power-on-reset",
+     ["extension", "power-on-reset", "--timeout", "3000", "--index", "0"]),
+    ("extension-enter-test-mode",
+     ["extension", "enter-test-mode", "--mode", "1"]),
+    ("extension-bus-recover",
+     ["extension", "bus-recover", "--scl-pulses", "9"]),
     ("extension-i2c-write-data",
      ["extension", "i2c-write", "--slave", "0x49", "--register", "0x10",
       "--data", "A5 5A 3C"]),
@@ -160,9 +177,15 @@ CASES = [
     ("help-i2c-write", ["i2c-write", "--help"]),
     ("help-i2c-read", ["i2c-read", "--help"]),
     ("help-target-checksum", ["target-checksum", "--help"]),
+    ("help-power-on-reset", ["power-on-reset", "--help"]),
+    ("help-enter-test-mode", ["enter-test-mode", "--help"]),
+    ("help-bus-recover", ["bus-recover", "--help"]),
     ("help-extension", ["extension", "--help"]),
     ("help-extension-i2c-write", ["extension", "i2c-write", "--help"]),
     ("help-extension-target-checksum", ["extension", "target-checksum", "--help"]),
+    ("help-extension-power-on-reset", ["extension", "power-on-reset", "--help"]),
+    ("help-extension-enter-test-mode", ["extension", "enter-test-mode", "--help"]),
+    ("help-extension-bus-recover", ["extension", "bus-recover", "--help"]),
     ("version", ["-V"]),
     ("cpp-help", ["-help"]),
 ]
@@ -251,6 +274,22 @@ PARAM_ERROR_CASES = [
     ("err-extension-i2c-missing-slave", ["extension", "i2c-write"]),
     ("err-extension-target-checksum-timeout",
      ["extension", "target-checksum", "--timeout", "120001"]),
+    ("err-power-on-reset-timeout", ["power-on-reset", "--timeout", "120001"]),
+    ("err-power-on-reset-index", ["power-on-reset", "--index", "0x100000000"]),
+    ("err-power-on-reset-int", ["power-on-reset", "--timeout", "abc"]),
+    ("err-enter-test-mode-timeout", ["enter-test-mode", "--timeout", "-1"]),
+    ("err-enter-test-mode-index", ["enter-test-mode", "--index", "-1"]),
+    ("err-enter-test-mode-mode", ["enter-test-mode", "--mode", "-1"]),
+    ("err-bus-recover-timeout", ["bus-recover", "--timeout", "120001"]),
+    ("err-bus-recover-index", ["bus-recover", "--index", "0x100000000"]),
+    ("err-bus-recover-bus", ["bus-recover", "--bus", "-1"]),
+    ("err-bus-recover-scl-pulses", ["bus-recover", "--scl-pulses", "256"]),
+    ("err-extension-power-on-reset-timeout",
+     ["extension", "power-on-reset", "--timeout", "120001"]),
+    ("err-extension-enter-test-mode-mode",
+     ["extension", "enter-test-mode", "--mode", "0x100000000"]),
+    ("err-extension-bus-recover-scl",
+     ["extension", "bus-recover", "--scl-pulses", "-1"]),
     ("err-cpp-invalid-timeout", ["-erase", "-t", "abc"]),
     ("err-cpp-unknown", ["-frobnicate"]),
     ("err-encrypt-without-flag",
@@ -292,6 +331,32 @@ CHECKSUM_ERROR_CASES = [
      {"checksum": {"status": 5}}),
 ]
 
+ACTION_ERROR_CASES = [
+    ("err-action-power-on-reset-failed", ["power-on-reset"],
+     {"actions": {"power_on_reset": {"status": 5}}}),
+    ("err-action-enter-test-mode-timeout", ["enter-test-mode"],
+     {"actions": {"enter_test_mode": {"status": 2}}}),
+    ("err-action-enter-test-mode-busy", ["enter-test-mode"],
+     {"actions": {"enter_test_mode": {"status": 3}}}),
+    ("err-action-enter-test-mode-not-supported", ["enter-test-mode"],
+     {"actions": {"enter_test_mode": {"status": 4}}}),
+    ("err-action-bus-recover-disabled", ["bus-recover"],
+     {"actions": {"bus_recover": {"enabled": False}}}),
+    ("err-action-bus-recover-invalid", ["bus-recover"],
+     {"actions": {"bus_recover": {"status": 1}}}),
+    ("err-extension-power-on-reset-failed",
+     ["extension", "power-on-reset"],
+     {"actions": {"power_on_reset": {"status": 5}}}),
+    ("err-extension-enter-test-mode-failed",
+     ["extension", "enter-test-mode"],
+     {"actions": {"enter_test_mode": {"status": 5}}}),
+    ("err-extension-bus-recover-failed",
+     ["extension", "bus-recover"],
+     {"actions": {"bus_recover": {"status": 5}}}),
+    ("err-action-enter-test-mode-delay", ["enter-test-mode", "--timeout", "1"],
+     {"actions": {"enter_test_mode": {"delay_ms": 30}}}),
+]
+
 CUSTOM_KEY = "00112233445566778899AABBCCDDEEFF"
 CUSTOM_IV = "0102030405060708090A0B0C0D0E0F10"
 
@@ -314,6 +379,15 @@ ENCRYPT_CASES = [
      {"encrypt": True}),
     ("encrypted-target-checksum",
      ["--encrypt", "target-checksum", "--timeout", "4000", "--index", "5"],
+     {"encrypt": True}),
+    ("encrypted-power-on-reset",
+     ["--encrypt", "power-on-reset", "--timeout", "4000", "--index", "5"],
+     {"encrypt": True}),
+    ("encrypted-enter-test-mode",
+     ["--encrypt", "enter-test-mode", "--mode", "2"],
+     {"encrypt": True}),
+    ("encrypted-bus-recover",
+     ["--encrypt", "bus-recover", "--scl-pulses", "9"],
      {"encrypt": True}),
 ]
 
@@ -518,6 +592,17 @@ def main():
                 show_diff(expected, actual)
 
     for name, arguments, overrides in CHECKSUM_ERROR_CASES:
+        expected = run_error_case(reference_command, name, arguments, overrides)
+        actual = run_error_case(candidate_command, name, arguments, overrides)
+        problems = compare([expected], [actual])
+        status = "PASS" if not problems else "FAIL"
+        print("%-4s %-24s" % (status, name))
+        if problems:
+            failures.extend(problems)
+            if args.verbose:
+                show_diff(expected, actual)
+
+    for name, arguments, overrides in ACTION_ERROR_CASES:
         expected = run_error_case(reference_command, name, arguments, overrides)
         actual = run_error_case(candidate_command, name, arguments, overrides)
         problems = compare([expected], [actual])

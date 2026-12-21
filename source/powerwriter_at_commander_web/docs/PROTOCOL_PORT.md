@@ -6,6 +6,8 @@ The web client implements the PowerWriter AT wire protocol in TypeScript instead
 > Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 >
 > Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+>
+> Target action commands (PowerOnReset / EnterTestMode / BusRecover) are available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 ## Wire format
 
@@ -40,6 +42,10 @@ The web client implements the PowerWriter AT wire protocol in TypeScript instead
 | I2C response (502) | 268 | `m_status` + `m_writeLength` + `m_readLength` + 256-byte `m_readData` |
 | Target checksum request (503) | 8 | `m_timeoutMs` (0 = 3000 ms default, max 120000) + device-side `m_index` |
 | Target checksum response (504) | 8 | `m_status` (`E_ATTargetChecksumStatus`) + `m_checksum` (0 on failure) |
+| PowerOnReset request (505) | 8 | `m_timeoutMs` (0 = 3000 ms default, max 120000) + device-side `m_index` |
+| EnterTestMode request (507) | 12 | `m_timeoutMs` + device-side `m_index` + `m_mode` (0 = firmware default test mode) |
+| BusRecover request (509) | 16 | `m_timeoutMs` + device-side `m_index` + `m_bus` (0 = I2C) + `m_sclPulses` (0 = default 9, explicit 1..255) |
+| Target action response (506/508/510) | 8 | `m_status` (`E_ATTargetActionStatus`) + `m_reserved` (0) |
 
 ## I2C pass-through extension commands
 
@@ -181,6 +187,74 @@ inline field errors; device failures and status details appear in the UI and log
 frame examples and test guidance are in
 [doc/TARGET_CHECKSUM_DEVICE.md](../../../doc/TARGET_CHECKSUM_DEVICE.md).
 
+## Target action extension commands
+
+`ATCmdTargetPowerOnReset = 505` / `ATCmdRspTargetPowerOnReset = 506`,
+`ATCmdTargetEnterTestMode = 507` / `ATCmdRspTargetEnterTestMode = 508` and
+`ATCmdBusRecover = 509` / `ATCmdRspBusRecover = 510` provide generic board-level target actions
+(PowerOnReset, enter test mode, bus recovery). They contain no chip-specific register sequences and are
+combined with I2C pass-through (501/502) and target checksum (503/504) for custom target flows.
+
+- All request properties start with `m_timeoutMs` (offset 0, uint32, 0 selects the device default
+  3000 ms, valid 0..120000 ms) and `m_index` (offset 4, uint32, device-side auxiliary/channel index
+  0..0xFFFFFFFF, default 0, never sent to the target chip and not echoed).
+- `S_ATCmdTargetPowerOnReset` (505, fixed 8 bytes): `m_timeoutMs`, `m_index`.
+- `S_ATCmdTargetEnterTestMode` (507, fixed 12 bytes): `m_timeoutMs`, `m_index`, `m_mode` (offset 8,
+  device-defined test mode; 0 = firmware default test mode).
+- `S_ATCmdBusRecover` (509, fixed 16 bytes): `m_timeoutMs`, `m_index`, `m_bus` (offset 8, device-defined
+  bus; 0 = default I2C), `m_sclPulses` (offset 12, 0 = default 9, explicit 1..255; larger values are
+  rejected locally with InvalidParameter before sending).
+- Responses (506/508/510, fixed 8 bytes): `m_status` (offset 0, `E_ATTargetActionStatus` wire value)
+  and `m_reserved` (offset 4, firmware writes 0; host ignores).
+- Host wait timeout is 5000 ms + effective timeout (effective timeout = `m_timeoutMs` when non-zero,
+  otherwise 3000 ms), i.e. 8000 ms by default and 125000 ms at the maximum. PowerOnReset requests and
+  all responses are 16-byte payloads (frame length 28 in plaintext and AES); EnterTestMode and
+  BusRecover requests are 20/24-byte payloads padded to 32 bytes under AES (frame length 44), and
+  32/36 bytes in plaintext.
+
+`E_ATTargetActionStatus` wire values:
+
+| Value | Name | Meaning |
+| --- | --- | --- |
+| 0 | `ATTargetActionStatusOk` | Action completed |
+| 1 | `ATTargetActionStatusInvalidParameter` | Request fields out of range/inconsistent or index rejected by firmware policy |
+| 2 | `ATTargetActionStatusTimeout` | Action timed out |
+| 3 | `ATTargetActionStatusBusy` | Device/target busy |
+| 4 | `ATTargetActionStatusNotSupported` | Command, mode or bus unsupported |
+| 5 | `ATTargetActionStatusFailed` | Action execution failed |
+| 6 | `ATTargetActionStatusTransportError` | Host only: no/malformed response (device must not send) |
+| 2147483647 | `ATTargetActionStatusUnknown` | Host only: unrecognized status (device must not send) |
+
+Host `E_ATCmdError` codes appended by the extension (existing values unchanged):
+
+| Value | Name | Host trigger |
+| --- | --- | --- |
+| 110 | `ATErrorTargetActionInvalidParameter` | Local validation failure or device `m_status=1` |
+| 111 | `ATErrorTargetActionNotSupported` | Device `m_status=4` |
+| 112 | `ATErrorTargetActionFailed` | Device `m_status=5` |
+
+Device status mapping in the host: 0→`ATErrorNone`(0), 1→110, 2→`ATErrorTimeout`(13),
+3→`ATErrorBusy`(3), 4→111, 5→112, 6 or malformed/unknown response→`ATErrorPacket`(39).
+A device that does not implement 505/507/509 replies `ATCmdStatusError(ATErrorCmd=43)`, which maps to
+NotSupported with `ATErrorCmd`(43). Host-side local validation rejects timeout > 120000 ms, index >
+0xFFFFFFFF, mode/bus > 0xFFFFFFFF or `sclPulses` > 255 with `PowerWriterTargetActionError`
+(`ATErrorTargetActionInvalidParameter`) before sending.
+
+The web UI exposes this as the **Extensions → Extension Actions** sub-tab
+(`?tab=extensions&ext=actions`): a warning banner, shared Timeout (ms) default 3000 (0..120000, 0 selects
+the device default) and Index default 0 (0..0xFFFFFFFF, decimal or `0x` hex, passed to PowerWriter
+firmware only), three action cards:
+- **PowerOnReset**: button only; executes one board-level PowerOnReset sequence.
+- **Enter Test Mode**: Mode field default 0 (0 = firmware default test mode) and button.
+- **Bus Recover**: Bus field default 0 (0 = I2C), SCL pulses field default 9 (0 = device default 9;
+  explicit 1..255) and button.
+A result card shows the completion message (effective timeout/index, plus effective SCL pulses for Bus
+Recover) or failure details. Operations are disabled while disconnected or busy; invalid parameters show
+inline field errors. Demo mode (`?demo=1`) only verifies UI/protocol flow; the mock device's `actions`
+option configures per-action `status` and `supported` flags (plus a global `supported` flag). The
+device-side firmware contract, complete status/error tables, frame examples and test guidance are in
+[doc/TARGET_ACTION_DEVICE.md](../../../doc/TARGET_ACTION_DEVICE.md).
+
 ## Verification
 
 `tests/protocol.test.ts` validates:
@@ -197,10 +271,15 @@ frame examples and test guidance are in
 transfers (plaintext and encrypted), Renesas OTP flows, and checks that the device-side index is traced
 but never forwarded to simulated slaves. `tests/i2cPanel.test.ts` smoke-tests the I2C page rendering and verifies
 256-byte page splitting and sequential paged writes with shared I2C parameters.
-`tests/extensions.test.ts` covers the Extensions category sub-tabs (I2C Pass-through, Target Checksum, Barcode Start), deep-link aliases (`?tab=i2c`, `?tab=checksum`, `?tab=extensions&ext=...`), the removal of barcode start from the Offline Programming panel, and zh-CN localization.
+`tests/extensions.test.ts` covers the Extensions category sub-tabs (I2C Pass-through, Target Checksum, Extension Actions, Barcode Start), deep-link aliases (`?tab=i2c`, `?tab=checksum`, `?tab=extensions&ext=...` including `ext=actions`), the removal of barcode start from the Offline Programming panel, and zh-CN localization.
 `tests/checksum.test.ts` covers the 503/504 fixed 8-byte request/response codecs, default/max
 timeout and index validation, status/error mapping (including old firmware `ATErrorCmd` and malformed
 responses), mock-device transfers (plaintext and encrypted), and the Target Checksum panel render,
 defaults, gating and translations.
+`tests/actions.test.ts` covers the 505/507/509 fixed request codecs and fixed 8-byte response codec,
+default/max timeout and index validation, mode/bus/SCL-pulse validation, status/error mapping (including
+old firmware `ATErrorCmd` and malformed responses), mock-device transfers for all three actions
+(plaintext and encrypted), and the Extension Actions panel render, defaults, gating and zh-CN
+translations.
 
 The remaining hardware-dependent operations still require validation on each supported PowerWriter model and firmware version.

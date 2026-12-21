@@ -35,7 +35,7 @@ function makeWriter(overrides: Partial<WriterState> = {}): WriterState {
   } as unknown as WriterState;
 }
 
-function renderExtensions(activeTab: "i2c" | "checksum" | "barcode"): string {
+function renderExtensions(activeTab: "i2c" | "checksum" | "actions" | "barcode"): string {
   return renderToStaticMarkup(createElement(ExtensionsPanel, {
     writer: makeWriter(),
     activeTab,
@@ -58,6 +58,10 @@ describe("extension category navigation", () => {
       tab: "extensions",
       extensionTab: "checksum",
     });
+    expect(resolveInitialTab("?tab=extensions&ext=actions")).toEqual({
+      tab: "extensions",
+      extensionTab: "actions",
+    });
     expect(resolveInitialTab("?tab=extensions&ext=barcode")).toEqual({
       tab: "extensions",
       extensionTab: "barcode",
@@ -76,20 +80,30 @@ describe("extension category navigation", () => {
     });
   });
 
-  it("renders the I2C, target checksum, and barcode start sub-tabs", () => {
+  it("renders the I2C, target checksum, extension actions, and barcode start sub-tabs", () => {
     const i2c = renderExtensions("i2c");
     expect(i2c).toContain('role="tablist"');
     expect(i2c).toContain("I2C Pass-through");
     expect(i2c).toContain("Target Checksum");
+    expect(i2c).toContain("Extension Actions");
     expect(i2c).toContain("Barcode Start");
     expect(i2c).toContain("Bus parameters");
     expect(i2c).not.toContain("Checksum parameters");
+    expect(i2c).not.toContain("Action parameters");
     expect(i2c).not.toContain("Start with Barcode");
 
     const checksum = renderExtensions("checksum");
     expect(checksum).toContain("Checksum parameters");
     expect(checksum).toContain("Read Target Checksum");
     expect(checksum).not.toContain("Bus parameters");
+
+    const actions = renderExtensions("actions");
+    expect(actions).toContain("Action parameters");
+    expect(actions).toContain("PowerOnReset");
+    expect(actions).toContain("Enter Test Mode");
+    expect(actions).toContain("Bus Recover");
+    expect(actions).not.toContain("Bus parameters");
+    expect(actions).not.toContain("Checksum parameters");
 
     const barcode = renderExtensions("barcode");
     expect(barcode).toContain("Start with Barcode");
@@ -109,11 +123,15 @@ describe("extension category navigation", () => {
   it("localizes the extension category and barcode sub-tab in zh-CN", () => {
     setLanguage("zh-CN");
     expect(t("Extensions")).toBe("扩展");
+    expect(t("Extension Actions")).toBe("扩展动作");
     expect(t("Barcode Start")).toBe("条码启动");
     const html = renderExtensions("barcode");
     expect(html).toContain("扩展");
     expect(html).toContain("条码启动");
     expect(html).toContain("使用条码启动");
+    const actionsHtml = renderExtensions("actions");
+    expect(actionsHtml).toContain("扩展动作");
+    expect(actionsHtml).toContain("动作参数");
   });
 
   afterEach(() => {

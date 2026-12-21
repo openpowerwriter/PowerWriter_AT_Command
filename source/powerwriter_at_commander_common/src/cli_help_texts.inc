@@ -54,11 +54,15 @@ Extension commands (chip-specific / custom firmware support):
   extension i2c-write         Write data to an I2C slave (extension command)
   extension i2c-read          Read data from an I2C slave (extension command)
   extension target-checksum   Read the target checksum (extension command)
+  extension power-on-reset    Execute a board-level PowerOnReset action (extension command)
+  extension enter-test-mode   Enter the target test mode (extension command)
+  extension bus-recover       Recover the target bus (extension command)
   extension offline-start-with-barcode (alias: barcode-start)
                               Start offline programming with a barcode value or QR/barcode image
 
 Legacy top-level extension commands (i2c-write, i2c-read, target-checksum,
-offline-start-with-barcode, barcode-start) remain accepted for compatibility.
+power-on-reset, enter-test-mode, bus-recover, offline-start-with-barcode,
+barcode-start) remain accepted for compatibility.
 
 options:
   -h, --help         show this help message and exit
@@ -397,6 +401,86 @@ options:
   --index N          Device-side auxiliary index 0..0xFFFFFFFF (default 0; e.g.
                      channel index for one-to-many programmers; passed to
                      PowerWriter only, never to the target chip)
+)POWERWRITER_AT"},
+    {"power-on-reset", R"POWERWRITER_AT(usage: powerwriter_at_commander power-on-reset [-h] [--port PORT] [--baud BAUD]
+                                               [--encrypt] [--encrypt-key HEX]
+                                               [--encrypt-iv HEX] [--debug]
+                                               [--quiet] [--timeout MS]
+                                               [--index N]
+
+Execute a board-level PowerOnReset action on the target through the extension command.
+The operation timeout defaults to 3000 ms and may be set up to 120000 ms.
+
+Extension command for specific chips only. Target action commands are available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
+options:
+  -h, --help         show this help message and exit
+  --port PORT        Serial port, e.g. COM3 or /dev/ttyACM0
+  --baud BAUD        Baud rate (default 9600)
+  --encrypt          Enable AES128-CBC encrypted communication
+  --encrypt-key HEX  AES key: 32 hex digits (requires --encrypt)
+  --encrypt-iv HEX   AES IV: 32 hex digits (requires --encrypt)
+  --debug            Output communication debug logs
+  --quiet            Only output warnings and errors
+  --timeout MS       Device-side action timeout in ms, 0..120000 (default 3000;
+                     0 = device default)
+  --index N          Device-side auxiliary index 0..0xFFFFFFFF (default 0; e.g.
+                     channel index for one-to-many programmers; passed to
+                     PowerWriter only, never to the target chip)
+)POWERWRITER_AT"},
+    {"enter-test-mode", R"POWERWRITER_AT(usage: powerwriter_at_commander enter-test-mode [-h] [--port PORT] [--baud BAUD]
+                                                [--encrypt] [--encrypt-key HEX]
+                                                [--encrypt-iv HEX] [--debug]
+                                                [--quiet] [--timeout MS]
+                                                [--index N] [--mode N]
+
+Enter the target test mode through the extension command.
+The operation timeout defaults to 3000 ms and may be set up to 120000 ms.
+
+Extension command for specific chips only. Target action commands are available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
+options:
+  -h, --help         show this help message and exit
+  --port PORT        Serial port, e.g. COM3 or /dev/ttyACM0
+  --baud BAUD        Baud rate (default 9600)
+  --encrypt          Enable AES128-CBC encrypted communication
+  --encrypt-key HEX  AES key: 32 hex digits (requires --encrypt)
+  --encrypt-iv HEX   AES IV: 32 hex digits (requires --encrypt)
+  --debug            Output communication debug logs
+  --quiet            Only output warnings and errors
+  --timeout MS       Device-side action timeout in ms, 0..120000 (default 3000;
+                     0 = device default)
+  --index N          Device-side auxiliary index 0..0xFFFFFFFF (default 0;
+                     passed to PowerWriter only, never to the target chip)
+  --mode N           Device-defined test mode selector 0..0xFFFFFFFF (default 0
+                     = firmware default test mode)
+)POWERWRITER_AT"},
+    {"bus-recover", R"POWERWRITER_AT(usage: powerwriter_at_commander bus-recover [-h] [--port PORT] [--baud BAUD]
+                                            [--encrypt] [--encrypt-key HEX]
+                                            [--encrypt-iv HEX] [--debug]
+                                            [--quiet] [--timeout MS] [--index N]
+                                            [--bus N] [--scl-pulses N]
+
+Recover the target bus (default I2C) through the extension command.
+The operation timeout defaults to 3000 ms and may be set up to 120000 ms.
+
+Extension command for specific chips only. Target action commands are available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
+options:
+  -h, --help         show this help message and exit
+  --port PORT        Serial port, e.g. COM3 or /dev/ttyACM0
+  --baud BAUD        Baud rate (default 9600)
+  --encrypt          Enable AES128-CBC encrypted communication
+  --encrypt-key HEX  AES key: 32 hex digits (requires --encrypt)
+  --encrypt-iv HEX   AES IV: 32 hex digits (requires --encrypt)
+  --debug            Output communication debug logs
+  --quiet            Only output warnings and errors
+  --timeout MS       Device-side action timeout in ms, 0..120000 (default 3000;
+                     0 = device default)
+  --index N          Device-side auxiliary index 0..0xFFFFFFFF (default 0;
+                     passed to PowerWriter only, never to the target chip)
+  --bus N            Device-defined bus selector 0..0xFFFFFFFF (default 0 = I2C)
+  --scl-pulses N     SCL pulse count 0..255 (default 9; 0 = device default)
 )POWERWRITER_AT"},
     {"write-prepare", R"POWERWRITER_AT(usage: powerwriter_at_commander write-prepare [-h] [--port PORT] [--baud BAUD]
                                               [--encrypt] [--encrypt-key HEX]
@@ -807,6 +891,9 @@ Extension commands (chip-specific / custom firmware support):
   i2c-write                   Write data to an I2C slave (extension command)
   i2c-read                    Read data from an I2C slave (extension command)
   target-checksum             Read the target checksum (extension command)
+  power-on-reset              Execute a board-level PowerOnReset action (extension command)
+  enter-test-mode             Enter the target test mode (extension command)
+  bus-recover                 Recover the target bus (extension command)
   offline-start-with-barcode  Start offline programming with a barcode value or QR/barcode image
   barcode-start               Alias of offline-start-with-barcode
 
@@ -820,6 +907,9 @@ Extension command for specific chips only. I2C pass-through is available only on
 
 Target checksum warning:
 Extension command for specific chips only. Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
+Target action warning:
+Extension command for specific chips only. Target action commands are available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 )POWERWRITER_AT"},
 };
 static const char g_powerwriter_cpp_help[] = R"POWERWRITER_AT(PowerWriter AT Commander (C++ CLI compatible flags)
@@ -866,6 +956,9 @@ Extension commands (chip-specific / custom firmware support):
     extension i2c-write ...             Write to an I2C slave
     extension i2c-read ...              Read from an I2C slave
     extension target-checksum ...       Read the target chip 4-byte checksum value
+    extension power-on-reset ...        Execute a board-level PowerOnReset action
+    extension enter-test-mode ...       Enter the target test mode
+    extension bus-recover ...           Recover the target bus (default I2C)
     extension offline-start-with-barcode ... (alias: barcode-start)
                                         Start offline programming with a barcode
   Legacy flat flags (still accepted for compatibility):
@@ -914,6 +1007,20 @@ Target checksum extension arguments (-target-checksum):
 Target checksum extension warning:
 Extension command for specific chips only. Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
+Target action extension arguments (power-on-reset / enter-test-mode / bus-recover):
+  --timeout MS  Device-side action timeout in ms, 0..120000 (default 3000; 0 = device default)
+  --index N     Device-side auxiliary index 0..0xFFFFFFFF (default 0);
+                passed to PowerWriter only, never to the target chip
+  --mode N      (enter-test-mode) Device-defined test mode 0..0xFFFFFFFF
+                (default 0 = firmware default test mode)
+  --bus N       (bus-recover) Device-defined bus selector 0..0xFFFFFFFF
+                (default 0 = I2C)
+  --scl-pulses N
+                (bus-recover) SCL pulse count 0..255 (default 9; 0 = device default)
+
+Target action extension warning:
+Extension command for specific chips only. Target action commands are available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
 Barcode arguments (-barcode-start):
   -code S      Barcode text value
   -image F     QR/barcode image file
@@ -947,6 +1054,9 @@ Examples:
   powerwriter_at_commander extension i2c-write -slave 0x49 -access-address 0x10 -data "A5 5A 3C"
   powerwriter_at_commander extension i2c-read -slave 0x49 -access-address 0x10 -s 3
   powerwriter_at_commander extension target-checksum -t 3000 -index 0
+  powerwriter_at_commander extension power-on-reset --timeout 3000 --index 0
+  powerwriter_at_commander extension enter-test-mode --timeout 3000 --index 0 --mode 0
+  powerwriter_at_commander extension bus-recover --timeout 3000 --index 0 --bus 0 --scl-pulses 9
   powerwriter_at_commander extension offline-start-with-barcode -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
   # Legacy flat flags remain accepted:
   powerwriter_at_commander -i2c-write -slave 0x49 -access-address 0x10 -data "A5 5A 3C"

@@ -7,6 +7,8 @@
 > Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 >
 > Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+>
+> Target action commands (PowerOnReset / EnterTestMode / BusRecover) are available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
 PowerWriter AT Web is a browser client for the PowerWriter® AT interface. It uses the Web Serial API and does not require Python, .NET, or a local service.
 
@@ -56,11 +58,12 @@ Auto reconnect also retries after a physical replug. With multiple authorized de
 - **Online Operations**: target connect/status/ID, reset, erase, read/write memory, OptionByte, factory firmware. Memory reads use an address / 16-byte-per-line / ASCII dump, display the first 64 KiB, and can be saved as `.bin` for the full content.
 - **Offline Programming**: project information/load/disable, offline start/status, project switch (barcode start moved to Extensions).
 - **Broadcast**: text or hex data, direction, full-frame option, wait for response.
-- **Extensions**: custom/extension category with three sub-tabs: **I2C Pass-through** (warning banner, shared
+- **Extensions**: custom/extension category with four sub-tabs: **I2C Pass-through** (warning banner, shared
   parameters including device-side Index, hex input, binary file loading, hex dump buffer and binary save),
   **Target Checksum** (warning banner, Timeout default 3000 ms / max 120000 ms and device-side Index,
-  4-byte result), and **Barcode Start** (barcode value/image decode, type, programming, address, alignment,
-  preview, start and offline status).
+  4-byte result), **Extension Actions** (warning banner, Timeout/Index, PowerOnReset, Enter Test Mode with
+  Mode, Bus Recover with Bus/SCL pulses), and **Barcode Start** (barcode value/image decode, type, programming,
+  address, alignment, preview, start and offline status).
 - **Sample Workflow**: safe and destructive full workflows with batch settings.
 
 ## I2C pass-through (extension command)
@@ -68,7 +71,7 @@ Auto reconnect also retries after a physical replug. With multiple authorized de
 > [!WARNING]
 > Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
-The left sidebar includes an **Extensions** category with three sub-tabs: **I2C Pass-through**, **Target Checksum**, and **Barcode Start**. This is the **Extensions → I2C Pass-through** sub-tab. Deep links are supported: `?tab=extensions&ext=i2c` opens it directly; the legacy `?tab=i2c` link remains an alias (for example `https://<site>/?tab=extensions&ext=i2c`; it can be combined with `?demo=1`, `?theme=dark`, etc.).
+The left sidebar includes an **Extensions** category with four sub-tabs: **I2C Pass-through**, **Target Checksum**, **Extension Actions**, and **Barcode Start**. This is the **Extensions → I2C Pass-through** sub-tab. Deep links are supported: `?tab=extensions&ext=i2c` opens it directly; the legacy `?tab=i2c` link remains an alias (for example `https://<site>/?tab=extensions&ext=i2c`; it can be combined with `?demo=1`, `?theme=dark`, etc.).
 
 A fixed warning banner at the top of the page states the extension restriction. Confirm that the PowerWriter
 device firmware supports extension commands 501/502 before use; unsupported devices report NotSupported.
@@ -129,6 +132,64 @@ Limitations and notes:
 - Only specific devices/firmware support the extension; not guaranteed on all devices.
 - Demo/mock mode (`?demo=1`) and automated tests only verify the UI and protocol flow and are not hardware
   validation; real I2C bus behavior must be validated on a real device that supports the extension.
+
+## Extension actions (extension commands)
+
+> [!WARNING]
+> Target action commands (PowerOnReset / EnterTestMode / BusRecover) are available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
+This is the **Extensions → Extension Actions** sub-tab. Deep link: `?tab=extensions&ext=actions`
+(can be combined with `?demo=1`, `?theme=dark`, etc.).
+
+A fixed warning banner at the top of the page states the extension restriction. Confirm that the
+PowerWriter device firmware supports extension commands 505..510 before use; unsupported devices report
+NotSupported. Target actions provide generic board-level capabilities only and contain no chip-specific
+register sequences; combined with **I2C Pass-through** and **Target Checksum** they support online
+programming, data reading and verification flows for custom target chips.
+
+Page layout:
+
+- **Action parameters**:
+  - **Timeout (ms)**: device-side action timeout, default `3000`, range `0..120000` (2 minutes); `0` selects
+    the device default (3000 ms).
+  - **Index**: device-side auxiliary/channel index, default `0`, range `0..0xFFFFFFFF` (decimal or `0x` hex).
+    Passed to PowerWriter firmware only, never sent to the target chip and not echoed in the response.
+- **PowerOnReset** card: executes one board-level PowerOnReset sequence (power off → power on → reset release
+  → settle) using board defaults.
+- **Enter Test Mode** card: **Mode** field (default `0`, range `0..0xFFFFFFFF`; `0` = firmware default test
+  mode, other values are device-defined; invalid values show `Mode must be 0..0xFFFFFFFF`) and button.
+- **Bus Recover** card: **Bus** field (default `0`, range `0..0xFFFFFFFF`; `0` = default I2C bus) and
+  **SCL pulses** field (default `9`, range `0..255`; `0` selects the device default 9, explicit range
+  1..255), plus button.
+- **Action result**: shows running/completion information (including effective timeout and Index, plus
+  effective SCL pulses for Bus Recover) or the failure reason.
+- **Gating and errors**: all three action buttons are disabled while disconnected or busy; invalid parameters
+  show inline errors and disable the affected button; invalid parameter, timeout, busy, not supported and
+  action failure errors appear in the UI and are logged.
+
+Typical steps:
+
+1. Connect a device whose firmware supports the target action extensions (or open `?demo=1` to exercise the
+   UI and protocol flow with the built-in simulated device).
+2. Open **Extensions → Extension Actions** (or `?tab=extensions&ext=actions`) and read the warning banner.
+3. Confirm or edit Timeout (default `3000` ms, max `120000` ms; `0` selects the device default) and Index
+   (default `0`).
+4. Click **PowerOnReset**, **Enter Test Mode** (fill Mode) or **Recover Bus** (fill Bus and SCL pulses) as
+   needed and check **Action result** and the log entries.
+5. On failure, use the page error and log entries to diagnose invalid parameter, timeout, busy, not
+   supported or action failure.
+
+Limitations and notes:
+
+- Default timeout 3000 ms, max 120000 ms; host wait time is `5000 + effective timeout` ms (default 8000 ms,
+  max 125000 ms).
+- Index is device-side metadata for PowerWriter firmware only; it is never sent to the target chip. Valid
+  range: 0..0xFFFFFFFF.
+- Actions change target power, reset, test-mode or bus state; confirm board-level safety conditions before
+  running them.
+- Only specific devices/firmware support the extensions; not guaranteed on all devices.
+- Demo/mock mode (`?demo=1`) and automated tests only verify the UI and protocol flow and are not hardware
+  validation; real target flows must be validated on a real device that supports the extensions.
 
 ## Target checksum (extension command)
 
@@ -228,12 +289,16 @@ The log dock is fixed at the bottom of the right content area and stays visible 
   take effect immediately.
 - Target checksum reading is an extension available only on specific device firmware; default timeout 3000 ms,
   max 120000 ms, and Index is passed to PowerWriter firmware only (never to the target chip).
-- The **Extensions** category contains three sub-tabs (I2C Pass-through, Target Checksum, Barcode Start); barcode
-  start was moved from Offline Programming, which no longer contains the barcode start card.
+- Target actions (PowerOnReset, Enter Test Mode, Bus Recover) are extensions available only on specific
+  device firmware (505..510); default timeout 3000 ms, max 120000 ms, and Index is passed to PowerWriter
+  firmware only (never to the target chip). Actions change target power/reset/bus state.
+- The **Extensions** category contains four sub-tabs (I2C Pass-through, Target Checksum, Extension Actions,
+  Barcode Start); barcode start was moved from Offline Programming, which no longer contains the barcode
+  start card.
 
 ## Demo mode
 
-Open `?demo=1` to connect a built-in simulated device. Demo mode verifies the UI and protocol flow but is not a hardware test; this also applies to the I2C Pass-through, Target Checksum, and Barcode Start sub-tabs.
+Open `?demo=1` to connect a built-in simulated device. Demo mode verifies the UI and protocol flow but is not a hardware test; this also applies to the I2C Pass-through, Target Checksum, Extension Actions, and Barcode Start sub-tabs.
 
 ## Build and test
 

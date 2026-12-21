@@ -33,6 +33,7 @@ sys.path.insert(0, HERE)
 from powerwriter_at import ATError, PowerWriterAT   # noqa: E402
 from powerwriter_at.constants import (  # noqa: E402
     I2C_EXTENSION_NOTICE,
+    TARGET_ACTION_EXTENSION_NOTICE,
     TARGET_CHECKSUM_EXTENSION_NOTICE,
 )
 from powerwriter_at.demo import SampleWorkflowSettings  # noqa: E402
@@ -40,12 +41,15 @@ from powerwriter_at.i18n import LANGUAGE_NAMES      # noqa: E402
 from powerwriter_at.models import WriterConfig      # noqa: E402
 from test_bridge import (                  # noqa: E402
     CMD_BROADCAST,
+    CMD_BUS_RECOVER,
     CMD_CONNECT_TARGET,
     CMD_GET_WRITER_INFO,
     CMD_I2C_TRANSFER,
     CMD_READ_TARGET_CHECKSUM,
     CMD_READ_TARGET_MEMORY,
     CMD_START_OFFLINE_WITH_BARCODE,
+    CMD_TARGET_ENTER_TEST_MODE,
+    CMD_TARGET_POWER_ON_RESET,
     DEMO_PKG,
     FakeDevice,
     LoopTransport,
@@ -518,7 +522,7 @@ class GuiSimulationTests(unittest.TestCase):
                             for tab_id in app.extension_notebook.tabs()]
         self.assertEqual(extension_titles,
                          ["I2C Pass-through", "Target Checksum",
-                          "Barcode Start"])
+                          "Extension Actions", "Barcode Start"])
 
         texts = []
         for widget in app._walk_widgets(app.notebook):
@@ -600,6 +604,7 @@ class GuiSimulationTests(unittest.TestCase):
         self.assertIn("Barcode value:", extension_texts)
         self.assertIn(I2C_EXTENSION_NOTICE, extension_texts)
         self.assertIn(TARGET_CHECKSUM_EXTENSION_NOTICE, extension_texts)
+        self.assertIn(TARGET_ACTION_EXTENSION_NOTICE, extension_texts)
         self.assertIsNotNone(app.barcode_preview_label)
 
     def test_i2c_write_and_read_register_slave(self):
@@ -1194,6 +1199,186 @@ class GuiSimulationTests(unittest.TestCase):
         app._update_conn_buttons()
         self.assertEqual(
             str(app.checksum_read_button.cget("state")), "disabled")
+        app.client = saved_client
+        app._update_conn_buttons()
+
+    def test_extension_action_commands(self):
+        app = self.app
+        self.assertEqual(app.action_timeout_var.get(), "3000")
+        self.assertEqual(app.action_index_var.get(), "0")
+        self.assertEqual(app.action_mode_var.get(), "0")
+        self.assertEqual(app.action_bus_var.get(), "0")
+        self.assertEqual(app.action_scl_pulses_var.get(), "9")
+        self.assertEqual(app.action_status_var.get(), "Not run yet")
+        self.assertEqual(
+            str(app.power_on_reset_button.cget("state")), "normal")
+        self.assertEqual(
+            str(app.enter_test_mode_button.cget("state")), "normal")
+        self.assertEqual(str(app.bus_recover_button.cget("state")), "normal")
+        self.assertIn(
+            TARGET_ACTION_EXTENSION_NOTICE,
+            [widget.cget("text")
+             for widget in app._walk_widgets(app.main)
+             if isinstance(widget, gui_module.ttk.Label)
+             and not getattr(widget, "_i18n_skip", False)
+             and str(widget.cget("text")) == app._t(
+                 TARGET_ACTION_EXTENSION_NOTICE)],
+        )
+
+        app.action_timeout_var.set("4500")
+        app.action_index_var.set("0x2A")
+        app._power_on_reset()
+        self.wait_idle()
+        self.assertEqual(self.device.last_power_on_reset_request,
+                         struct.pack("<II", 4500, 0x2A))
+        self.assertEqual(
+            app.action_status_var.get(),
+            "PowerOnReset complete: timeout=4500 ms, index=42")
+
+        app.action_mode_var.set("5")
+        app._enter_test_mode()
+        self.wait_idle()
+        self.assertEqual(self.device.last_enter_test_mode_request,
+                         struct.pack("<III", 4500, 0x2A, 5))
+        self.assertEqual(
+            app.action_status_var.get(),
+            "Enter test mode complete: mode=5, timeout=4500 ms, index=42")
+
+        app.action_bus_var.set("2")
+        app.action_scl_pulses_var.set("12")
+        app._bus_recover()
+        self.wait_idle()
+        self.assertEqual(self.device.last_bus_recover_request,
+                         struct.pack("<IIII", 4500, 0x2A, 2, 12))
+        self.assertEqual(
+            app.action_status_var.get(),
+            "Bus recover complete: bus=2, scl-pulses=12, "
+            "timeout=4500 ms, index=42")
+        self.assertEqual(
+            self.device.commands,
+            [CMD_TARGET_POWER_ON_RESET, CMD_TARGET_ENTER_TEST_MODE,
+             CMD_BUS_RECOVER])
+
+    def test_extension_action_blank_defaults_and_validation(self):
+        app = self.app
+        for var in (app.action_timeout_var, app.action_index_var,
+                    app.action_mode_var, app.action_bus_var,
+                    app.action_scl_pulses_var):
+            var.set("")
+        app._power_on_reset()
+        self.wait_idle()
+        self.assertEqual(self.device.last_power_on_reset_request,
+                         struct.pack("<II", 3000, 0))
+        app._enter_test_mode()
+        self.wait_idle()
+        self.assertEqual(self.device.last_enter_test_mode_request,
+                         struct.pack("<III", 3000, 0, 0))
+        app._bus_recover()
+        self.wait_idle()
+        self.assertEqual(self.device.last_bus_recover_request,
+                         struct.pack("<IIII", 3000, 0, 0, 9))
+
+        app.action_timeout_var.set("0")
+        app.action_index_var.set("0")
+        app.action_mode_var.set("0")
+        app.action_bus_var.set("0")
+        app.action_scl_pulses_var.set("0")
+        app._bus_recover()
+        self.wait_idle()
+        self.assertEqual(self.device.last_bus_recover_request,
+                         struct.pack("<IIII", 0, 0, 0, 0))
+        self.assertEqual(
+            app.action_status_var.get(),
+            "Bus recover complete: bus=0, scl-pulses=9, "
+            "timeout=3000 ms, index=0")
+
+        cases = [
+            ("power_on_reset", {"action_timeout_var": "120001"},
+             "Target action timeout must be 0..120000 ms"),
+            ("power_on_reset", {"action_index_var": "0x100000000"},
+             "Target action index must be 0..0xFFFFFFFF"),
+            ("enter_test_mode", {"action_mode_var": "-1"},
+             "Target action mode must be 0..0xFFFFFFFF"),
+            ("bus_recover", {"action_bus_var": "-1"},
+             "Target action bus must be 0..0xFFFFFFFF"),
+            ("bus_recover", {"action_scl_pulses_var": "256"},
+             "Target action SCL pulses must be 0..255"),
+        ]
+        for handler_name, overrides, expected in cases:
+            with self.subTest(expected=expected):
+                self.errors.clear()
+                app.action_timeout_var.set("3000")
+                app.action_index_var.set("0")
+                app.action_mode_var.set("0")
+                app.action_bus_var.set("0")
+                app.action_scl_pulses_var.set("9")
+                for attr, value in overrides.items():
+                    getattr(app, attr).set(value)
+                commands_before = len(self.device.commands)
+                getattr(app, "_" + handler_name)()
+                self.assertTrue(self.errors)
+                self.assertIn(expected, self.errors[-1][1][1])
+                self.assertFalse(app.busy)
+                self.assertEqual(len(self.device.commands), commands_before)
+
+        self.errors.clear()
+        app.action_timeout_var.set("abc")
+        app._power_on_reset()
+        self.assertTrue(self.errors)
+        self.assertIn("Timeout must be an integer (0x prefix supported)",
+                      self.errors[-1][1][1])
+        self.errors.clear()
+        app.action_timeout_var.set("3000")
+
+    def test_extension_action_failure_and_gating(self):
+        app = self.app
+        app.action_timeout_var.set("3000")
+        app.action_index_var.set("0")
+        app.action_mode_var.set("0")
+        app.action_bus_var.set("0")
+        app.action_scl_pulses_var.set("9")
+
+        self.device.power_on_reset_status = 5
+        app._power_on_reset()
+        self.wait_idle(expect_errors=True)
+        self.assertTrue(self.errors)
+        self.assertIn("Target action execution failed",
+                      str(self.errors[-1][1]))
+        self.assertEqual(app.action_status_var.get(), "PowerOnReset failed")
+        self.device.power_on_reset_status = 0
+        self.errors.clear()
+
+        self.device.enter_test_mode_status = 4
+        app._enter_test_mode()
+        self.wait_idle(expect_errors=True)
+        self.assertIn("Target action command is not supported",
+                      str(self.errors[-1][1]))
+        self.assertEqual(app.action_status_var.get(), "Enter test mode failed")
+        self.device.enter_test_mode_status = 0
+        self.errors.clear()
+
+        self.device.bus_recover_status = 2
+        app._bus_recover()
+        self.wait_idle(expect_errors=True)
+        self.assertIn("Timed out", str(self.errors[-1][1]))
+        self.assertEqual(app.action_status_var.get(), "Bus recover failed")
+        self.device.bus_recover_status = 0
+        self.errors.clear()
+
+        app._set_busy(True)
+        for button in (app.power_on_reset_button,
+                       app.enter_test_mode_button, app.bus_recover_button):
+            self.assertEqual(str(button.cget("state")), "disabled")
+        app._set_busy(False)
+        for button in (app.power_on_reset_button,
+                       app.enter_test_mode_button, app.bus_recover_button):
+            self.assertEqual(str(button.cget("state")), "normal")
+        saved_client = app.client
+        app.client = None
+        app._update_conn_buttons()
+        for button in (app.power_on_reset_button,
+                       app.enter_test_mode_button, app.bus_recover_button):
+            self.assertEqual(str(button.cget("state")), "disabled")
         app.client = saved_client
         app._update_conn_buttons()
 

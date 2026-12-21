@@ -195,7 +195,9 @@ AT 命令（与桌面 CLI 同源，参数使用空格分隔）：
 >
 > 本示例的命令台同样不包含目标校验值读取扩展命令（503/504）：该扩展属于特定 PowerWriter 设备固件能力。目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。设备端实现见 [目标校验值读取扩展设备端开发指南](../../../doc/TARGET_CHECKSUM_DEVICE.md)。
 >
-> 桌面 CLI 将 I2C 透传、目标校验值读取和条码启动统一归入 `extension` 扩展命令集（例如 `extension offline-start-with-barcode`、`extension target-checksum`、`extension i2c-write`），旧的顶层写法与 C++ 扁平参数继续兼容；本示例控制台仍使用自身的 `barcode-start` 命令，不受桌面 CLI 分组影响。
+> 本示例的命令台同样不包含目标动作扩展命令（505..510：PowerOnReset、EnterTestMode、BusRecover）：该扩展属于特定 PowerWriter 设备固件能力。目标动作为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。设备端实现见 [目标动作扩展设备端开发指南](../../../doc/TARGET_ACTION_DEVICE.md)。
+>
+> 桌面 CLI 将 I2C 透传、目标校验值读取、目标动作和条码启动统一归入 `extension` 扩展命令集（例如 `extension offline-start-with-barcode`、`extension target-checksum`、`extension power-on-reset`、`extension enter-test-mode`、`extension bus-recover`、`extension i2c-write`），旧的顶层写法与 C++ 扁平参数继续兼容；本示例控制台仍使用自身的 `barcode-start` 命令，不受桌面 CLI 分组影响。
 
 ## 评估方法
 
@@ -287,4 +289,5 @@ AT 命令（与桌面 CLI 同源，参数使用空格分隔）：
 - [AT 协议](../../../doc/AT_PROTOCOL.md)
 - [I2C 透传扩展设备端开发指南](../../../doc/I2C_PASSTHROUGH_DEVICE.md)
 - [目标校验值读取扩展设备端开发指南](../../../doc/TARGET_CHECKSUM_DEVICE.md)
+- [目标动作扩展设备端开发指南](../../../doc/TARGET_ACTION_DEVICE.md)
 - [构建指南](../../../doc/BUILDING.md)

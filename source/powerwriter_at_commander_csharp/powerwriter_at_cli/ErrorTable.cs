@@ -125,6 +125,9 @@ namespace PowerWriterAT.Cli
             [107] = new ErrorEntry("ATErrorTargetChecksumInvalidParameter", "Invalid target checksum request parameter"),
             [108] = new ErrorEntry("ATErrorTargetChecksumNotSupported", "Target checksum reading is not supported by this device/firmware"),
             [109] = new ErrorEntry("ATErrorTargetChecksumFailed", "Target checksum reading or calculation failed"),
+            [110] = new ErrorEntry("ATErrorTargetActionInvalidParameter", "Invalid target action request parameter"),
+            [111] = new ErrorEntry("ATErrorTargetActionNotSupported", "Target action command is not supported by this device/firmware or the requested mode/bus is unsupported"),
+            [112] = new ErrorEntry("ATErrorTargetActionFailed", "Target action execution failed"),
         };
     }
 }

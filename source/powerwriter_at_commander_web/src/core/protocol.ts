@@ -11,6 +11,8 @@ import { aesCbcDecrypt, aesCbcEncrypt } from "./aes";
 import { crc32 } from "./crc32";
 import {
   BARCODE_MAX_STRING_SIZE,
+  BUS_RECOVER_MAX_SCL_PULSES,
+  BUS_RECOVER_REQUEST_SIZE,
   Cmd,
   FRAME_HEADER,
   FRAME_HEADER_SIZE,
@@ -24,10 +26,15 @@ import {
   I2C_RESPONSE_SIZE,
   I2C_TIMEOUT_MAX_MS,
   I2cFlag,
+  TARGET_ACTION_INDEX_MAX,
+  TARGET_ACTION_RESPONSE_SIZE,
+  TARGET_ACTION_TIMEOUT_MAX_MS,
   TARGET_CHECKSUM_INDEX_MAX,
   TARGET_CHECKSUM_REQUEST_SIZE,
   TARGET_CHECKSUM_RESPONSE_SIZE,
   TARGET_CHECKSUM_TIMEOUT_MAX_MS,
+  TARGET_ENTER_TEST_MODE_REQUEST_SIZE,
+  TARGET_POWER_ON_RESET_REQUEST_SIZE,
   PAYLOAD_ALIGN,
   PW_MAX_FILE_NAME,
   PW_PACKAGE_SIZE,
@@ -159,6 +166,50 @@ export interface ReadTargetChecksumRequest {
 export interface TargetChecksumResponse {
   status: number;
   checksum: number;
+}
+
+/**
+ * Request payload for ATCmdTargetPowerOnReset (505).
+ * Fixed 8-byte property: `timeoutMs` (0 = default 3000 ms, max 120000 ms)
+ * followed by `index` (device-side auxiliary index, 0..0xFFFFFFFF).
+ */
+export interface TargetPowerOnResetRequest {
+  timeoutMs: number;
+  index: number;
+}
+
+/**
+ * Request payload for ATCmdTargetEnterTestMode (507).
+ * Fixed 12-byte property: `timeoutMs`, `index` and `mode` (0 = firmware
+ * default test mode; other values are device-defined).
+ */
+export interface TargetEnterTestModeRequest {
+  timeoutMs: number;
+  index: number;
+  mode: number;
+}
+
+/**
+ * Request payload for ATCmdBusRecover (509).
+ * Fixed 16-byte property: `timeoutMs`, `index`, `bus` (0 = default I2C bus)
+ * and `sclPulses` (0 = default 9; explicit values 1..255).
+ */
+export interface BusRecoverRequest {
+  timeoutMs: number;
+  index: number;
+  bus: number;
+  sclPulses: number;
+}
+
+/**
+ * Decoded response payload for ATCmdRspTargetPowerOnReset (506),
+ * ATCmdRspTargetEnterTestMode (508) and ATCmdRspBusRecover (510).
+ * `status` is an E_ATTargetActionStatus wire value; `reserved` must be 0 from
+ * the device and is ignored by the host.
+ */
+export interface TargetActionResponse {
+  status: number;
+  reserved: number;
 }
 
 export interface DecodedFrame {
@@ -569,6 +620,167 @@ export function decodePropertyTargetChecksumResponse(property: Uint8Array): Targ
   return {
     status: view.getUint32(0, true),
     checksum: view.getUint32(4, true),
+  };
+}
+
+function validateTargetActionCommon(timeoutMs: number, index: number): void {
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > TARGET_ACTION_TIMEOUT_MAX_MS) {
+    throw new ProtocolError(`Target action timeout must be 0..${TARGET_ACTION_TIMEOUT_MAX_MS} ms`);
+  }
+  if (!Number.isInteger(index) || index < 0 || index > TARGET_ACTION_INDEX_MAX) {
+    throw new ProtocolError(
+      `Target action index must be 0..0x${TARGET_ACTION_INDEX_MAX.toString(16).toUpperCase()}`,
+    );
+  }
+}
+
+function requireTargetActionUint32(value: number, label: string): number {
+  if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
+    throw new ProtocolError(`${label} must be 0..0xFFFFFFFF`);
+  }
+  return value >>> 0;
+}
+
+/**
+ * Encode the fixed 8-byte ATCmdTargetPowerOnReset request property.
+ * @throws ProtocolError when a field is out of range.
+ */
+export function encodePropertyTargetPowerOnReset(request: TargetPowerOnResetRequest): Uint8Array {
+  validateTargetActionCommon(request.timeoutMs, request.index);
+  const result = new Uint8Array(TARGET_POWER_ON_RESET_REQUEST_SIZE);
+  const view = new DataView(result.buffer);
+  view.setUint32(0, request.timeoutMs >>> 0, true);
+  view.setUint32(4, request.index >>> 0, true);
+  return result;
+}
+
+/**
+ * Decode the fixed 8-byte ATCmdTargetPowerOnReset request property.
+ * @throws ProtocolError when the property size is not 8 bytes or a field is out of range.
+ */
+export function decodePropertyTargetPowerOnReset(property: Uint8Array): TargetPowerOnResetRequest {
+  if (property.length !== TARGET_POWER_ON_RESET_REQUEST_SIZE) {
+    throw new ProtocolError(
+      `Target action request must be exactly ${TARGET_POWER_ON_RESET_REQUEST_SIZE} bytes`,
+    );
+  }
+  const view = new DataView(property.buffer, property.byteOffset, property.byteLength);
+  const request: TargetPowerOnResetRequest = {
+    timeoutMs: view.getUint32(0, true),
+    index: view.getUint32(4, true),
+  };
+  validateTargetActionCommon(request.timeoutMs, request.index);
+  return request;
+}
+
+/**
+ * Encode the fixed 12-byte ATCmdTargetEnterTestMode request property.
+ * @throws ProtocolError when a field is out of range.
+ */
+export function encodePropertyTargetEnterTestMode(request: TargetEnterTestModeRequest): Uint8Array {
+  validateTargetActionCommon(request.timeoutMs, request.index);
+  const mode = requireTargetActionUint32(request.mode, "Target action mode");
+  const result = new Uint8Array(TARGET_ENTER_TEST_MODE_REQUEST_SIZE);
+  const view = new DataView(result.buffer);
+  view.setUint32(0, request.timeoutMs >>> 0, true);
+  view.setUint32(4, request.index >>> 0, true);
+  view.setUint32(8, mode, true);
+  return result;
+}
+
+/**
+ * Decode the fixed 12-byte ATCmdTargetEnterTestMode request property.
+ * @throws ProtocolError when the property size is not 12 bytes or a field is out of range.
+ */
+export function decodePropertyTargetEnterTestMode(property: Uint8Array): TargetEnterTestModeRequest {
+  if (property.length !== TARGET_ENTER_TEST_MODE_REQUEST_SIZE) {
+    throw new ProtocolError(
+      `Target action request must be exactly ${TARGET_ENTER_TEST_MODE_REQUEST_SIZE} bytes`,
+    );
+  }
+  const view = new DataView(property.buffer, property.byteOffset, property.byteLength);
+  const request: TargetEnterTestModeRequest = {
+    timeoutMs: view.getUint32(0, true),
+    index: view.getUint32(4, true),
+    mode: view.getUint32(8, true),
+  };
+  validateTargetActionCommon(request.timeoutMs, request.index);
+  return request;
+}
+
+function validateBusRecover(request: BusRecoverRequest): void {
+  validateTargetActionCommon(request.timeoutMs, request.index);
+  requireTargetActionUint32(request.bus, "Target action bus");
+  if (!Number.isInteger(request.sclPulses) ||
+      request.sclPulses < 0 || request.sclPulses > BUS_RECOVER_MAX_SCL_PULSES) {
+    throw new ProtocolError(`Bus recover SCL pulses must be 0..${BUS_RECOVER_MAX_SCL_PULSES}`);
+  }
+}
+
+/**
+ * Encode the fixed 16-byte ATCmdBusRecover request property.
+ * @throws ProtocolError when a field is out of range.
+ */
+export function encodePropertyBusRecover(request: BusRecoverRequest): Uint8Array {
+  validateBusRecover(request);
+  const result = new Uint8Array(BUS_RECOVER_REQUEST_SIZE);
+  const view = new DataView(result.buffer);
+  view.setUint32(0, request.timeoutMs >>> 0, true);
+  view.setUint32(4, request.index >>> 0, true);
+  view.setUint32(8, request.bus >>> 0, true);
+  view.setUint32(12, request.sclPulses >>> 0, true);
+  return result;
+}
+
+/**
+ * Decode the fixed 16-byte ATCmdBusRecover request property.
+ * @throws ProtocolError when the property size is not 16 bytes or a field is out of range.
+ */
+export function decodePropertyBusRecover(property: Uint8Array): BusRecoverRequest {
+  if (property.length !== BUS_RECOVER_REQUEST_SIZE) {
+    throw new ProtocolError(
+      `Target action request must be exactly ${BUS_RECOVER_REQUEST_SIZE} bytes`,
+    );
+  }
+  const view = new DataView(property.buffer, property.byteOffset, property.byteLength);
+  const request: BusRecoverRequest = {
+    timeoutMs: view.getUint32(0, true),
+    index: view.getUint32(4, true),
+    bus: view.getUint32(8, true),
+    sclPulses: view.getUint32(12, true),
+  };
+  validateBusRecover(request);
+  return request;
+}
+
+/**
+ * Encode the fixed 8-byte target action response property.
+ * @throws ProtocolError when a field is out of range.
+ */
+export function encodePropertyTargetActionResponse(response: TargetActionResponse): Uint8Array {
+  const status = requireUint32(response.status, "Target action response status");
+  const reserved = requireUint32(response.reserved, "Target action response reserved value");
+  const result = new Uint8Array(TARGET_ACTION_RESPONSE_SIZE);
+  const view = new DataView(result.buffer);
+  view.setUint32(0, status, true);
+  view.setUint32(4, reserved, true);
+  return result;
+}
+
+/**
+ * Decode the fixed 8-byte target action response property.
+ * @throws ProtocolError when the property size is not 8 bytes.
+ */
+export function decodePropertyTargetActionResponse(property: Uint8Array): TargetActionResponse {
+  if (property.length !== TARGET_ACTION_RESPONSE_SIZE) {
+    throw new ProtocolError(
+      `Target action response must be exactly ${TARGET_ACTION_RESPONSE_SIZE} bytes`,
+    );
+  }
+  const view = new DataView(property.buffer, property.byteOffset, property.byteLength);
+  return {
+    status: view.getUint32(0, true),
+    reserved: view.getUint32(4, true),
   };
 }
 

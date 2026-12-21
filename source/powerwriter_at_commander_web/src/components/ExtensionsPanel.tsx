@@ -3,6 +3,7 @@ import { EXTENSION_TABS, type ExtensionTabId } from "../tabs";
 import { useI18n } from "../i18n-react";
 import { I2CPanel } from "./I2CPanel";
 import { TargetChecksumPanel } from "./TargetChecksumPanel";
+import { ExtensionActionsPanel } from "./ExtensionActionsPanel";
 import { BarcodeStartPanel } from "./BarcodeStartPanel";
 
 export function ExtensionsPanel({
@@ -34,6 +35,7 @@ export function ExtensionsPanel({
       </div>
       {activeTab === "i2c" && <I2CPanel writer={writer} />}
       {activeTab === "checksum" && <TargetChecksumPanel writer={writer} />}
+      {activeTab === "actions" && <ExtensionActionsPanel writer={writer} />}
       {activeTab === "barcode" && <BarcodeStartPanel writer={writer} />}
     </div>
   );

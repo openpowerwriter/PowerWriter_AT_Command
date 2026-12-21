@@ -265,6 +265,63 @@ POWERWRITER_AT_API int powerwriter_at_bridge_target_read_checksum(
     void *handle, uint32_t timeout_ms, uint32_t index,
     uint32_t *checksum, uint32_t *status);
 
+/* ------------------------------------------------------------------ */
+/* Target action extension (505..510)                                   */
+/*                                                                      */
+/* Extension commands: available only with specific custom firmware for */
+/* specific custom chips. Not guaranteed on all PowerWriter devices;    */
+/* confirm support with technical support.                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * @brief Execute a board-level PowerOnReset action on the target.
+ *
+ * @param handle Bridge handle.
+ * @param timeout_ms Device-side action timeout in ms, 0 = default
+ *                   (3000 ms), maximum 120000 ms.
+ * @param index Device-side auxiliary index (0..0xFFFFFFFF; default 0);
+ *              sent to PowerWriter firmware only, never to the target chip.
+ * @param status Optional output receiving the E_ATTargetActionStatus value.
+ * @return 1 when the device reported ATTargetActionStatusOk, 0 otherwise.
+ */
+POWERWRITER_AT_API int powerwriter_at_bridge_target_power_on_reset(
+    void *handle, uint32_t timeout_ms, uint32_t index, uint32_t *status);
+
+/**
+ * @brief Enter the target test mode through a board-level action.
+ *
+ * @param handle Bridge handle.
+ * @param timeout_ms Device-side action timeout in ms, 0 = default
+ *                   (3000 ms), maximum 120000 ms.
+ * @param index Device-side auxiliary index (0..0xFFFFFFFF; default 0);
+ *              sent to PowerWriter firmware only, never to the target chip.
+ * @param mode Device-defined test mode selector; 0 selects the firmware
+ *             default test mode.
+ * @param status Optional output receiving the E_ATTargetActionStatus value.
+ * @return 1 when the device reported ATTargetActionStatusOk, 0 otherwise.
+ */
+POWERWRITER_AT_API int powerwriter_at_bridge_target_enter_test_mode(
+    void *handle, uint32_t timeout_ms, uint32_t index, uint32_t mode,
+    uint32_t *status);
+
+/**
+ * @brief Recover the target bus (default I2C) through a board-level action.
+ *
+ * @param handle Bridge handle.
+ * @param timeout_ms Device-side action timeout in ms, 0 = default
+ *                   (3000 ms), maximum 120000 ms.
+ * @param index Device-side auxiliary index (0..0xFFFFFFFF; default 0);
+ *              sent to PowerWriter firmware only, never to the target chip.
+ * @param bus Device-defined bus selector; 0 selects the default I2C bus.
+ * @param scl_pulses SCL pulse count; 0 selects the default 9, valid range
+ *                   1..255.
+ * @param status Optional output receiving the E_ATTargetActionStatus value.
+ * @return 1 when the device reported ATTargetActionStatusOk, 0 otherwise.
+ */
+POWERWRITER_AT_API int powerwriter_at_bridge_bus_recover(
+    void *handle, uint32_t timeout_ms, uint32_t index, uint32_t bus,
+    uint32_t scl_pulses, uint32_t *status);
+
 #ifdef __cplusplus
 }
 #endif

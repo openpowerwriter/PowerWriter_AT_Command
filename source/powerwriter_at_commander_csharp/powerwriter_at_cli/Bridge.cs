@@ -249,6 +249,22 @@ namespace PowerWriterAT.Cli
         internal static extern int powerwriter_at_bridge_target_read_checksum(
             IntPtr handle, uint timeoutMs, uint index, out uint checksum, out uint status);
 
+        /// <summary>Execute a board-level PowerOnReset action through the extension command.</summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int powerwriter_at_bridge_target_power_on_reset(
+            IntPtr handle, uint timeoutMs, uint index, out uint status);
+
+        /// <summary>Enter the target test mode through the extension command.</summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int powerwriter_at_bridge_target_enter_test_mode(
+            IntPtr handle, uint timeoutMs, uint index, uint mode, out uint status);
+
+        /// <summary>Recover the target bus through the extension command.</summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int powerwriter_at_bridge_bus_recover(
+            IntPtr handle, uint timeoutMs, uint index, uint bus, uint sclPulses,
+            out uint status);
+
         internal static string FixedString(byte* data, int size)
         {
             int length = 0;

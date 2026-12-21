@@ -62,6 +62,7 @@ from .errors import (
     ATLibraryNotFound,
     PowerWriterATError,
     PowerWriterI2cError,
+    PowerWriterTargetActionError,
     PowerWriterTargetChecksumError,
 )
 from .utils import resource_root
@@ -393,6 +394,22 @@ def _configure(lib: ctypes.CDLL) -> None:
             POINTER(c_uint32),
         ]
         lib.powerwriter_at_bridge_target_read_checksum.restype = c_int
+    if hasattr(lib, "powerwriter_at_bridge_target_power_on_reset"):
+        lib.powerwriter_at_bridge_target_power_on_reset.argtypes = [
+            c_void_p, c_uint32, c_uint32, POINTER(c_uint32),
+        ]
+        lib.powerwriter_at_bridge_target_power_on_reset.restype = c_int
+    if hasattr(lib, "powerwriter_at_bridge_target_enter_test_mode"):
+        lib.powerwriter_at_bridge_target_enter_test_mode.argtypes = [
+            c_void_p, c_uint32, c_uint32, c_uint32, POINTER(c_uint32),
+        ]
+        lib.powerwriter_at_bridge_target_enter_test_mode.restype = c_int
+    if hasattr(lib, "powerwriter_at_bridge_bus_recover"):
+        lib.powerwriter_at_bridge_bus_recover.argtypes = [
+            c_void_p, c_uint32, c_uint32, c_uint32, c_uint32,
+            POINTER(c_uint32),
+        ]
+        lib.powerwriter_at_bridge_bus_recover.restype = c_int
 
 
 _library_cache: Optional[Tuple[ctypes.CDLL, Path]] = None
@@ -953,3 +970,54 @@ class Bridge:
             code = self.last_error() or int(ATError.CMD)
             raise PowerWriterTargetChecksumError(code, status.value)
         return int(checksum.value)
+
+    # ------------------------------------------------------------------
+    # Target action extension (ATCmdTargetPowerOnReset = 505, etc.)
+    # ------------------------------------------------------------------
+    def _require_target_action_export(self, name: str) -> None:
+        if not hasattr(self.library, name):
+            raise PowerWriterATError(
+                ATError.CMD,
+                "The loaded PowerWriter AT library does not support the "
+                "target action extension; rebuild the bridge library",
+            )
+
+    def target_power_on_reset(self, timeout_ms: int = 0,
+                              index: int = 0) -> None:
+        """Execute a board-level PowerOnReset action (extension command)."""
+        self._require_target_action_export(
+            "powerwriter_at_bridge_target_power_on_reset")
+        status = c_uint32(0)
+        ok = self.library.powerwriter_at_bridge_target_power_on_reset(
+            self._handle, int(timeout_ms), int(index), byref(status),
+        )
+        if not ok:
+            code = self.last_error() or int(ATError.CMD)
+            raise PowerWriterTargetActionError(code, status.value)
+
+    def target_enter_test_mode(self, timeout_ms: int = 0, index: int = 0,
+                               mode: int = 0) -> None:
+        """Enter the target test mode (extension command)."""
+        self._require_target_action_export(
+            "powerwriter_at_bridge_target_enter_test_mode")
+        status = c_uint32(0)
+        ok = self.library.powerwriter_at_bridge_target_enter_test_mode(
+            self._handle, int(timeout_ms), int(index), int(mode),
+            byref(status),
+        )
+        if not ok:
+            code = self.last_error() or int(ATError.CMD)
+            raise PowerWriterTargetActionError(code, status.value)
+
+    def bus_recover(self, timeout_ms: int = 0, index: int = 0, bus: int = 0,
+                    scl_pulses: int = 0) -> None:
+        """Recover the target bus through the extension command."""
+        self._require_target_action_export("powerwriter_at_bridge_bus_recover")
+        status = c_uint32(0)
+        ok = self.library.powerwriter_at_bridge_bus_recover(
+            self._handle, int(timeout_ms), int(index), int(bus),
+            int(scl_pulses), byref(status),
+        )
+        if not ok:
+            code = self.last_error() or int(ATError.CMD)
+            raise PowerWriterTargetActionError(code, status.value)

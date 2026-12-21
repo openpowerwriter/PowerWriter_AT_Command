@@ -207,9 +207,42 @@ def main():
           ["target-checksum", "--index", "0x100000000"],
           {1}, ["Target checksum index must be 0..0xFFFFFFFF"])
 
+    check("power-on-reset",
+          ["power-on-reset"],
+          {0}, ["PowerOnReset complete: timeout=3000 ms, index=0"])
+    check("power-on-reset-options",
+          ["extension", "power-on-reset", "--timeout", "4500", "--index", "0x2A"],
+          {0}, ["PowerOnReset complete: timeout=4500 ms, index=42"])
+    check("power-on-reset-invalid",
+          ["power-on-reset", "--timeout", "120001"],
+          {1}, ["PowerOnReset timeout must be 0..120000 ms"])
+    check("enter-test-mode",
+          ["enter-test-mode"],
+          {0}, ["Enter test mode complete: mode=0, timeout=3000 ms, index=0"])
+    check("enter-test-mode-options",
+          ["extension", "enter-test-mode", "--timeout", "4500",
+           "--index", "7", "--mode", "5"],
+          {0}, ["Enter test mode complete: mode=5, timeout=4500 ms, index=7"])
+    check("enter-test-mode-invalid",
+          ["enter-test-mode", "--mode", "0x100000000"],
+          {1}, ["Enter test mode mode must be 0..0xFFFFFFFF"])
+    check("bus-recover",
+          ["bus-recover"],
+          {0}, ["Bus recover complete: bus=0, scl-pulses=9, "
+                "timeout=3000 ms, index=0"])
+    check("bus-recover-options",
+          ["extension", "bus-recover", "--timeout", "0", "--index", "3",
+           "--bus", "2", "--scl-pulses", "0"],
+          {0}, ["Bus recover complete: bus=2, scl-pulses=9, "
+                "timeout=3000 ms, index=3"])
+    check("bus-recover-invalid",
+          ["bus-recover", "--scl-pulses", "256"],
+          {1}, ["Bus recover SCL pulses must be 0..255"])
+
     check("extension-help",
           ["extension", "--help"],
           {0}, ["Extension commands", "i2c-write", "target-checksum",
+                "power-on-reset", "enter-test-mode", "bus-recover",
                 "offline-start-with-barcode"])
     check("extension-i2c-write",
           ["extension", "i2c-write", "--slave", "0x49", "--access-address", "0x10",

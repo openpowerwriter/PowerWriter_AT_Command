@@ -10,6 +10,8 @@ Windows / Linux / macOS 原生 CLI 的共享实现。三个平台目录只保留
 > I2C 透传为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 >
 > 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+>
+> 目标动作（PowerOnReset / EnterTestMode / BusRecover）为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 
 ## 源码结构
 
@@ -37,7 +39,8 @@ powerwriter_at_commander_common/
 - 错误名称、描述、帮助文本与版本均由统一契约生成，保证跨平台、跨语言实现一致。
 - 启用 `POWERWRITER_AT_ENCRYPT_ENABLE`，与 bridge 动态库的加密能力一致。
 - 提供统一的 `extension` 扩展命令集：`extension i2c-write`、`extension i2c-read`、
-  `extension target-checksum`、`extension offline-start-with-barcode`（别名
+  `extension target-checksum`、`extension power-on-reset`、`extension enter-test-mode`、
+  `extension bus-recover`、`extension offline-start-with-barcode`（别名
   `extension barcode-start`）；旧的顶层写法与 C++ 扁平参数 `-i2c-write` / `-i2c-read` /
   `-target-checksum` / `-barcode-start` 继续作为兼容别名保留。
 - I2C 透传扩展命令（仅特定芯片/设备固件支持，使用前请与技术支持确认）支持设备侧辅助索引
@@ -45,6 +48,9 @@ powerwriter_at_commander_common/
 - 目标校验值读取扩展命令（仅特定芯片/设备固件支持）支持 `--timeout` / `-t`
   （默认 3000 ms，最大 120000 ms）与 `--index` / `-index`（0..0xFFFFFFFF，默认 0；
   仅传给 PowerWriter 固件，不发送到目标芯片）。
+- 目标动作扩展命令（仅特定芯片/设备固件支持）：`extension power-on-reset`、
+  `extension enter-test-mode`（`--mode`）、`extension bus-recover`（`--bus`、`--scl-pulses` 默认 9），
+  均支持 `--timeout`（默认 3000 ms，最大 120000 ms）与 `--index`（0..0xFFFFFFFF，默认 0）。
 
 ## 新增或修改命令
 
@@ -68,5 +74,6 @@ python tools/compare_cli.py --candidate <平台可执行文件>
 - [CLI 参考](../../doc/CLI_REFERENCE.md)
 - [I2C 透传扩展设备端开发指南](../../doc/I2C_PASSTHROUGH_DEVICE.md)
 - [目标校验值读取扩展设备端开发指南](../../doc/TARGET_CHECKSUM_DEVICE.md)
+- [目标动作扩展设备端开发指南](../../doc/TARGET_ACTION_DEVICE.md)
 - [构建指南](../../doc/BUILDING.md)
 - [测试指南](../../doc/TESTING.md)

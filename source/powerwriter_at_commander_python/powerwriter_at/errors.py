@@ -17,6 +17,7 @@ from .constants import (
     ATError,
     describe_error,
     describe_i2c_status,
+    describe_target_action_status,
     describe_target_checksum_status,
     error_name,
 )
@@ -65,6 +66,21 @@ class PowerWriterTargetChecksumError(PowerWriterATError):
                 describe_error(code),
                 self.checksum_status,
                 describe_target_checksum_status(self.checksum_status),
+            )
+        super().__init__(code, message)
+
+
+class PowerWriterTargetActionError(PowerWriterATError):
+    """Target action failed; carries the detailed operation status."""
+
+    def __init__(self, code: int, action_status: int,
+                 message: Optional[str] = None) -> None:
+        self.action_status = int(action_status)
+        if message is None:
+            message = "%s [target action status %d: %s]" % (
+                describe_error(code),
+                self.action_status,
+                describe_target_action_status(self.action_status),
             )
         super().__init__(code, message)
 

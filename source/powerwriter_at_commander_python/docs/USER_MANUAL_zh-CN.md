@@ -7,6 +7,8 @@
 > I2C 透传为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 >
 > 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+>
+> 目标动作（PowerOnReset / EnterTestMode / BusRecover）为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 
 > 适用版本 1.0.0。Windows / Linux / macOS 原生 C++ CLI 与 C# CLI 的命令行为与本手册一致；
 > 平台差异与构建方式见各目录 README 与 [CLI 参考](../../../doc/CLI_REFERENCE.md)。
@@ -15,11 +17,13 @@
 
 - **命令行**：子命令风格与 C++ 扁平参数风格，覆盖信息查询、配置、在线读写擦除、
   OptionByte、复位、离线工程、广播、工厂测试与示例流程；扩展命令统一归入 `extension` 命令集。
-- **图形界面**：设备信息、设备配置、在线操作、脱机编程、**扩展 / Extensions**（子页：I2C 透传、目标校验值、条码启动）、广播、示例流程与日志。
+- **图形界面**：设备信息、设备配置、在线操作、脱机编程、**扩展 / Extensions**（子页：I2C 透传、目标校验值、扩展动作、条码启动）、广播、示例流程与日志。
 - **I2C 透传（扩展命令）**：命令行 `extension i2c-write` / `extension i2c-read`（兼容旧写法 `i2c-write` / `i2c-read`）与 GUI **扩展 → I2C 透传** 页支持标准 I2C 读写透传；
   仅特定芯片/设备固件可用，使用前请与技术支持确认。
 - **目标校验值读取（扩展命令）**：命令行 `extension target-checksum`（兼容旧写法 `target-checksum` / `-target-checksum`）与 GUI **扩展 → 目标校验值** 页
   读取目标芯片 4 字节校验值，支持可调超时（默认 3000 ms，最大 120000 ms）与设备侧 Index；仅特定芯片/设备固件可用。
+- **目标动作（扩展命令）**：命令行 `extension power-on-reset`、`extension enter-test-mode`、`extension bus-recover` 与 GUI **扩展 → 扩展动作** 页
+  提供板级 PowerOnReset、进入测试模式与总线恢复；可与 I2C 透传、目标校验值命令组合完成定制适配芯片的在线烧录、数据读取与校验；仅特定芯片/设备固件可用。
 - **条码启动（扩展场景）**：命令行 `extension offline-start-with-barcode`（别名 `extension barcode-start`；旧写法仍兼容）与 GUI **扩展 → 条码启动** 子页带条码启动离线烧录。
 - **协议核心**：统一由 C 核心实现帧、CRC32、AES128-CBC、超时与响应校验。
 - **加密会话**：支持 `--encrypt` 与自定义密钥/IV。
@@ -105,9 +109,9 @@ python powerwriter_at_cli.py list --powerwriter
 | 在线 | `connect`、`status`、`id`、`read`、`write`、`write-prepare`、`erase`、`erase-sector`、`ob-read`、`ob-write-vendor`、`ob-write-user`、`reset` |
 | 离线 | `project-info`、`project-load`、`project-disable`、`offline-start`、`offline-status`、`project-switch` |
 | 其它 | `broadcast`、`factory-sram`、`factory-flash`、`benchmark` |
-| 扩展命令集 | `extension i2c-write`、`extension i2c-read`（见 4.9 节）、`extension target-checksum`（见 4.10 节）、`extension offline-start-with-barcode`（别名 `extension barcode-start`）；仅特定芯片/设备或扩展场景使用 |
+| 扩展命令集 | `extension i2c-write`、`extension i2c-read`（见 4.9 节）、`extension target-checksum`（见 4.10 节）、`extension power-on-reset` / `extension enter-test-mode` / `extension bus-recover`（见 4.11 节）、`extension offline-start-with-barcode`（别名 `extension barcode-start`）；仅特定芯片/设备或扩展场景使用 |
 
-完整参数、默认值与取值见 [CLI 参考](../../../doc/CLI_REFERENCE.md)。旧顶层写法 `i2c-write`、`i2c-read`、`target-checksum`、`offline-start-with-barcode`、`barcode-start` 与 C++ 扁平参数继续作为兼容别名保留；`extension --help` 单独列出扩展命令组及警告。
+完整参数、默认值与取值见 [CLI 参考](../../../doc/CLI_REFERENCE.md)。旧顶层写法 `i2c-write`、`i2c-read`、`target-checksum`、`power-on-reset`、`enter-test-mode`、`bus-recover`、`offline-start-with-barcode`、`barcode-start` 与 C++ 扁平参数继续作为兼容别名保留；`extension --help` 单独列出扩展命令组及警告。
 
 常用示例：
 
@@ -331,6 +335,70 @@ python powerwriter_at_cli.py --port COM23 extension target-checksum --timeout 0 
 python powerwriter_at_cli.py --port COM23 -target-checksum -t 5000 -index 7
 ```
 
+### 4.11 目标动作（扩展命令）
+
+> [!WARNING]
+> 目标动作为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+目标动作提供通用、板级的基础动作，配合 `extension i2c-write` / `extension i2c-read` 与 `extension target-checksum`
+可经 AT 接口完成定制适配芯片的上电复位、进入测试模式、总线恢复、数据读写与校验；不包含任何芯片相关寄存器序列。
+设备端实现见 [目标动作扩展设备端开发指南](../../../doc/TARGET_ACTION_DEVICE.md)。
+
+| 命令 | 动作 | 协议命令 |
+| --- | --- | --- |
+| `extension power-on-reset` | 执行板级 PowerOnReset 时序 | 505/506 |
+| `extension enter-test-mode` | 进入测试模式 | 507/508 |
+| `extension bus-recover` | 恢复总线（默认 I2C） | 509/510 |
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--timeout MS` | `3000` | 设备侧动作超时（ms），`0`..`120000`；默认 3000 ms，填 `0` 使用设备默认值（3000 ms） |
+| `--index N` | `0` | 设备侧辅助/通道索引，`0`..`0xFFFFFFFF`；仅传给 PowerWriter 设备固件，**不发送到目标芯片**，响应不回显 |
+| `--mode N`（仅 `enter-test-mode`） | `0` | 设备定义测试模式，`0`..`0xFFFFFFFF`；`0` 表示固件默认测试模式 |
+| `--bus N`（仅 `bus-recover`） | `0` | 设备定义总线，`0`..`0xFFFFFFFF`；`0` 表示默认 I2C 总线 |
+| `--scl-pulses N`（仅 `bus-recover`） | `9` | SCL 脉冲数，`0`..`255`；`0` 使用设备默认值（9） |
+
+- 有效超时 = `--timeout` 非 0 时为其值，否则为 3000 ms；主机等待响应时间为 `5000 + 有效超时` ms（默认 8000 ms，最大 125000 ms）。
+- 成功输出（`timeout`、`scl-pulses` 为生效值）：
+  - `PowerOnReset complete: timeout=%u ms, index=%u`
+  - `Enter test mode complete: mode=%u, timeout=%u ms, index=%u`
+  - `Bus recover complete: bus=%u, scl-pulses=%u, timeout=%u ms, index=%u`
+- 本地校验失败提示（不发送命令、退出码 1）：
+  - `PowerOnReset timeout must be 0..120000 ms` / `PowerOnReset index must be 0..0xFFFFFFFF`
+  - `Enter test mode timeout must be 0..120000 ms` / `Enter test mode index must be 0..0xFFFFFFFF` / `Enter test mode mode must be 0..0xFFFFFFFF`
+  - `Bus recover timeout must be 0..120000 ms` / `Bus recover index must be 0..0xFFFFFFFF` / `Bus recover bus must be 0..0xFFFFFFFF` / `Bus recover SCL pulses must be 0..255`
+- 设备返回失败状态（参数无效、超时、忙、不支持、失败）或主机侧错误（旧固件未实现、响应畸形、传输错误等）会输出错误信息并以退出码 1 结束。
+
+常用示例：
+
+```bash
+# PowerOnReset（默认超时 3000 ms、index 0）
+python powerwriter_at_cli.py --port COM23 extension power-on-reset
+
+# 指定超时与 index
+python powerwriter_at_cli.py --port COM23 extension power-on-reset --timeout 4500 --index 0x2A
+
+# 进入测试模式（mode 0 = 固件默认）
+python powerwriter_at_cli.py --port COM23 extension enter-test-mode --timeout 3000 --index 0 --mode 0
+
+# 恢复 I2C 总线（bus 0 = I2C；scl-pulses 9）
+python powerwriter_at_cli.py --port COM23 extension bus-recover --timeout 3000 --index 0 --bus 0 --scl-pulses 9
+
+# 也可使用子命令写法（兼容旧脚本）
+python powerwriter_at_cli.py --port COM23 power-on-reset --timeout 3000
+```
+
+目标动作与 I2C/目标校验值组合的典型在线流程：
+
+```bash
+python powerwriter_at_cli.py --port COM23 extension power-on-reset --index 0
+python powerwriter_at_cli.py --port COM23 extension bus-recover --index 0 --scl-pulses 9
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x49 --access-address 0x31 --data 3E
+python powerwriter_at_cli.py --port COM23 extension i2c-read  --slave 0x49 --access-address 0x33 --length 1
+python powerwriter_at_cli.py --port COM23 extension target-checksum --timeout 3000 --index 0
+python powerwriter_at_cli.py --port COM23 extension enter-test-mode --mode 0 --index 0
+```
+
 ## 5. 图形界面版本
 
 ```bash
@@ -356,7 +424,7 @@ python powerwriter_at_gui.py
 | Device Config | 读取/修改配置、设置 AT 波特率 |
 | Online Operations | 连接、状态、ID、读写、擦除、OptionByte、复位、工厂固件 |
 | Offline Programming | 工程信息、加载、禁用、启动、状态、切换 |
-| Extensions（扩展） | 定制/扩展功能专区，内含三个子页：**I2C 透传**（警告条、共享参数、写数据/文件、读数据转储与保存）、**目标校验值**（警告条、超时/Index 参数、4 字节校验值结果）、**条码启动**（条码内容/图片、类型、烧录方式、地址、对齐、预览、启动与离线状态） |
+| Extensions（扩展） | 定制/扩展功能专区，内含四个子页：**I2C 透传**（警告条、共享参数、写数据/文件、读数据转储与保存）、**目标校验值**（警告条、超时/Index 参数、4 字节校验值结果）、**扩展动作**（警告条、超时/Index、PowerOnReset、Enter Test Mode 与 Mode、Bus Recover 与 Bus/SCL pulses）、**条码启动**（条码内容/图片、类型、烧录方式、地址、对齐、预览、启动与离线状态） |
 | Broadcast | 广播发送与响应 |
 | Sample Workflow | 与 `powerwriter_at_samples.c` 对应的完整流程 |
 | Log | 通信帧、错误与进度，可保存 |
@@ -451,7 +519,43 @@ python powerwriter_at_gui.py
 - Index 仅作为设备侧参数传给 PowerWriter 固件，不会发送到目标芯片，响应也不回显 index；取值 0..0xFFFFFFFF。
 - 只对特定设备/固件可用，不保证所有芯片/设备支持；真实目标芯片流程必须在支持扩展的真机上验证。
 
-### 5.7 扩展 → 条码启动 页面
+### 5.7 扩展 → 扩展动作 页面
+
+> [!WARNING]
+> 目标动作为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+**扩展 → 扩展动作** 子页提供板级 **PowerOnReset**、**Enter Test Mode** 与 **Recover Bus** 三条基础动作命令，
+页面顶部固定显示上述扩展警告条。使用前请先确认目标 PowerWriter 设备固件支持扩展命令 505..510；
+不支持时操作会提示失败（不支持）。
+
+页面结构：
+
+- **Action Parameters**：
+  - **Timeout (ms)**：设备侧动作超时，默认 `3000`，最大 `120000`；填 `0` 使用设备默认值（3000 ms）；空白视为默认值。
+  - **Device index**：设备侧辅助/通道索引，默认 `0`，范围 `0..0xFFFFFFFF`（支持十进制或 `0x` 十六进制）；
+    仅传给 PowerWriter 设备固件（例如多通道烧录器的通道号），不会发送到目标芯片，响应不回显。
+- **Actions**：
+  - **PowerOnReset** 按钮：执行一次板级 PowerOnReset 时序（断电 → 上电 → 复位释放 → 稳定），使用板级默认时序。
+  - **Enter Test Mode** 按钮与 **Mode** 输入框：`0` 表示固件默认测试模式，其他值由设备定义。
+  - **Recover Bus** 按钮与 **Bus**（`0` = I2C）、**SCL pulses**（默认 `9`；`0` 使用设备默认 9，显式范围 `1..255`）输入框。
+  - 结果状态行显示执行中/成功（包含生效超时与 Index，Bus Recover 还显示生效 SCL 脉冲数）或失败原因。
+- 未连接设备或设备忙时三个动作按钮禁用；参数越界时不发送命令并弹出参数错误；失败信息同时写入 Log 页。
+
+使用步骤：
+
+1. 在连接栏连接支持目标动作扩展的设备（或通过测试/模拟传输进行界面验证）。
+2. 打开左侧 **扩展（Extensions）** → **扩展动作** 子页，确认顶部警告并填写 Timeout 与 Device index（默认 `3000` / `0`）。
+3. 点击 **PowerOnReset** / **Enter Test Mode** / **Recover Bus**，按需填写 Mode、Bus、SCL pulses，等待状态行与 Log 页结果。
+4. 失败时根据对话框与 Log 页信息排查：参数无效、超时、忙、不支持或动作执行失败。
+
+限制与提示：
+
+- 目标动作只提供通用板级能力，不包含芯片相关寄存器序列；定制适配流程请结合 **I2C 透传** 与 **目标校验值** 子页使用。
+- 默认超时 3000 ms，最大 120000 ms；主机等待时间为 `5000 + 有效超时` ms（默认 8000 ms，最大 125000 ms）。
+- Index 仅作为设备侧参数传给 PowerWriter 固件，不会发送到目标芯片；取值 0..0xFFFFFFFF。
+- 只对特定设备/固件可用，不保证所有芯片/设备支持；真实目标芯片流程必须在支持扩展的真机上验证。
+
+### 5.8 扩展 → 条码启动 页面
 
 **扩展 → 条码启动** 子页从原离线编程页移入，用于带条码启动离线烧录，保留原有全部控件：
 
@@ -529,6 +633,15 @@ python powerwriter_at_gui.py
 2. 打开 **扩展（Extensions）** → **条码启动** 子页，填写条码内容（或通过 Browse 选择图片解码）、条码类型、烧录方式与写入地址（如 `0x08001000`）。
 3. 点击 **Start with barcode** 并确认；随后查看离线状态/进度。命令行等价于 `extension offline-start-with-barcode --code 1234567890 --address 0x08001000 -y`。
 
+### 6.10 演示 9：目标动作（扩展命令，需设备支持）
+
+1. 确认设备固件支持目标动作扩展（否则会提示不支持）。
+2. 打开 **扩展（Extensions）** → **扩展动作** 子页，Timeout 保持默认 `3000`、Device index 保持 `0`。
+3. 点击 **PowerOnReset**，状态行显示 `PowerOnReset complete: timeout=3000 ms, index=0`（命令行等价于 `extension power-on-reset --timeout 3000 --index 0`）。
+4. 设置 Mode（如 `0`）后点击 **Enter Test Mode**，状态行显示 `Enter test mode complete: mode=0, timeout=3000 ms, index=0`。
+5. 设置 Bus（默认 `0` = I2C）、SCL pulses（默认 `9`）后点击 **Recover Bus**，状态行显示 `Bus recover complete: bus=0, scl-pulses=9, timeout=3000 ms, index=0`。
+6. 可将动作与 I2C 透传、目标校验值按芯片手册顺序组合，完成在线烧录、数据读取与校验。
+
 ## 7. 常见问题
 
 | 现象 | 处理 |
@@ -547,12 +660,16 @@ python powerwriter_at_gui.py
 | I2C 报超时 | 检查从机是否拉低/时钟拉伸过久或总线被占用，必要时增大 `--timeout`（最大 60000 ms） |
 | I2C 写入长度或数据文件报错 | 单次最多 256 字节；`--length` 不得大于输入数据；`--data` 与 `-f` 只能二选一 |
 | 扩展（Extensions）子页按钮不可用 | 未连接设备或设备正忙；先完成连接并等待当前操作结束 |
-| 找不到 I2C 透传或目标校验值页 | 两者已归入左侧 **扩展（Extensions）** 分类的子页（I2C 透传 / 目标校验值 / 条码启动） |
+| 找不到 I2C 透传、目标校验值或扩展动作页 | 已归入左侧 **扩展（Extensions）** 分类的子页（I2C 透传 / 目标校验值 / 扩展动作 / 条码启动） |
 | 找不到条码启动 | 条码启动已从离线编程页移入 **扩展（Extensions）** → **条码启动** 子页 |
 | 目标校验值提示不支持 | 设备/固件未实现扩展命令 503/504，或目标/芯片不支持该校验方式；联系技术支持确认 |
 | 目标校验值提示失败/超时 | 检查目标连接与供电；校验值可能由烧录器或目标芯片计算，必要时增大 Timeout（默认 3000 ms，最大 120000 ms） |
 | 目标校验值提示参数无效 | 检查 Timeout（0..120000）与 Index（0..0xFFFFFFFF）；固件按自身策略拒绝该 Index 时也会返回参数无效/不支持 |
 | 目标校验值页按钮不可用 | 未连接设备或设备忙；先完成连接并等待当前操作结束 |
+| 目标动作提示不支持 | 设备/固件未实现扩展命令 505..510，或 Enter Test Mode 的 Mode / Recover Bus 的 Bus 不受设备支持；联系技术支持确认 |
+| 目标动作提示失败/超时 | 检查目标供电、复位与总线接线；必要时增大 Timeout（默认 3000 ms，最大 120000 ms）；Recover Bus 超时检查 SCL/SDA 是否被从机拉低 |
+| 目标动作提示参数无效 | 检查策略参数：Timeout 0..120000、Index 0..0xFFFFFFFF、SCL pulses 0..255；固件按自身策略拒绝该 Index 时也会返回参数无效/不支持 |
+| 扩展动作页按钮不可用 | 未连接设备或设备忙；先完成连接并等待当前操作结束 |
 | I2C `index` 参数错误 | Index/`--index` 取值必须在 `0..0xFFFFFFFF`（CLI 报错 `I2C index must be 0..0xFFFFFFFF`）；该参数仅传给设备，不发送到 I2C 从机 |
 
 ## 8. 安全建议

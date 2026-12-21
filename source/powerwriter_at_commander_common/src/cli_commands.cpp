@@ -1705,6 +1705,163 @@ static int command_target_checksum(const CliOptions& options,
     return 0;
 }
 
+/**
+ * @brief Validate target action options before opening the device.
+ *
+ * @param[in] command Action command name.
+ * @param[in,out] options Parsed options; receives the validated action state.
+ * @return -1 on success, or 1 after printing the error to stderr.
+ */
+static int powerwriter_action_prepare(const std::string& command, CliOptions& options)
+{
+    const char* label = "PowerOnReset";
+    if (command == "enter-test-mode") {
+        label = "Enter test mode";
+    } else if (command == "bus-recover") {
+        label = "Bus recover";
+    }
+    int64_t timeout_ms = (int64_t)POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS;
+    int64_t index = (int64_t)POWERWRITER_AT_TARGET_ACTION_INDEX_DEFAULT;
+    if (!powerwriter_i2c_read_number(options, "timeout", timeout_ms, timeout_ms) ||
+        !powerwriter_i2c_read_number(options, "index", index, index)) {
+        fprintf(stderr, "Invalid target action option value\n");
+        return 1;
+    }
+    if (timeout_ms < 0 ||
+        timeout_ms > (int64_t)POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS) {
+        fprintf(stderr, "%s timeout must be 0..%d ms\n", label,
+                POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS);
+        return 1;
+    }
+    if (index < 0 || index > (int64_t)POWERWRITER_AT_TARGET_ACTION_INDEX_MAX) {
+        fprintf(stderr, "%s index must be 0..0xFFFFFFFF\n", label);
+        return 1;
+    }
+    int64_t mode = 0;
+    int64_t bus = 0;
+    int64_t scl_pulses = 0;
+    if (command == "enter-test-mode") {
+        if (!powerwriter_i2c_read_number(options, "mode", mode, mode)) {
+            fprintf(stderr, "Invalid target action option value\n");
+            return 1;
+        }
+        if (mode < 0 || mode > 0xFFFFFFFFLL) {
+            fprintf(stderr, "Enter test mode mode must be 0..0xFFFFFFFF\n");
+            return 1;
+        }
+    } else if (command == "bus-recover") {
+        int64_t default_pulses =
+            (int64_t)POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES;
+        if (!powerwriter_i2c_read_number(options, "bus", bus, bus) ||
+            !powerwriter_i2c_read_number(options, "scl-pulses", default_pulses,
+                                         scl_pulses)) {
+            fprintf(stderr, "Invalid target action option value\n");
+            return 1;
+        }
+        if (bus < 0 || bus > 0xFFFFFFFFLL) {
+            fprintf(stderr, "Bus recover bus must be 0..0xFFFFFFFF\n");
+            return 1;
+        }
+        if (scl_pulses < 0 ||
+            scl_pulses > (int64_t)POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES) {
+            fprintf(stderr, "Bus recover SCL pulses must be 0..%d\n",
+                    POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES);
+            return 1;
+        }
+    }
+    options.action.timeout_ms = timeout_ms;
+    options.action.index = index;
+    options.action.mode = mode;
+    options.action.bus = bus;
+    options.action.scl_pulses = scl_pulses;
+    options.action.prepared = true;
+    return -1;
+}
+
+/** @brief Execute a board-level PowerOnReset action. */
+static int command_power_on_reset(const CliOptions& options,
+                                  PowerWriterDevice& device)
+{
+    const PowerWriterTargetActionState& state = options.action;
+    E_ATTargetActionStatus status = ATTargetActionStatusOk;
+    if (!powerwriter_at_target_power_on_reset(
+            &device.channel, (uint32_t)state.timeout_ms,
+            (uint32_t)state.index, &status)) {
+        return powerwriter_fail(device, "power on reset");
+    }
+    uint32_t effective_timeout =
+        state.timeout_ms != 0
+            ? (uint32_t)state.timeout_ms
+            : (uint32_t)POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS;
+    char log_text[160];
+    snprintf(log_text, sizeof(log_text),
+             "PowerOnReset: timeout=%u ms index=0x%X",
+             (unsigned int)effective_timeout, (unsigned int)state.index);
+    powerwriter_log(options, "info", log_text);
+    printf("PowerOnReset complete: timeout=%u ms, index=%u\n",
+           (unsigned int)effective_timeout, (unsigned int)state.index);
+    return 0;
+}
+
+/** @brief Enter the target test mode through the board-level action. */
+static int command_enter_test_mode(const CliOptions& options,
+                                   PowerWriterDevice& device)
+{
+    const PowerWriterTargetActionState& state = options.action;
+    E_ATTargetActionStatus status = ATTargetActionStatusOk;
+    if (!powerwriter_at_target_enter_test_mode(
+            &device.channel, (uint32_t)state.timeout_ms,
+            (uint32_t)state.index, (uint32_t)state.mode, &status)) {
+        return powerwriter_fail(device, "enter test mode");
+    }
+    uint32_t effective_timeout =
+        state.timeout_ms != 0
+            ? (uint32_t)state.timeout_ms
+            : (uint32_t)POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS;
+    char log_text[160];
+    snprintf(log_text, sizeof(log_text),
+             "Enter test mode: mode=%u timeout=%u ms index=0x%X",
+             (unsigned int)state.mode, (unsigned int)effective_timeout,
+             (unsigned int)state.index);
+    powerwriter_log(options, "info", log_text);
+    printf("Enter test mode complete: mode=%u, timeout=%u ms, index=%u\n",
+           (unsigned int)state.mode, (unsigned int)effective_timeout,
+           (unsigned int)state.index);
+    return 0;
+}
+
+/** @brief Recover the target bus through the board-level action. */
+static int command_bus_recover(const CliOptions& options,
+                               PowerWriterDevice& device)
+{
+    const PowerWriterTargetActionState& state = options.action;
+    E_ATTargetActionStatus status = ATTargetActionStatusOk;
+    if (!powerwriter_at_bus_recover(
+            &device.channel, (uint32_t)state.timeout_ms,
+            (uint32_t)state.index, (uint32_t)state.bus,
+            (uint32_t)state.scl_pulses, &status)) {
+        return powerwriter_fail(device, "bus recover");
+    }
+    uint32_t effective_timeout =
+        state.timeout_ms != 0
+            ? (uint32_t)state.timeout_ms
+            : (uint32_t)POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS;
+    uint32_t effective_pulses =
+        state.scl_pulses != 0
+            ? (uint32_t)state.scl_pulses
+            : (uint32_t)POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES;
+    char log_text[192];
+    snprintf(log_text, sizeof(log_text),
+             "Bus recover: bus=%u scl-pulses=%u timeout=%u ms index=0x%X",
+             (unsigned int)state.bus, (unsigned int)effective_pulses,
+             (unsigned int)effective_timeout, (unsigned int)state.index);
+    powerwriter_log(options, "info", log_text);
+    printf("Bus recover complete: bus=%u, scl-pulses=%u, timeout=%u ms, index=%u\n",
+           (unsigned int)state.bus, (unsigned int)effective_pulses,
+           (unsigned int)effective_timeout, (unsigned int)state.index);
+    return 0;
+}
+
 static int command_factory(const CliOptions& options, PowerWriterDevice& device)
 {
     std::string which = powerwriter_value(options, "which", "sram");
@@ -2948,6 +3105,21 @@ static const PowerWriterOptionSpec g_powerwriter_target_checksum_options[] = {
     {"timeout", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
     {"index", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
 };
+static const PowerWriterOptionSpec g_powerwriter_target_action_common_options[] = {
+    {"timeout", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"index", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+};
+static const PowerWriterOptionSpec g_powerwriter_enter_test_mode_options[] = {
+    {"timeout", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"index", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"mode", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+};
+static const PowerWriterOptionSpec g_powerwriter_bus_recover_options[] = {
+    {"timeout", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"index", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"bus", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+    {"scl-pulses", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerAuto, nullptr, false},
+};
 static const PowerWriterOptionSpec g_powerwriter_erase_options[] = {
     {"timeout", nullptr, nullptr, nullptr, PowerWriterArgKind::IntegerBase10, nullptr, false},
     {"yes", "-y", nullptr, nullptr, PowerWriterArgKind::Flag, nullptr, false},
@@ -3062,6 +3234,12 @@ static const PowerWriterCommandSpec g_powerwriter_command_specs[] = {
      false},
     {"target-checksum", POWERWRITER_OPTIONS(g_powerwriter_target_checksum_options), nullptr,
      0, false, false},
+    {"power-on-reset", POWERWRITER_OPTIONS(g_powerwriter_target_action_common_options),
+     nullptr, 0, false, false},
+    {"enter-test-mode", POWERWRITER_OPTIONS(g_powerwriter_enter_test_mode_options), nullptr,
+     0, false, false},
+    {"bus-recover", POWERWRITER_OPTIONS(g_powerwriter_bus_recover_options), nullptr, 0, false,
+     false},
     {"write-prepare", nullptr, 0,
      POWERWRITER_POSITIONALS(g_powerwriter_write_prepare_positionals), false, false},
     {"erase", POWERWRITER_OPTIONS(g_powerwriter_erase_options), nullptr, 0, false, false},
@@ -3099,7 +3277,8 @@ static const PowerWriterCommandSpec g_powerwriter_command_specs[] = {
 static const char* const g_powerwriter_command_choices[] = {
     "list", "doctor", "about", "guide", "info", "config-get", "config-set",
     "set-baud", "connect", "status", "id", "read", "write", "i2c-write",
-    "i2c-read", "target-checksum", "write-prepare", "erase", "erase-sector", "ob-read",
+    "i2c-read", "target-checksum", "power-on-reset", "enter-test-mode",
+    "bus-recover", "write-prepare", "erase", "erase-sector", "ob-read",
     "ob-write-vendor", "ob-write-user", "reset", "project-info", "project-load",
     "project-disable", "offline-start", "offline-start-with-barcode",
     "barcode-start", "offline-status", "project-switch", "broadcast",
@@ -3107,8 +3286,9 @@ static const char* const g_powerwriter_command_choices[] = {
 };
 
 static const char* const g_powerwriter_extension_commands[] = {
-    "i2c-write", "i2c-read", "target-checksum",
-    "offline-start-with-barcode", "barcode-start", nullptr,
+    "i2c-write", "i2c-read", "target-checksum", "power-on-reset",
+    "enter-test-mode", "bus-recover", "offline-start-with-barcode",
+    "barcode-start", nullptr,
 };
 
 static bool powerwriter_is_extension_command(const std::string& name)
@@ -3565,6 +3745,13 @@ static int powerwriter_precheck_command(CliOptions& options)
             return result;
         }
     }
+    if (command == "power-on-reset" || command == "enter-test-mode" ||
+        command == "bus-recover") {
+        int result = powerwriter_action_prepare(command, options);
+        if (result >= 0) {
+            return result;
+        }
+    }
     if (command == "read") {
         int64_t size = 0;
         if (options.positional.size() >= 2) {
@@ -3899,6 +4086,12 @@ static int powerwriter_dispatch(CliOptions options)
     if (command == "i2c-read") return command_i2c_read(options, device);
     if (command == "target-checksum")
         return command_target_checksum(options, device);
+    if (command == "power-on-reset")
+        return command_power_on_reset(options, device);
+    if (command == "enter-test-mode")
+        return command_enter_test_mode(options, device);
+    if (command == "bus-recover")
+        return command_bus_recover(options, device);
     if (command == "write-prepare") return command_write_prepare(options, device);
     if (command == "erase") return command_erase(options, device);
     if (command == "erase-sector") return command_erase_sector(options, device);

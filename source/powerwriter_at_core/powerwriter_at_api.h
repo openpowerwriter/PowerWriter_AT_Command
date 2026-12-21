@@ -367,6 +367,176 @@ extern "C"
 	extern const char *powerwriter_at_target_checksum_status_text(
 		E_ATTargetChecksumStatus status);
 
+	/**
+	 * @brief Execute a board-level PowerOnReset action on the target.
+	 *
+	 * @details Extension command (ATCmdTargetPowerOnReset = 505 /
+	 * ATCmdRspTargetPowerOnReset = 506). Target action commands are available
+	 * only with specific custom firmware for specific custom chips. Confirm
+	 * support with technical support before use; this API is not guaranteed to
+	 * work on every device.
+	 *
+	 * The device executes one complete PowerOnReset sequence using its board
+	 * defaults (power off, discharge, power on, reset hold, reset release and
+	 * settle). Voltage, timing and pin details are owned by the device
+	 * firmware. The effective operation timeout is `timeout_ms` when non-zero,
+	 * otherwise POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS (3000 ms). The
+	 * host waits up to PW_AT_TIMEOUT_BASE (5000 ms) plus the effective
+	 * operation timeout for the device response.
+	 *
+	 * @param[in,out] ch        AT command channel created by powerwriter_at_init.
+	 * @param[in] timeout_ms    Device-side operation timeout in milliseconds.
+	 *                          0 selects POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS
+	 *                          (3000 ms). Valid range is 0..POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS
+	 *                          (120000 ms). Values above the maximum are rejected
+	 *                          locally with ATErrorTargetActionInvalidParameter.
+	 * @param[in] index         Device-side auxiliary index, full 32-bit unsigned
+	 *                          range 0x00000000..0xFFFFFFFF
+	 *                          (POWERWRITER_AT_TARGET_ACTION_INDEX_DEFAULT = 0).
+	 *                          It is passed to PowerWriter firmware only (for
+	 *                          example as a channel index on a multi-channel
+	 *                          programmer) and is never sent to the target chip.
+	 *                          Firmware that does not use it must accept and
+	 *                          ignore it.
+	 * @param[out] status       Optional. Receives the detailed operation status.
+	 *                          Set to ATTargetActionStatusOk on success; on a
+	 *                          device-reported failure receives the precise
+	 *                          E_ATTargetActionStatus; on a local validation
+	 *                          failure receives ATTargetActionStatusInvalidParameter;
+	 *                          on a transport failure receives
+	 *                          ATTargetActionStatusTransportError, Timeout,
+	 *                          NotSupported or Busy according to
+	 *                          powerwriter_at_last_error().
+	 *
+	 * @return true only when the device reports success
+	 *         (ATTargetActionStatusOk). Returns false for invalid parameters,
+	 *         transport errors, unsupported commands and any non-OK device
+	 *         status. On failure, powerwriter_at_last_error() carries the
+	 *         corresponding E_ATCmdError (for example ATErrorTimeout,
+	 *         ATErrorBusy, ATErrorTargetActionFailed,
+	 *         ATErrorTargetActionNotSupported or ATErrorTargetActionInvalidParameter).
+	 *         Device firmware that does not implement ATCmdTargetPowerOnReset may
+	 *         instead answer with ATCmdStatusError(ATErrorCmd); the API maps that
+	 *         to ATTargetActionStatusNotSupported.
+	 * @warning Extension command: chip/device-specific, not guaranteed on all
+	 *          PowerWriter devices. Confirm support with technical support.
+	 */
+	extern bool powerwriter_at_target_power_on_reset(
+		S_ATChannel *ch,
+		uint32_t timeout_ms,
+		uint32_t index,
+		E_ATTargetActionStatus *status);
+
+	/**
+	 * @brief Enter the target test mode through a board-level action.
+	 *
+	 * @details Extension command (ATCmdTargetEnterTestMode = 507 /
+	 * ATCmdRspTargetEnterTestMode = 508). Target action commands are available
+	 * only with specific custom firmware for specific custom chips. Confirm
+	 * support with technical support before use; this API is not guaranteed to
+	 * work on every device.
+	 *
+	 * The device enters the target test mode using its board defaults (pin
+	 * states, reset timing and related details). `mode` selects a
+	 * device-defined test mode; 0 selects the firmware default test mode
+	 * (POWERWRITER_AT_TARGET_TEST_MODE_DEFAULT). The effective operation
+	 * timeout is `timeout_ms` when non-zero, otherwise
+	 * POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS (3000 ms). The host waits
+	 * up to PW_AT_TIMEOUT_BASE (5000 ms) plus the effective operation timeout
+	 * for the device response.
+	 *
+	 * @param[in,out] ch        AT command channel created by powerwriter_at_init.
+	 * @param[in] timeout_ms    Device-side operation timeout in milliseconds.
+	 *                          0 selects POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS
+	 *                          (3000 ms). Valid range is 0..POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS
+	 *                          (120000 ms). Values above the maximum are rejected
+	 *                          locally with ATErrorTargetActionInvalidParameter.
+	 * @param[in] index         Device-side auxiliary index, full 32-bit unsigned
+	 *                          range 0x00000000..0xFFFFFFFF
+	 *                          (POWERWRITER_AT_TARGET_ACTION_INDEX_DEFAULT = 0).
+	 *                          Passed to PowerWriter firmware only; firmware that
+	 *                          does not use it must accept and ignore it.
+	 * @param[in] mode          Device-defined test mode selector. 0 selects the
+	 *                          firmware default test mode
+	 *                          (POWERWRITER_AT_TARGET_TEST_MODE_DEFAULT). Other
+	 *                          values are device-defined; an unsupported value
+	 *                          is reported as ATTargetActionStatusNotSupported.
+	 * @param[out] status       Optional. Receives the detailed operation status;
+	 *                          same semantics as powerwriter_at_target_power_on_reset().
+	 *
+	 * @return true only when the device reports success
+	 *         (ATTargetActionStatusOk); false otherwise.
+	 * @warning Extension command: chip/device-specific, not guaranteed on all
+	 *          PowerWriter devices. Confirm support with technical support.
+	 */
+	extern bool powerwriter_at_target_enter_test_mode(
+		S_ATChannel *ch,
+		uint32_t timeout_ms,
+		uint32_t index,
+		uint32_t mode,
+		E_ATTargetActionStatus *status);
+
+	/**
+	 * @brief Recover the target bus (default I2C) through a board-level action.
+	 *
+	 * @details Extension command (ATCmdBusRecover = 509 / ATCmdRspBusRecover
+	 * = 510). Target action commands are available only with specific custom
+	 * firmware for specific custom chips. Confirm support with technical
+	 * support before use; this API is not guaranteed to work on every device.
+	 *
+	 * The device recovers the selected bus using its board defaults. The
+	 * default bus is I2C (bus = POWERWRITER_AT_BUS_RECOVER_BUS_I2C = 0); the
+	 * default pulse count is POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES = 9
+	 * when `scl_pulses` is 0. The effective operation timeout is `timeout_ms`
+	 * when non-zero, otherwise POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS
+	 * (3000 ms). The host waits up to PW_AT_TIMEOUT_BASE (5000 ms) plus the
+	 * effective operation timeout for the device response.
+	 *
+	 * @param[in,out] ch        AT command channel created by powerwriter_at_init.
+	 * @param[in] timeout_ms    Device-side operation timeout in milliseconds.
+	 *                          0 selects POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS
+	 *                          (3000 ms). Valid range is 0..POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS
+	 *                          (120000 ms). Values above the maximum are rejected
+	 *                          locally with ATErrorTargetActionInvalidParameter.
+	 * @param[in] index         Device-side auxiliary index, full 32-bit unsigned
+	 *                          range 0x00000000..0xFFFFFFFF
+	 *                          (POWERWRITER_AT_TARGET_ACTION_INDEX_DEFAULT = 0).
+	 *                          Passed to PowerWriter firmware only; firmware that
+	 *                          does not use it must accept and ignore it.
+	 * @param[in] bus           Device-defined bus selector. 0 selects the
+	 *                          default I2C bus (POWERWRITER_AT_BUS_RECOVER_BUS_I2C).
+	 *                          Other values are device-defined; an unsupported
+	 *                          bus is reported as ATTargetActionStatusNotSupported.
+	 * @param[in] scl_pulses    Number of SCL clock pulses. 0 selects
+	 *                          POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES (9).
+	 *                          Valid explicit values are 1..POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES
+	 *                          (255). Larger values are rejected locally with
+	 *                          ATErrorTargetActionInvalidParameter.
+	 * @param[out] status       Optional. Receives the detailed operation status;
+	 *                          same semantics as powerwriter_at_target_power_on_reset().
+	 *
+	 * @return true only when the device reports success
+	 *         (ATTargetActionStatusOk); false otherwise.
+	 * @warning Extension command: chip/device-specific, not guaranteed on all
+	 *          PowerWriter devices. Confirm support with technical support.
+	 */
+	extern bool powerwriter_at_bus_recover(
+		S_ATChannel *ch,
+		uint32_t timeout_ms,
+		uint32_t index,
+		uint32_t bus,
+		uint32_t scl_pulses,
+		E_ATTargetActionStatus *status);
+
+	/**
+	 * @brief Get a short English description of a target action status code.
+	 *
+	 * @param[in] status E_ATTargetActionStatus value.
+	 * @return A constant NUL-terminated string; never NULL.
+	 */
+	extern const char *powerwriter_at_target_action_status_text(
+		E_ATTargetActionStatus status);
+
 #ifdef __cplusplus
 }
 #endif

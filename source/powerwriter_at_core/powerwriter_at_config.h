@@ -102,6 +102,32 @@ static  uint8_t m_at_encrypt_iv_[] = { 0x4b, 0xfe, 0xb6, 0x18, 0xb2, 0xf1, 0xf1,
 /** @brief Device-side auxiliary index used when no index is specified. */
 #define POWERWRITER_AT_TARGET_CHECKSUM_INDEX_DEFAULT 0u
 
+/* ------------------------------------------------------------------------- */
+/* Target action extension constants                                         */
+/*                                                                           */
+/* ATCmdTargetPowerOnReset/ATCmdRspTargetPowerOnReset (505/506),             */
+/* ATCmdTargetEnterTestMode/ATCmdRspTargetEnterTestMode (507/508) and        */
+/* ATCmdBusRecover/ATCmdRspBusRecover (509/510) are extension commands for   */
+/* specific custom firmware and specific custom chips. These limits and     */
+/* defaults are part of the host-device wire contract.                       */
+/* ------------------------------------------------------------------------- */
+/** @brief Target action timeout in milliseconds used when request timeout is 0. */
+#define POWERWRITER_AT_TARGET_ACTION_DEFAULT_TIMEOUT_MS 3000u
+/** @brief Maximum accepted target action timeout in milliseconds. */
+#define POWERWRITER_AT_TARGET_ACTION_TIMEOUT_MAX_MS 120000u
+/** @brief Device-side auxiliary index used when no index is specified. */
+#define POWERWRITER_AT_TARGET_ACTION_INDEX_DEFAULT 0u
+/** @brief Maximum accepted device-side auxiliary index. */
+#define POWERWRITER_AT_TARGET_ACTION_INDEX_MAX 0xFFFFFFFFu
+/** @brief Test mode selector value meaning the firmware default test mode. */
+#define POWERWRITER_AT_TARGET_TEST_MODE_DEFAULT 0u
+/** @brief Bus selector value meaning the default I2C bus. */
+#define POWERWRITER_AT_BUS_RECOVER_BUS_I2C 0u
+/** @brief Number of SCL pulses used when the request selects the default. */
+#define POWERWRITER_AT_BUS_RECOVER_DEFAULT_SCL_PULSES 9u
+/** @brief Maximum accepted SCL pulse count for a bus-recover request. */
+#define POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES 255u
+
 #define PW_AT_DEFAULT_PASSWORD 0x00             // Default powerwriter project key
 /* multi threading */
 #ifndef __arm__

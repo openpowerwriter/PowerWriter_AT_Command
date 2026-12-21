@@ -8,6 +8,8 @@
 
 import {
   BARCODE_MAX_STRING_SIZE,
+  BUS_RECOVER_DEFAULT_SCL_PULSES,
+  BUS_RECOVER_MAX_SCL_PULSES,
   BroadcastDir,
   Cmd,
   I2C_10BIT_ADDRESS_MAX,
@@ -29,9 +31,13 @@ import {
   PW_PROJECT_PWD_SIZE,
   ResetType,
   SwitchReloadType,
+  TARGET_ACTION_INDEX_MAX,
+  TARGET_ACTION_TIMEOUT_DEFAULT_MS,
+  TARGET_ACTION_TIMEOUT_MAX_MS,
   TARGET_CHECKSUM_INDEX_MAX,
   TARGET_CHECKSUM_TIMEOUT_DEFAULT_MS,
   TARGET_CHECKSUM_TIMEOUT_MAX_MS,
+  TargetActionStatus,
   TargetChecksumStatus,
   hex32,
 } from "./constants";
@@ -39,10 +45,13 @@ import {
   ATError,
   PowerWriterError,
   PowerWriterI2cError,
+  PowerWriterTargetActionError,
   PowerWriterTargetChecksumError,
   ProtocolError,
   i2cStatusForHostError,
   i2cStatusToError,
+  targetActionStatusForHostError,
+  targetActionStatusToError,
   targetChecksumStatusForHostError,
   targetChecksumStatusToError,
 } from "./errors";
@@ -54,6 +63,7 @@ import {
   I2cTransferResponse,
   MemoryBlock,
   OfflineStatus,
+  TargetActionResponse,
   TargetChecksumResponse,
   OptionByte,
   ProjectInfo,
@@ -65,6 +75,7 @@ import {
   decodeOfflineStatus,
   decodeOptionByte,
   decodeProjectInfo,
+  decodePropertyTargetActionResponse,
   decodePropertyTargetChecksumResponse,
   decodeStatusError,
   decodeTargetChipId,
@@ -74,10 +85,13 @@ import {
   encodeFrame,
   encodePropertyBarcode,
   encodePropertyBroadcast,
+  encodePropertyBusRecover,
   encodePropertyEraseSector,
   encodePropertyI2cTransfer,
   encodePropertyLoadProject,
   encodePropertyReadTargetChecksum,
+  encodePropertyTargetEnterTestMode,
+  encodePropertyTargetPowerOnReset,
   encodePropertyLoadProjectSend,
   encodePropertyRead,
   encodePropertySwitchProject,
@@ -156,6 +170,39 @@ export interface TargetChecksumOptions {
    * Defaults to 0. It is never sent to the target chip.
    */
   index?: number;
+}
+
+export interface TargetActionOptions {
+  /**
+   * Device-side action timeout in ms, 0 selects the default 3000 ms;
+   * maximum 120000 ms.
+   */
+  timeoutMs?: number;
+  /**
+   * Device-side auxiliary index passed to PowerWriter firmware only (for
+   * example a channel index on a multi-channel programmer), 0..0xFFFFFFFF.
+   * Defaults to 0. It is never sent to the target chip.
+   */
+  index?: number;
+}
+
+export interface TargetEnterTestModeOptions extends TargetActionOptions {
+  /**
+   * Device-defined test mode selector, 0..0xFFFFFFFF. 0 selects the firmware
+   * default test mode.
+   */
+  mode?: number;
+}
+
+export interface BusRecoverOptions extends TargetActionOptions {
+  /**
+   * Device-defined bus selector, 0..0xFFFFFFFF. 0 selects the default I2C bus.
+   */
+  bus?: number;
+  /**
+   * SCL pulse count, 0..255. 0 selects the default 9.
+   */
+  sclPulses?: number;
 }
 
 export interface I2cReadOptions {
@@ -262,6 +309,37 @@ function validateI2cLimits(limits: I2cTransferLimits): void {
 
 function hexValue(value: number): string {
   return `0x${(value >>> 0).toString(16).toUpperCase()}`;
+}
+
+function targetActionInvalidParameter(message: string): PowerWriterTargetActionError {
+  return new PowerWriterTargetActionError(
+    ATError.TargetActionInvalidParameter,
+    TargetActionStatus.InvalidParameter,
+    message,
+  );
+}
+
+function validateTargetActionTimeout(timeoutMs: number): void {
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > TARGET_ACTION_TIMEOUT_MAX_MS) {
+    throw targetActionInvalidParameter(
+      `Target action timeout must be 0..${TARGET_ACTION_TIMEOUT_MAX_MS} ms`,
+    );
+  }
+}
+
+function validateTargetActionIndex(index: number): void {
+  if (!Number.isInteger(index) || index < 0 || index > TARGET_ACTION_INDEX_MAX) {
+    throw targetActionInvalidParameter(
+      `Target action index must be 0..0x${TARGET_ACTION_INDEX_MAX.toString(16).toUpperCase()}`,
+    );
+  }
+}
+
+function requireTargetActionUint32(value: number, label: string): number {
+  if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
+    throw targetActionInvalidParameter(`${label} must be 0..0xFFFFFFFF`);
+  }
+  return value;
 }
 
 // Yield every 64 blocks (16 KiB) so progress can paint during large transfers.
@@ -979,6 +1057,177 @@ export class PowerWriterClient {
       `(timeout=${effectiveTimeoutMs} ms, index=${hexValue(index)})`,
     );
     return checksum;
+  }
+
+  /**
+   * Execute a board-level PowerOnReset action through the extension command
+   * (ATCmdTargetPowerOnReset = 505 / ATCmdRspTargetPowerOnReset = 506).
+   *
+   * The command is available only on specific PowerWriter devices/firmware.
+   * Any non-OK status, StatusError reply, malformed response or transport
+   * failure rejects with a PowerWriterTargetActionError carrying both the
+   * mapped ATError code and the detailed E_ATTargetActionStatus.
+   */
+  async targetPowerOnReset(options: TargetActionOptions = {}): Promise<void> {
+    const timeoutMs = options.timeoutMs ?? 0;
+    const index = options.index ?? 0;
+    validateTargetActionTimeout(timeoutMs);
+    validateTargetActionIndex(index);
+    let property: Uint8Array;
+    try {
+      property = encodePropertyTargetPowerOnReset({ timeoutMs, index });
+    } catch (error) {
+      if (error instanceof ProtocolError) {
+        throw targetActionInvalidParameter(error.message);
+      }
+      throw error;
+    }
+    const effectiveTimeoutMs = timeoutMs || TARGET_ACTION_TIMEOUT_DEFAULT_MS;
+    await this.runTargetAction(
+      Cmd.TargetPowerOnReset,
+      Cmd.RspTargetPowerOnReset,
+      property,
+      effectiveTimeoutMs,
+      `PowerOnReset: timeout=${effectiveTimeoutMs} ms index=${hexValue(index)}`,
+    );
+  }
+
+  /**
+   * Enter the target test mode through the extension command
+   * (ATCmdTargetEnterTestMode = 507 / ATCmdRspTargetEnterTestMode = 508).
+   *
+   * `mode` selects a device-defined test mode; 0 selects the firmware default.
+   * Any non-OK status rejects with PowerWriterTargetActionError.
+   */
+  async targetEnterTestMode(options: TargetEnterTestModeOptions = {}): Promise<void> {
+    const timeoutMs = options.timeoutMs ?? 0;
+    const index = options.index ?? 0;
+    const mode = options.mode ?? 0;
+    validateTargetActionTimeout(timeoutMs);
+    validateTargetActionIndex(index);
+    const modeValue = requireTargetActionUint32(mode, "Target action mode");
+    let property: Uint8Array;
+    try {
+      property = encodePropertyTargetEnterTestMode({ timeoutMs, index, mode: modeValue });
+    } catch (error) {
+      if (error instanceof ProtocolError) {
+        throw targetActionInvalidParameter(error.message);
+      }
+      throw error;
+    }
+    const effectiveTimeoutMs = timeoutMs || TARGET_ACTION_TIMEOUT_DEFAULT_MS;
+    await this.runTargetAction(
+      Cmd.TargetEnterTestMode,
+      Cmd.RspTargetEnterTestMode,
+      property,
+      effectiveTimeoutMs,
+      `Enter test mode: mode=${modeValue} timeout=${effectiveTimeoutMs} ms index=${hexValue(index)}`,
+    );
+  }
+
+  /**
+   * Recover the target bus through the extension command
+   * (ATCmdBusRecover = 509 / ATCmdRspBusRecover = 510).
+   *
+   * `bus` 0 selects the default I2C bus. `sclPulses` 0 selects the default 9;
+   * explicit values are 1..255. Any non-OK status rejects with
+   * PowerWriterTargetActionError.
+   */
+  async busRecover(options: BusRecoverOptions = {}): Promise<void> {
+    const timeoutMs = options.timeoutMs ?? 0;
+    const index = options.index ?? 0;
+    const bus = options.bus ?? 0;
+    const sclPulses = options.sclPulses ?? 0;
+    validateTargetActionTimeout(timeoutMs);
+    validateTargetActionIndex(index);
+    const busValue = requireTargetActionUint32(bus, "Target action bus");
+    if (!Number.isInteger(sclPulses) || sclPulses < 0 || sclPulses > BUS_RECOVER_MAX_SCL_PULSES) {
+      throw targetActionInvalidParameter(
+        `Bus recover SCL pulses must be 0..${BUS_RECOVER_MAX_SCL_PULSES}`,
+      );
+    }
+    let property: Uint8Array;
+    try {
+      property = encodePropertyBusRecover({ timeoutMs, index, bus: busValue, sclPulses });
+    } catch (error) {
+      if (error instanceof ProtocolError) {
+        throw targetActionInvalidParameter(error.message);
+      }
+      throw error;
+    }
+    const effectiveTimeoutMs = timeoutMs || TARGET_ACTION_TIMEOUT_DEFAULT_MS;
+    const effectivePulses = sclPulses || BUS_RECOVER_DEFAULT_SCL_PULSES;
+    await this.runTargetAction(
+      Cmd.BusRecover,
+      Cmd.RspBusRecover,
+      property,
+      effectiveTimeoutMs,
+      `Bus recover: bus=${busValue} scl-pulses=${effectivePulses} ` +
+      `timeout=${effectiveTimeoutMs} ms index=${hexValue(index)}`,
+    );
+  }
+
+  /**
+   * Send one target action request and validate its fixed response payload.
+   */
+  private async runTargetAction(
+    command: number,
+    responseCommand: number,
+    property: Uint8Array,
+    effectiveTimeoutMs: number,
+    logMessage: string,
+  ): Promise<void> {
+    const waitTimeoutMs = Math.max(PW_AT_TIMEOUT_BASE + effectiveTimeoutMs, this.timeoutMs);
+    let frame: DecodedFrame;
+    try {
+      frame = await this.enqueue(() => this.sendCommand(command, property, waitTimeoutMs));
+    } catch (error) {
+      if (error instanceof PowerWriterTargetActionError) throw error;
+      if (error instanceof PowerWriterError) {
+        throw new PowerWriterTargetActionError(
+          error.code,
+          targetActionStatusForHostError(error.code),
+          error.message,
+          error.bytes,
+        );
+      }
+      throw error;
+    }
+    if (frame.command === Cmd.StatusError) {
+      const code = decodeStatusError(frame.property);
+      this.lastErrorCode = code;
+      throw new PowerWriterTargetActionError(code, targetActionStatusForHostError(code));
+    }
+    if (frame.command !== responseCommand) {
+      this.lastErrorCode = ATError.Packet;
+      throw new PowerWriterTargetActionError(
+        ATError.Packet,
+        TargetActionStatus.TransportError,
+        `Expected response 0x${responseCommand.toString(16)}, got 0x${(frame.command >>> 0).toString(16)}`,
+      );
+    }
+    let response: TargetActionResponse;
+    try {
+      response = decodePropertyTargetActionResponse(frame.property);
+    } catch (error) {
+      if (error instanceof ProtocolError) {
+        this.lastErrorCode = ATError.Packet;
+        throw new PowerWriterTargetActionError(
+          ATError.Packet, TargetActionStatus.TransportError, error.message);
+      }
+      throw error;
+    }
+    if (response.status > TargetActionStatus.TransportError) {
+      this.lastErrorCode = ATError.Packet;
+      throw new PowerWriterTargetActionError(ATError.Packet, TargetActionStatus.Unknown);
+    }
+    if (response.status !== TargetActionStatus.Ok) {
+      const code = targetActionStatusToError(response.status);
+      this.lastErrorCode = code;
+      throw new PowerWriterTargetActionError(code, response.status);
+    }
+    this.lastErrorCode = ATError.None;
+    this.info(logMessage);
   }
 
   factoryRunSram(timeoutMs = 5000): Promise<void> {

@@ -46,6 +46,12 @@ namespace PowerWriterAT.Cli
         public bool ChecksumPrepared;
         public long ChecksumTimeout = 3000;
         public long ChecksumIndex;
+        public bool ActionPrepared;
+        public long ActionTimeout = 3000;
+        public long ActionIndex;
+        public long ActionMode;
+        public long ActionBus;
+        public long ActionSclPulses;
     }
 
     internal sealed class AtDevice : IDisposable
@@ -376,6 +382,24 @@ namespace PowerWriterAT.Cli
                 new OptionSpec("timeout", null, null, null, ArgKind.IntegerAuto),
                 new OptionSpec("index", null, null, null, ArgKind.IntegerAuto),
             }, Array.Empty<PositionalSpec>()),
+            new("power-on-reset", new[]
+            {
+                new OptionSpec("timeout", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("index", null, null, null, ArgKind.IntegerAuto),
+            }, Array.Empty<PositionalSpec>()),
+            new("enter-test-mode", new[]
+            {
+                new OptionSpec("timeout", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("index", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("mode", null, null, null, ArgKind.IntegerAuto),
+            }, Array.Empty<PositionalSpec>()),
+            new("bus-recover", new[]
+            {
+                new OptionSpec("timeout", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("index", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("bus", null, null, null, ArgKind.IntegerAuto),
+                new OptionSpec("scl-pulses", null, null, null, ArgKind.IntegerAuto),
+            }, Array.Empty<PositionalSpec>()),
             new("write-prepare", Array.Empty<OptionSpec>(), new[] { new PositionalSpec("total", ArgKind.IntegerAuto) }),
             new("erase", new[]
             {
@@ -455,7 +479,8 @@ namespace PowerWriterAT.Cli
         {
             "list", "doctor", "about", "guide", "info", "config-get", "config-set",
             "set-baud", "connect", "status", "id", "read", "write", "i2c-write",
-            "i2c-read", "target-checksum", "write-prepare", "erase", "erase-sector", "ob-read",
+            "i2c-read", "target-checksum", "power-on-reset", "enter-test-mode",
+            "bus-recover", "write-prepare", "erase", "erase-sector", "ob-read",
             "ob-write-vendor", "ob-write-user", "reset", "project-info",
             "project-load", "project-disable", "offline-start",
             "offline-start-with-barcode", "barcode-start", "offline-status",
@@ -465,7 +490,8 @@ namespace PowerWriterAT.Cli
 
         private static readonly string[] ExtensionCommands =
         {
-            "i2c-write", "i2c-read", "target-checksum",
+            "i2c-write", "i2c-read", "target-checksum", "power-on-reset",
+            "enter-test-mode", "bus-recover",
             "offline-start-with-barcode", "barcode-start",
         };
 
@@ -1916,6 +1942,10 @@ namespace PowerWriterAT.Cli
             {
                 PrepareTargetChecksum(options);
             }
+            if (command is "power-on-reset" or "enter-test-mode" or "bus-recover")
+            {
+                PrepareTargetAction(command, options);
+            }
             if (command == "read")
             {
                 long size = 0;
@@ -2206,6 +2236,9 @@ namespace PowerWriterAT.Cli
                 "i2c-write" => CommandI2cWrite(options, device),
                 "i2c-read" => CommandI2cRead(options, device),
                 "target-checksum" => CommandTargetChecksum(options, device),
+                "power-on-reset" => CommandPowerOnReset(options, device),
+                "enter-test-mode" => CommandEnterTestMode(options, device),
+                "bus-recover" => CommandBusRecover(options, device),
                 "write-prepare" => CommandWritePrepare(options, device),
                 "erase" => CommandErase(options, device),
                 "erase-sector" => CommandEraseSector(options, device),

@@ -45,8 +45,8 @@ powerwriter_at_cli_python [全局选项] extension <extension-command> [参数..
 | 130 | 用户中断（Ctrl+C） |
 
 运行期参数语义校验（例如非法复位类型、读取长度为 0 或负数）和写入后校验失败属于执行失败，返回 1。
-I2C 透传命令的取值校验失败、设备返回的非 OK I2C 状态（地址/访问地址/数据 NACK、超时、总线错误、
-不支持、忙等）以及设备未实现扩展等情况同样属于执行失败，返回 1。
+I2C 透传、目标校验值与目标动作命令的取值校验失败、设备返回的非 OK 扩展状态（包括 NACK、超时、总线错误、
+不支持、忙、参数非法、动作失败等）以及设备未实现扩展等情况同样属于执行失败，返回 1。
 
 ### 测试传输
 
@@ -141,17 +141,20 @@ powerwriter_at_cli_python --port COM23 extension <extension-command> [参数...]
 | `extension i2c-write` | I2C 透传写（扩展命令 501/502；仅特定芯片/设备固件支持） |
 | `extension i2c-read` | I2C 透传读（扩展命令 501/502；仅特定芯片/设备固件支持） |
 | `extension target-checksum` | 读取目标芯片 4 字节校验值（扩展命令 503/504；仅特定芯片/设备固件支持） |
+| `extension power-on-reset` | 执行板级 PowerOnReset 动作（扩展命令 505/506；仅特定芯片/设备固件支持） |
+| `extension enter-test-mode` | 让目标进入测试模式（扩展命令 507/508；仅特定芯片/设备固件支持） |
+| `extension bus-recover` | 恢复目标总线，默认 I2C（扩展命令 509/510；仅特定芯片/设备固件支持） |
 | `extension offline-start-with-barcode`（别名 `extension barcode-start`） | 带条码启动离线烧录（条码扩展场景） |
 
-- `powerwriter_at_cli_python extension --help` 显示扩展命令列表及 I2C/目标校验值扩展警告。
+- `powerwriter_at_cli_python extension --help` 显示扩展命令列表及 I2C/目标校验值/目标动作扩展警告。
 - 各子命令的参数与原来的顶层命令完全一致；可运行 `extension <extension-command> --help` 查看详细帮助，下文也分别列出。
 - 全局连接选项（`--port`、`--baud`、`--encrypt*`、`--debug`、`--quiet`）可放在 `extension` 之前或扩展子命令之后，例如：
   `powerwriter_at_cli_python --port COM23 extension target-checksum`。
 
 **兼容性**：
 
-- 旧的顶层写法 `i2c-write`、`i2c-read`、`target-checksum`、`offline-start-with-barcode`、`barcode-start` 继续被接受，便于已有脚本平滑迁移；顶层 `--help` 只在单独的“Extension commands”分组中显示扩展命令。
-- C++ 扁平风格参数 `-i2c-write`、`-i2c-read`、`-target-checksum`、`-barcode-start` 继续被接受；`-help` 中同样将其归类为扩展命令兼容扁平别名。
+- 旧的顶层写法 `i2c-write`、`i2c-read`、`target-checksum`、`power-on-reset`、`enter-test-mode`、`bus-recover`、`offline-start-with-barcode`、`barcode-start` 继续被接受，便于已有脚本平滑迁移；顶层 `--help` 只在单独的“Extension commands”分组中显示扩展命令。
+- C++ 扁平风格参数 `-i2c-write`、`-i2c-read`、`-target-checksum`、`-barcode-start` 继续被接受；`-help` 中同样将其归类为扩展命令兼容扁平别名。目标动作三条命令无历史扁平别名，统一使用 `extension ...` 或对应子命令写法。
 - 推荐新脚本统一使用 `extension ...` 形式。
 
 ### 条码启动参数
@@ -377,6 +380,79 @@ powerwriter_at_cli_python --port COM23 extension target-checksum --timeout 0 --i
 
 # C++ 扁平参数等价写法
 powerwriter_at_cli_python --port COM23 -target-checksum -t 5000 -index 7
+```
+
+## 扩展命令：目标动作（extension power-on-reset / extension enter-test-mode / extension bus-recover）
+
+> [!WARNING]
+> 目标动作为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+目标动作提供通用、板级的基础动作，配合 `extension i2c-write` / `extension i2c-read` 与
+`extension target-checksum` 可经 AT 接口完成定制适配芯片的上电复位、测试模式、总线恢复、数据读写与校验。
+命令不包含芯片相关寄存器序列。设备端实现见 [目标动作扩展设备端开发指南](TARGET_ACTION_DEVICE.md)。
+
+| 命令 | 动作 | 协议命令 |
+| --- | --- | --- |
+| `extension power-on-reset` | 执行板级 PowerOnReset 时序 | 505/506 |
+| `extension enter-test-mode` | 进入测试模式 | 507/508 |
+| `extension bus-recover` | 恢复总线（默认 I2C） | 509/510 |
+
+通用选项（三条命令均支持）：
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--timeout MS` | `3000` | 设备侧动作超时（ms），范围 `0`..`120000`；默认 3000 ms，填 `0` 使用设备默认值（3000 ms） |
+| `--index N` | `0` | 设备侧辅助/通道索引，取值 `0`..`0xFFFFFFFF`；仅传给 PowerWriter 设备固件，**不发送到目标芯片**，响应不回显 |
+
+动作专属选项：
+
+| 命令 | 选项 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `enter-test-mode` | `--mode N` | `0` | 设备定义测试模式，`0`..`0xFFFFFFFF`；`0` 表示固件默认测试模式 |
+| `bus-recover` | `--bus N` | `0` | 设备定义总线，`0`..`0xFFFFFFFF`；`0` 表示默认 I2C 总线 |
+| `bus-recover` | `--scl-pulses N` | `9` | SCL 脉冲数 `0`..`255`；`0` 使用设备默认值（9） |
+
+- 有效超时 = `--timeout` 非 0 时为其值，否则为 3000 ms；主机等待响应时间为 `5000 + 有效超时` ms
+  （默认 8000 ms，最大 125000 ms）。
+- 成功输出（`timeout`、`scl-pulses` 为生效值）：
+
+```text
+PowerOnReset complete: timeout=%u ms, index=%u
+Enter test mode complete: mode=%u, timeout=%u ms, index=%u
+Bus recover complete: bus=%u, scl-pulses=%u, timeout=%u ms, index=%u
+```
+
+- 本地校验失败提示（均不发送命令，退出码 1）：
+  - `PowerOnReset timeout must be 0..120000 ms` / `PowerOnReset index must be 0..0xFFFFFFFF`
+  - `Enter test mode timeout must be 0..120000 ms` / `Enter test mode index must be 0..0xFFFFFFFF` / `Enter test mode mode must be 0..0xFFFFFFFF`
+  - `Bus recover timeout must be 0..120000 ms` / `Bus recover index must be 0..0xFFFFFFFF` / `Bus recover bus must be 0..0xFFFFFFFF` / `Bus recover SCL pulses must be 0..255`
+- 设备返回的失败状态（`InvalidParameter`、`Timeout`、`Busy`、`NotSupported`、`Failed`）与主机侧错误
+  （旧固件未实现、响应畸形、传输错误等）输出错误信息并以退出码 1 结束；失败详情通过 `action_status` 暴露给 API 调用方。
+
+示例：
+
+```bash
+# PowerOnReset（默认超时 3000 ms，index 0）
+powerwriter_at_cli_python --port COM23 extension power-on-reset
+
+# 指定超时、index、测试模式与总线恢复参数
+powerwriter_at_cli_python --port COM23 extension power-on-reset --timeout 4500 --index 0x2A
+powerwriter_at_cli_python --port COM23 extension enter-test-mode --timeout 3000 --index 0 --mode 5
+powerwriter_at_cli_python --port COM23 extension bus-recover --timeout 3000 --index 0 --bus 0 --scl-pulses 9
+
+# 也可直接使用子命令写法（兼容旧脚本）
+powerwriter_at_cli_python --port COM23 power-on-reset --timeout 3000
+```
+
+典型组合（主机按流程依次调用，具体寄存器序列按芯片手册编写）：
+
+```bash
+powerwriter_at_cli_python --port COM23 extension power-on-reset --index 0
+powerwriter_at_cli_python --port COM23 extension bus-recover --index 0 --scl-pulses 9
+powerwriter_at_cli_python --port COM23 extension i2c-write --slave 0x49 --access-address 0x31 --data 3E
+powerwriter_at_cli_python --port COM23 extension i2c-read  --slave 0x49 --access-address 0x33 --length 1
+powerwriter_at_cli_python --port COM23 extension target-checksum --timeout 3000 --index 0
+powerwriter_at_cli_python --port COM23 extension enter-test-mode --mode 0 --index 0
 ```
 
 ## C++ 扁平风格参数

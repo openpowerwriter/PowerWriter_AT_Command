@@ -9,6 +9,8 @@ PowerWriter AT 的浏览器客户端。它使用 **Web Serial API** 直接连接
 > I2C 透传为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 >
 > 目标校验值读取为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+>
+> 目标动作（PowerOnReset / EnterTestMode / BusRecover）为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 
 在线版：<https://docs.powerwriter.com/at-web/>（在线版可能不是最新版本，最新版本请从仓库源码构建）
 
@@ -35,7 +37,7 @@ PowerWriter AT 的浏览器客户端。它使用 **Web Serial API** 直接连接
 - 设备信息、设备配置、AT 波特率
 - 顶部连接栏常见波特率下拉，支持从默认 9600 建立通信后切换到目标波特率
 - 在线连接、状态、芯片 ID、读写、擦除、OptionByte、复位
-- 扩展（扩展 / Extensions 分类，定制与扩展功能专区）：左侧一个 **Extensions** 页，右侧顶部提供三个子 Tab：
+- 扩展（扩展 / Extensions 分类，定制与扩展功能专区）：左侧一个 **Extensions** 页，右侧顶部提供四个子 Tab：
   - **I2C Pass-through**（I2C 透传，深链 `?tab=extensions&ext=i2c`，兼容 `?tab=i2c`）：统一读写界面、十六进制数据输入与转储、
     与 Python GUI 一致的只读 **Write buffer** 滑动窗（地址 / 十六进制 / ASCII，每页 256 字节，左右按钮或滑块翻页）、
     二进制文件加载/保存、设备侧索引（Index，仅传给 PowerWriter 固件，不发送到 I2C 从机）；
@@ -43,6 +45,9 @@ PowerWriter AT 的浏览器客户端。它使用 **Web Serial API** 直接连接
   - **Target Checksum**（目标校验值，深链 `?tab=extensions&ext=checksum`，兼容 `?tab=checksum`）：读取目标芯片 4 字节校验值
     （8 位十六进制与小端 4 字节显示）；Timeout 默认 3000 ms、最大 120000 ms，Index 默认 0（0..0xFFFFFFFF，仅传给设备固件）；
     支持失败/超时/不支持等状态显示；仅特定芯片/设备固件支持，页面带扩展警告条
+  - **Extension Actions**（扩展动作，深链 `?tab=extensions&ext=actions`）：板级 **PowerOnReset**、**Enter Test Mode**（Mode 默认 0）
+    与 **Bus Recover**（Bus 默认 0 = I2C，SCL pulses 默认 9）；共享 Timeout 默认 3000 ms、最大 120000 ms 与 Index 默认 0
+    （0..0xFFFFFFFF，仅传给设备固件）；支持失败/超时/不支持等状态显示；仅特定芯片/设备固件支持（505..510），页面带扩展警告条
   - **Barcode Start**（条码启动，深链 `?tab=extensions&ext=barcode`）：从原 **Offline Programming** 页移入，
     提供条码内容/图片解码、条码类型、烧录方式、地址（必填）、对齐设置、图片预览、启动按钮与离线状态/进度显示
 - 离线工程加载、禁用、切换、启动、状态轮询
@@ -56,9 +61,9 @@ PowerWriter AT 的浏览器客户端。它使用 **Web Serial API** 直接连接
 - PowerWriter 端口过滤：优先按 `0D28:0204` 与 `0483:574E` 筛选，未知型号回退显示全部已授权串口
 - 固定日志栏：位于右侧内容区底部，按级别着色并自动滚动，始终显示当前操作结果
 - 浏览器能力检测和不支持浏览器引导
-- URL 深链：`?tab=<页面 id>` 直接打开指定页面；扩展子页为 `?tab=extensions&ext=i2c|checksum|barcode`，
+- URL 深链：`?tab=<页面 id>` 直接打开指定页面；扩展子页为 `?tab=extensions&ext=i2c|checksum|actions|barcode`，
   旧链接 `?tab=i2c`、`?tab=checksum` 继续兼容；`?demo=1` 使用内置模拟设备
-  （演示/模拟模式只验证界面与协议流程，真实 I2C 总线行为与目标校验值读取需在支持扩展的真机上验证）
+  （演示/模拟模式只验证界面与协议流程，真实 I2C 总线行为、目标校验值与目标动作需在支持扩展的真机上验证）
 
 ## 开发
 
@@ -98,6 +103,10 @@ npm run typecheck
   `S_ATCmdRspTargetChecksum` 固定 8 字节：`m_status` + `m_checksum`）、`E_ATTargetChecksumStatus` 状态与
   `E_ATCmdError` 目标校验值错误码；详见 [PROTOCOL_PORT.md](docs/PROTOCOL_PORT.md) 与
   [目标校验值读取扩展设备端开发指南](../../doc/TARGET_CHECKSUM_DEVICE.md)
+- 目标动作扩展命令 505..510 结构（`S_ATCmdTargetPowerOnReset` 固定 8 字节、`S_ATCmdTargetEnterTestMode` 固定 12 字节、
+  `S_ATCmdBusRecover` 固定 16 字节；响应 `m_status` + `m_reserved` 固定 8 字节）、`E_ATTargetActionStatus` 状态与
+  `E_ATCmdError` 目标动作错误码（110..112）；详见 [PROTOCOL_PORT.md](docs/PROTOCOL_PORT.md) 与
+  [目标动作扩展设备端开发指南](../../doc/TARGET_ACTION_DEVICE.md)
 
 测试中包含从真实设备抓取的 golden frames，用来校验帧字节与 C 核心一致。Web 端不调用 C 动态库，因此可以在任意支持 Web Serial 的桌面浏览器运行。
 
@@ -122,6 +131,7 @@ docs/                用户手册、浏览器支持、协议说明
 - 擦除、写入、OptionByte、工程加载和离线启动都会改变设备/目标状态，操作前请确认。
 - I2C 写操作会立即作用于目标 I2C 总线；仅在确认设备固件支持扩展命令后使用。
 - 目标校验值读取依赖设备固件与目标芯片能力，仅在确认设备固件支持扩展命令 503/504 后使用。
+- 目标动作（PowerOnReset、Enter Test Mode、Bus Recover）会改变目标供电/复位/总线状态，仅在确认设备固件支持扩展命令 505..510 后使用，并确认板级安全条件。
 - 不要同时用原生 GUI/CLI 和 Web 页面占用同一个串口。
 
 ## 许可

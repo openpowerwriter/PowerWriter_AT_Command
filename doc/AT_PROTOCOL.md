@@ -16,7 +16,7 @@ keywords: [powerwriter®,PowerWriter AT,AT command,icworkshop,docs]
 > **PWLINK2(含Lite)、PW400** 不支持当前页面所描述的功能，请留意。
 
 > [!WARNING]
-> I2C 透传为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+> I2C 透传、目标校验值读取与目标动作为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
 
 ## 1.1 概览{#base}
 
@@ -153,10 +153,16 @@ PowerWriter AT 默认关闭。请打开 PowerWriter 客户端软件，进入 **�
         // Extension command area (501+): chip/device-specific, not guaranteed
         // on all PowerWriter devices/firmware. Confirm support with technical
         // support before use.
-        ATCmdI2cTransfer = 501,        // I2C pass-through transfer request (extension)
-        ATCmdRspI2cTransfer,           // I2C pass-through transfer response (extension)
-        ATCmdReadTargetChecksum = 503, // Read target checksum request (extension)
-        ATCmdRspTargetChecksum,        // Read target checksum response (extension)
+        ATCmdI2cTransfer = 501,             // I2C pass-through transfer request (extension)
+        ATCmdRspI2cTransfer,                // I2C pass-through transfer response (extension)
+        ATCmdReadTargetChecksum = 503,      // Read target checksum request (extension)
+        ATCmdRspTargetChecksum,             // Read target checksum response (extension)
+        ATCmdTargetPowerOnReset = 505,      // Target PowerOnReset action request (extension)
+        ATCmdRspTargetPowerOnReset,         // Target PowerOnReset action response (extension)
+        ATCmdTargetEnterTestMode = 507,     // Enter target test mode action request (extension)
+        ATCmdRspTargetEnterTestMode,        // Enter target test mode action response (extension)
+        ATCmdBusRecover = 509,              // Bus recovery action request (extension)
+        ATCmdRspBusRecover,                 // Bus recovery action response (extension)
 
         // State instruction
         ATCmdStatusOK = (PW_ENUM_MAX - 100), // Status Ok
@@ -169,10 +175,13 @@ PowerWriter AT 默认关闭。请打开 PowerWriter 客户端软件，进入 **�
 ```
 
 其中 `PW_ENUM_MAX = INT32_MAX`；`ATCmdI2cTransfer = 501`、`ATCmdRspI2cTransfer = 502`、
-`ATCmdReadTargetChecksum = 503`、`ATCmdRspTargetChecksum = 504` 为扩展命令，`ATCmdSleep = 500` 保持不变。
-具体协议字段与设备端实现见 1.4.5.2/1.4.5.3 节及
+`ATCmdReadTargetChecksum = 503`、`ATCmdRspTargetChecksum = 504`、`ATCmdTargetPowerOnReset = 505`、
+`ATCmdRspTargetPowerOnReset = 506`、`ATCmdTargetEnterTestMode = 507`、
+`ATCmdRspTargetEnterTestMode = 508`、`ATCmdBusRecover = 509`、`ATCmdRspBusRecover = 510` 为扩展命令，
+`ATCmdSleep = 500` 保持不变。具体协议字段与设备端实现见 1.4.5.2/1.4.5.3/1.4.5.4 节及
 [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)、
-[目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
+[目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)、
+[目标动作扩展设备端开发指南](TARGET_ACTION_DEVICE.md)。
 
 > [!NOTE]
 >
@@ -1023,6 +1032,118 @@ typedef struct S_ATCmdRspTargetChecksum
   帧:   50 57 41 54 1C 00 00 00 F8 01 00 00 08 00 00 00 00 00 00 00 D4 C3 B2 A1 32 F7 9F C9 28
 响应 status=5(Failed),checksum=0:
   属性: 05 00 00 00 00 00 00 00
+```
+
+#### 1.4.5.4 目标动作（扩展命令） {#ATCmdTargetActions}
+
+> [!WARNING]
+> 目标动作为扩展命令，仅特定定制固件与特定定制芯片可用，不保证所有芯片/设备都支持，使用前请与技术支持确认。
+
+目标动作提供通用的板级基础动作，与 I2C 透传（501/502）、目标校验值读取（503/504）配合，可经 AT 接口
+完成目标上电复位、进入测试模式、总线恢复、数据读写与校验等流程；不包含任何芯片相关寄存器序列。
+
+| 动作 | 请求 | 响应 | 请求属性大小 |
+| --- | --- | --- | --- |
+| PowerOnReset | `ATCmdTargetPowerOnReset = 505` | `ATCmdRspTargetPowerOnReset = 506` | 8 字节 |
+| EnterTestMode | `ATCmdTargetEnterTestMode = 507` | `ATCmdRspTargetEnterTestMode = 508` | 12 字节 |
+| BusRecover | `ATCmdBusRecover = 509` | `ATCmdRspBusRecover = 510` | 16 字节 |
+
+**PowerOnReset 请求**：`S_ATCmdTargetPowerOnReset`（固定 8 字节，小端，打包）：
+
+```c
+typedef struct S_ATCmdTargetPowerOnReset
+{
+    uint32_t m_timeoutMs; /* 设备侧动作超时（ms）；0 = 默认 3000 ms，最大 120000 ms */
+    uint32_t m_index;     /* 设备侧辅助/通道索引 0..0xFFFFFFFF，默认 0；不发送到目标芯片 */
+} S_ATCmdTargetPowerOnReset; /* sizeof = 8 */
+```
+
+**EnterTestMode 请求**：`S_ATCmdTargetEnterTestMode`（固定 12 字节）：
+
+```c
+typedef struct S_ATCmdTargetEnterTestMode
+{
+    uint32_t m_timeoutMs; /* 设备侧动作超时（ms）；0 = 默认 3000 ms，最大 120000 ms */
+    uint32_t m_index;     /* 设备侧辅助/通道索引 0..0xFFFFFFFF，默认 0 */
+    uint32_t m_mode;      /* 设备定义测试模式；0 = 固件默认测试模式 */
+} S_ATCmdTargetEnterTestMode; /* sizeof = 12 */
+```
+
+**BusRecover 请求**：`S_ATCmdBusRecover`（固定 16 字节）：
+
+```c
+typedef struct S_ATCmdBusRecover
+{
+    uint32_t m_timeoutMs; /* 设备侧动作超时（ms）；0 = 默认 3000 ms，最大 120000 ms */
+    uint32_t m_index;     /* 设备侧辅助/通道索引 0..0xFFFFFFFF，默认 0 */
+    uint32_t m_bus;       /* 设备定义总线；0 = 默认 I2C 总线 */
+    uint32_t m_sclPulses; /* SCL 脉冲数；0 = 默认 9；有效显式范围 1..255 */
+} S_ATCmdBusRecover; /* sizeof = 16 */
+```
+
+**命令返回**：三个响应结构布局相同（固定 8 字节，`m_cmdSize = 8`）：
+
+```c
+typedef struct S_ATCmdRspTargetPowerOnReset
+{
+    uint32_t m_status;   /* E_ATTargetActionStatus 线值（设备返回 0..5） */
+    uint32_t m_reserved; /* 保留；固件必须写 0，主机忽略 */
+} S_ATCmdRspTargetPowerOnReset; /* sizeof = 8 */
+/* S_ATCmdRspTargetEnterTestMode（508）、S_ATCmdRspBusRecover（510）布局相同 */
+```
+
+- 对格式合法的 505/507/509 请求，设备**始终**以对应响应 506/508/510 返回（包括超时/失败），
+  不使用 `ATCmdStatusError` 表示动作失败；
+- 旧固件未实现时按未知命令返回 `ATCmdStatusError(ATErrorCmd=43)`，主机识别为 `NotSupported`；
+- 响应 `m_cmdSize` 恒为 8，不包含也不回显 index；
+- `m_timeoutMs` 覆盖动作全过程，主机等待响应时间为 `5000 + 有效超时` ms（默认 8000 ms，最大 125000 ms）。
+
+状态码 `E_ATTargetActionStatus`（`m_status` 线值）：
+
+| 数值 | 枚举名 | 含义 |
+| --- | --- | --- |
+| 0 | `ATTargetActionStatusOk` | 动作完成 |
+| 1 | `ATTargetActionStatusInvalidParameter` | 参数非法或固件策略拒绝 index |
+| 2 | `ATTargetActionStatusTimeout` | 动作超时 |
+| 3 | `ATTargetActionStatusBusy` | 资源忙 |
+| 4 | `ATTargetActionStatusNotSupported` | 命令/模式/总线不支持 |
+| 5 | `ATTargetActionStatusFailed` | 执行失败 |
+| 6 | `ATTargetActionStatusTransportError` | 仅主机使用，设备不得返回 |
+| 2147483647 | `ATTargetActionStatusUnknown` | 仅主机使用，设备不得返回 |
+
+主机 `E_ATCmdError` 在 `powerwriter_at_error.h` 末尾追加以下错误码（原有值不变）：
+
+| 数值 | 枚举名 | 含义 |
+| --- | --- | --- |
+| 110 | `ATErrorTargetActionInvalidParameter` | 目标动作请求参数非法 |
+| 111 | `ATErrorTargetActionNotSupported` | 目标动作命令/模式/总线不支持 |
+| 112 | `ATErrorTargetActionFailed` | 目标动作执行失败 |
+
+主机状态映射：`m_status` 0→OK/`ATErrorNone`、1→110、2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、
+4→111、5→112、6 或未知/畸形响应→`ATErrorPacket(39)`；旧固件 `ATCmdStatusError(ATErrorCmd=43)` 映射为
+`NotSupported` 且保留 `lastError = 43`。详细设备端流程与验收清单见
+[目标动作扩展设备端开发指南](TARGET_ACTION_DEVICE.md)。
+
+帧长：PowerOnReset 请求属性 8 字节，未加密/AES 加密 `frameLength` 均为 28；EnterTestMode 请求属性 12 字节，
+未加密 32、AES 加密 44；BusRecover 请求属性 16 字节，未加密 36、AES 加密 44；响应均为 8 字节 / 28。
+
+示例（未加密、小端）：
+
+```text
+PowerOnReset 请求 timeoutMs=3000,index=0:
+  属性: B8 0B 00 00 00 00 00 00
+  帧:   50 57 41 54 1C 00 00 00 F9 01 00 00 08 00 00 00 B8 0B 00 00 00 00 00 00 D8 A6 1E 2D
+  成功响应 status=0,reserved=0（506）:
+  属性: 00 00 00 00 00 00 00 00
+  帧:   50 57 41 54 1C 00 00 00 FA 01 00 00 08 00 00 00 00 00 00 00 00 00 00 00 C2 8B C2 03
+
+EnterTestMode 请求 timeoutMs=3000,index=0,mode=0:
+  属性: B8 0B 00 00 00 00 00 00 00 00 00 00
+  帧:   50 57 41 54 20 00 00 00 FB 01 00 00 0C 00 00 00 B8 0B 00 00 00 00 00 00 00 00 00 00 BF 15 86 AA
+
+BusRecover 请求 timeoutMs=3000,index=0,bus=0,sclPulses=9:
+  属性: B8 0B 00 00 00 00 00 00 00 00 00 00 09 00 00 00
+  帧:   50 57 41 54 24 00 00 00 FD 01 00 00 10 00 00 00 B8 0B 00 00 00 00 00 00 00 00 00 00 09 00 00 00 10 EA 70 DD
 ```
 
 ### 1.4.6 调试指令{#debug}

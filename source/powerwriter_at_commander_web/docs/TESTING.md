@@ -10,7 +10,7 @@ npm test
 npm run build
 ```
 
-Current automated coverage (102 tests):
+Current automated coverage (117 tests):
 
 - CRC32 standard check value.
 - AES-128 FIPS-197 block vector and CBC round-trip.
@@ -26,9 +26,14 @@ Current automated coverage (102 tests):
   and max 120000 ms / index 0..0xFFFFFFFF validation, status/error mapping (including old firmware
   `ATErrorCmd` and malformed responses), mock-device transfers (plaintext and encrypted), and Target
   Checksum panel render, defaults, gating and translation.
-- Extensions category navigation and deep links (`?tab=extensions&ext=i2c|checksum|barcode`, legacy
-  `?tab=i2c` / `?tab=checksum` aliases), ExtensionsPanel sub-tab rendering, barcode start moved from
-  OfflinePanel to the Extensions category, and zh-CN extension/barcode labels.
+- Target action extension commands 505/507/509 codec (fixed 8/12/16-byte requests and fixed 8-byte
+  response), default timeout 3000 ms and max 120000 ms / index 0..0xFFFFFFFF / mode / bus / SCL-pulse
+  validation, status/error mapping (including old firmware `ATErrorCmd` and malformed responses),
+  mock-device transfers for PowerOnReset, EnterTestMode and BusRecover (plaintext and encrypted), and
+  Extension Actions panel render, defaults, gating and zh-CN translations.
+- Extensions category navigation and deep links (`?tab=extensions&ext=i2c|checksum|actions|barcode`,
+  legacy `?tab=i2c` / `?tab=checksum` aliases), ExtensionsPanel sub-tab rendering, barcode start moved
+  from OfflinePanel to the Extensions category, and zh-CN extension/barcode/action labels.
 - High-level client against the mock device: information, configuration, online operations, project loading, encrypted session, broadcast.
 - Project-name UTF-8/GBK selection.
 - Browser support detection for Chromium, Firefox, missing Web Serial, and old Chromium versions.
@@ -43,7 +48,7 @@ Current automated coverage (102 tests):
 3. Verify the browser support page behavior in Firefox/Safari.
 4. In Chrome/Edge, open `?demo=1`.
 5. Check Device Info, configuration, read ID, online operations, offline project panel (no barcode
-   start card), **Extensions** category (sub-tabs I2C Pass-through, Target Checksum, Barcode Start),
+   start card), **Extensions** category (sub-tabs I2C Pass-through, Target Checksum, Extension Actions, Barcode Start),
    broadcast, sample workflow, language switch, theme switch, custom dropdown keyboard/click behavior,
    custom scrollbars in both themes, log dock visibility, log auto-scroll, log coloring, and log save.
    - I2C Pass-through sub-tab: warning banner, shared parameters including device-side Index
@@ -51,15 +56,18 @@ Current automated coverage (102 tests):
      the device only and shown in logs/status without being written to the I2C slave.
    - Target Checksum sub-tab: warning banner, default Timeout 3000 ms and Index 0, validation errors, read
      result shown as `0xXXXXXXXX` and little-endian 4-byte value, disabled state when disconnected/busy.
+   - Extension Actions sub-tab: warning banner, default Timeout 3000 ms / Index 0, PowerOnReset, Enter Test
+     Mode (Mode default 0), Bus Recover (Bus default 0 = I2C, SCL pulses default 9), validation errors,
+     result/failure status, disabled state when disconnected/busy.
    - Barcode Start sub-tab: barcode value/image decode, type/programming/address controls, alignment fields,
      preview, start button gating, and offline status/progress after start.
-   - Deep links: `?tab=extensions&ext=i2c|checksum|barcode`, plus legacy `?tab=i2c` and `?tab=checksum`.
+   - Deep links: `?tab=extensions&ext=i2c|checksum|actions|barcode`, plus legacy `?tab=i2c` and `?tab=checksum`.
 6. Verify unsafe browser contexts (for example `file://`) are rejected with guidance.
 
 The demo transport only validates UI/protocol behavior; it is not hardware validation. Real I2C
-pass-through behavior (extension commands 501/502) and target checksum reading (extension commands
-503/504) must be validated on a real device supporting the extension; not all PowerWriter
-devices/firmware support it.
+pass-through behavior (extension commands 501/502), target checksum reading (extension commands
+503/504) and target actions (extension commands 505..510) must be validated on a real device
+supporting the extensions; not all PowerWriter devices/firmware support them.
 
 ## Hardware regression matrix
 
