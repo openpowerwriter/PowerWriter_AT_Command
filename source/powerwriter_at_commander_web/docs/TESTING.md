@@ -10,7 +10,7 @@ npm test
 npm run build
 ```
 
-Current automated coverage (98 tests):
+Current automated coverage (102 tests):
 
 - CRC32 standard check value.
 - AES-128 FIPS-197 block vector and CBC round-trip.
@@ -26,6 +26,9 @@ Current automated coverage (98 tests):
   and max 120000 ms / index 0..0xFFFFFFFF validation, status/error mapping (including old firmware
   `ATErrorCmd` and malformed responses), mock-device transfers (plaintext and encrypted), and Target
   Checksum panel render, defaults, gating and translation.
+- Extensions category navigation and deep links (`?tab=extensions&ext=i2c|checksum|barcode`, legacy
+  `?tab=i2c` / `?tab=checksum` aliases), ExtensionsPanel sub-tab rendering, barcode start moved from
+  OfflinePanel to the Extensions category, and zh-CN extension/barcode labels.
 - High-level client against the mock device: information, configuration, online operations, project loading, encrypted session, broadcast.
 - Project-name UTF-8/GBK selection.
 - Browser support detection for Chromium, Firefox, missing Web Serial, and old Chromium versions.
@@ -39,15 +42,18 @@ Current automated coverage (98 tests):
 2. Open `http://localhost:<port>/`.
 3. Verify the browser support page behavior in Firefox/Safari.
 4. In Chrome/Edge, open `?demo=1`.
-5. Check Device Info, configuration, read ID, online operations, offline project panel, I2C tab (warning
-   banner, shared parameters including device-side Index 0..0xFFFFFFFF, hex/file write, read dump and save,
-   disabled state when disconnected), broadcast, sample workflow, language switch, theme switch, custom
-   dropdown keyboard/click behavior, custom scrollbars in both themes, log dock visibility, log auto-scroll,
-   log coloring, and log save. Also verify the `?tab=i2c` deep link opens the I2C page directly, and that
-   Index is sent to the device only and shown in logs/status without being written to the I2C slave.
-   Also verify the Target Checksum tab (warning banner, default Timeout 3000 ms and Index 0, validation
-   errors, read result shown as `0xXXXXXXXX` and little-endian 4-byte value, disabled state when
-   disconnected/busy) and the `?tab=checksum` deep link.
+5. Check Device Info, configuration, read ID, online operations, offline project panel (no barcode
+   start card), **Extensions** category (sub-tabs I2C Pass-through, Target Checksum, Barcode Start),
+   broadcast, sample workflow, language switch, theme switch, custom dropdown keyboard/click behavior,
+   custom scrollbars in both themes, log dock visibility, log auto-scroll, log coloring, and log save.
+   - I2C Pass-through sub-tab: warning banner, shared parameters including device-side Index
+     0..0xFFFFFFFF, hex/file write, read dump and save, disabled state when disconnected; Index is sent to
+     the device only and shown in logs/status without being written to the I2C slave.
+   - Target Checksum sub-tab: warning banner, default Timeout 3000 ms and Index 0, validation errors, read
+     result shown as `0xXXXXXXXX` and little-endian 4-byte value, disabled state when disconnected/busy.
+   - Barcode Start sub-tab: barcode value/image decode, type/programming/address controls, alignment fields,
+     preview, start button gating, and offline status/progress after start.
+   - Deep links: `?tab=extensions&ext=i2c|checksum|barcode`, plus legacy `?tab=i2c` and `?tab=checksum`.
 6. Verify unsafe browser contexts (for example `file://`) are rejected with guidance.
 
 The demo transport only validates UI/protocol behavior; it is not hardware validation. Real I2C

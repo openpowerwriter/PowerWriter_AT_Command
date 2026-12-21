@@ -506,11 +506,19 @@ class GuiSimulationTests(unittest.TestCase):
         app = self.app
         titles = [app.notebook.tab(tab_id, "text")
                   for tab_id in app.notebook.tabs()]
-        self.assertIn("I2C Pass-through", titles)
+        self.assertIn("Extensions", titles)
+        self.assertNotIn("I2C Pass-through", titles)
+        self.assertNotIn("Target Checksum", titles)
+        self.assertNotIn("Barcode Start", titles)
         self.assertLess(titles.index("Broadcast"),
-                        titles.index("I2C Pass-through"))
-        self.assertLess(titles.index("I2C Pass-through"),
+                        titles.index("Extensions"))
+        self.assertLess(titles.index("Extensions"),
                         titles.index("Sample Workflow"))
+        extension_titles = [app.extension_notebook.tab(tab_id, "text")
+                            for tab_id in app.extension_notebook.tabs()]
+        self.assertEqual(extension_titles,
+                         ["I2C Pass-through", "Target Checksum",
+                          "Barcode Start"])
 
         texts = []
         for widget in app._walk_widgets(app.notebook):
@@ -540,11 +548,23 @@ class GuiSimulationTests(unittest.TestCase):
 
         app.language_var.set(LANGUAGE_NAMES["zh-CN"])
         app._on_language_change()
+        translated_category = app._t("Extensions")
+        self.assertNotEqual(translated_category, "Extensions")
+        self.assertIn(translated_category, [
+            app.notebook.tab(tab_id, "text")
+            for tab_id in app.notebook.tabs()
+        ])
         translated_title = app._t("I2C Pass-through")
         self.assertNotEqual(translated_title, "I2C Pass-through")
         self.assertIn(translated_title, [
-            app.notebook.tab(tab_id, "text")
-            for tab_id in app.notebook.tabs()
+            app.extension_notebook.tab(tab_id, "text")
+            for tab_id in app.extension_notebook.tabs()
+        ])
+        translated_barcode = app._t("Barcode Start")
+        self.assertNotEqual(translated_barcode, "Barcode Start")
+        self.assertIn(translated_barcode, [
+            app.extension_notebook.tab(tab_id, "text")
+            for tab_id in app.extension_notebook.tabs()
         ])
         translated_notice = app._t(I2C_EXTENSION_NOTICE)
         self.assertNotEqual(translated_notice, I2C_EXTENSION_NOTICE)
@@ -556,6 +576,31 @@ class GuiSimulationTests(unittest.TestCase):
         ])
         app.language_var.set("English")
         app._on_language_change()
+
+    def test_barcode_start_moved_to_extensions_category(self):
+        app = self.app
+        titles = [app.notebook.tab(tab_id, "text")
+                  for tab_id in app.notebook.tabs()]
+        project_tab = app.notebook.tabs()[titles.index("Offline Programming")]
+        project_texts = []
+        for widget in app._walk_widgets(self.root.nametowidget(project_tab)):
+            try:
+                project_texts.append(str(widget.cget("text")))
+            except Exception:
+                pass
+        self.assertNotIn("Start with Barcode", project_texts)
+        self.assertNotIn("Barcode value:", project_texts)
+        extension_texts = []
+        for widget in app._walk_widgets(app.extension_notebook):
+            try:
+                extension_texts.append(str(widget.cget("text")))
+            except Exception:
+                pass
+        self.assertIn("Start with Barcode", extension_texts)
+        self.assertIn("Barcode value:", extension_texts)
+        self.assertIn(I2C_EXTENSION_NOTICE, extension_texts)
+        self.assertIn(TARGET_CHECKSUM_EXTENSION_NOTICE, extension_texts)
+        self.assertIsNotNone(app.barcode_preview_label)
 
     def test_i2c_write_and_read_register_slave(self):
         app = self.app

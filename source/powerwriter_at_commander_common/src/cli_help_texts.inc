@@ -19,55 +19,59 @@ PowerWriter AT Commander command-line edition (built on the PowerWriter AT proto
 
 positional arguments:
   <command>
-    list                List serial ports
-    doctor              Check the dynamic library and serial port environment
-    about               Show the PowerWriter AT interface introduction
-    guide               Show API call order and dependencies
-    info                Read writer information
-    config-get          Read writer configuration
-    config-set          Modify writer configuration
-    set-baud            Set the device AT baud rate
-    connect             Connect to the target chip
-    status              Query target chip connection status
-    id                  Read target chip ID
-    read                Read target memory
-    write               Write target memory
-    i2c-write           Write data to an I2C slave (extension command)
-    i2c-read            Read data from an I2C slave (extension command)
-    target-checksum     Read the target checksum (extension command)
-    write-prepare       Send write prepare command
-    erase               Full-chip erase the target chip
-    erase-sector        Erase target sector
-    ob-read             Read target OptionByte
-    ob-write-vendor     Write vendor default OptionByte
-    ob-write-user       Write user OptionByte
-    reset               Reset the target chip
-    project-info        Query offline project information
-    project-load        Load offline project
-    project-disable     Disable offline project
-    offline-start       Start offline programming
-    offline-start-with-barcode (barcode-start)
-                        Start offline programming with a barcode value or
-                        QR/barcode image
-    offline-status      Query offline programming status once
-    project-switch      Switch offline project
-    broadcast           Send broadcast data
-    factory-sram        Run factory SRAM firmware
-    factory-flash       Run factory Flash firmware
-    benchmark           Sample workflow (corresponds to the C benchmark)
+    list             List serial ports
+    doctor           Check the dynamic library and serial port environment
+    about            Show the PowerWriter AT interface introduction
+    guide            Show API call order and dependencies
+    info             Read writer information
+    config-get       Read writer configuration
+    config-set       Modify writer configuration
+    set-baud         Set the device AT baud rate
+    connect          Connect to the target chip
+    status           Query target chip connection status
+    id               Read target chip ID
+    read             Read target memory
+    write            Write target memory
+    write-prepare    Send write prepare command
+    erase            Full-chip erase the target chip
+    erase-sector     Erase target sector
+    ob-read          Read target OptionByte
+    ob-write-vendor  Write vendor default OptionByte
+    ob-write-user    Write user OptionByte
+    reset            Reset the target chip
+    project-info     Query offline project information
+    project-load     Load offline project
+    project-disable  Disable offline project
+    offline-start    Start offline programming
+    offline-status   Query offline programming status once
+    project-switch   Switch offline project
+    broadcast        Send broadcast data
+    factory-sram     Run factory SRAM firmware
+    factory-flash    Run factory Flash firmware
+    benchmark        Sample workflow (corresponds to the C benchmark)
+
+Extension commands (chip-specific / custom firmware support):
+  extension i2c-write         Write data to an I2C slave (extension command)
+  extension i2c-read          Read data from an I2C slave (extension command)
+  extension target-checksum   Read the target checksum (extension command)
+  extension offline-start-with-barcode (alias: barcode-start)
+                              Start offline programming with a barcode value or QR/barcode image
+
+Legacy top-level extension commands (i2c-write, i2c-read, target-checksum,
+offline-start-with-barcode, barcode-start) remain accepted for compatibility.
 
 options:
-  -h, --help            show this help message and exit
-  -V, --version         show program's version number and exit
-  --port PORT           Serial port, e.g. COM3 or /dev/ttyACM0
-  --baud BAUD           Baud rate (default 9600)
-  --encrypt             Enable AES128-CBC encrypted communication
-  --encrypt-key HEX     AES key: 32 hex digits (requires --encrypt)
-  --encrypt-iv HEX      AES IV: 32 hex digits (requires --encrypt)
-  --debug               Output communication debug logs
-  --quiet               Only output warnings and errors
+  -h, --help         show this help message and exit
+  -V, --version      show program's version number and exit
+  --port PORT        Serial port, e.g. COM3 or /dev/ttyACM0
+  --baud BAUD        Baud rate (default 9600)
+  --encrypt          Enable AES128-CBC encrypted communication
+  --encrypt-key HEX  AES key: 32 hex digits (requires --encrypt)
+  --encrypt-iv HEX   AES IV: 32 hex digits (requires --encrypt)
+  --debug            Output communication debug logs
+  --quiet            Only output warnings and errors
 
-C++ CLI style is also supported: -info, -read -addr ... -s ..., -prj-ld -f ...; run `-help` for details. In subcommand mode, destructive operations require --yes. Barcode examples: offline-start-with-barcode --code 1234567890 --address 0x08001000 -y; offline-start-with-barcode --image qr.png --address 0x08001000 -y.
+Extension commands are grouped under `extension` (for example `extension i2c-write ...`, `extension target-checksum ...`, `extension offline-start-with-barcode ...`); legacy top-level forms are still accepted. C++ CLI style is also supported: -info, -read -addr ... -s ..., -prj-ld -f ...; run `-help` for details. In subcommand mode, destructive operations require --yes.
 )POWERWRITER_AT"},
     {"list", R"POWERWRITER_AT(usage: powerwriter_at_commander list [-h] [--powerwriter]
 
@@ -797,6 +801,26 @@ options:
   --padding BYTE     Alignment padding byte (default 0xFF)
   -y, --yes
 )POWERWRITER_AT"},
+    {"extension", R"POWERWRITER_AT(usage: powerwriter_at_commander extension [-h] <extension-command> ...
+
+Extension commands (chip-specific / custom firmware support):
+  i2c-write                   Write data to an I2C slave (extension command)
+  i2c-read                    Read data from an I2C slave (extension command)
+  target-checksum             Read the target checksum (extension command)
+  offline-start-with-barcode  Start offline programming with a barcode value or QR/barcode image
+  barcode-start               Alias of offline-start-with-barcode
+
+Run `powerwriter_at_commander extension <extension-command> --help` for
+command-specific options. Legacy top-level command forms remain accepted for
+compatibility, and the C++ style flat flags (-i2c-write, -i2c-read,
+-target-checksum, -barcode-start) also remain supported.
+
+I2C pass-through warning:
+Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+
+Target checksum warning:
+Extension command for specific chips only. Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
+)POWERWRITER_AT"},
 };
 static const char g_powerwriter_cpp_help[] = R"POWERWRITER_AT(PowerWriter AT Commander (C++ CLI compatible flags)
 ===================================================
@@ -819,14 +843,6 @@ Commands:
                        Sector erase
   -write -addr ADDR -f FILE
                        Write target memory (only .bin is supported currently)
-  -i2c-write -slave ADDR [-access-address ADDR] [-access-address-length N] [-tenbit]
-            [-data HEX | -f FILE] [-len N] [-clock KHZ] [-t MS] [-index N]
-                       Write to an I2C slave (extension command, chip-specific)
-  -i2c-read -slave ADDR -s LENGTH [-access-address ADDR] [-access-address-length N] [-tenbit]
-            [-no-rs] [-clock KHZ] [-t MS] [-index N] [-o FILE]
-                       Read from an I2C slave (extension command, chip-specific)
-  -target-checksum [-t MS] [-index N]
-                       Read the target chip 4-byte checksum value (extension command, chip-specific)
   -read-ob             Read the target OptionByte
   -write-vob -t MS     Write the vendor default OptionByte
   -write-uob -t MS     Write the user OptionByte
@@ -838,14 +854,28 @@ Commands:
                        Switch offline project (1=reload)
   -prj-dis             Disable offline project
   -start               Start offline programming
-  -barcode-start -code CODE | -image FILE -addr ADDR [-barcode-type TYPE] [-program MODE] [-align] [-align-to N] [-padding N]
-                       Start offline programming with a barcode
   -offline-status      Query offline programming status once
   -factory-sram-fw -t MS
   -factory-flash-fw -t MS
   -bcst -data TEXT | -f FILE -dir usbtouart|uarttousb [-kf true|false] [-wtrsp true|false] [-t MS]
   -sleep -t MS         Host wait
   -scan                Scan for PowerWriter devices
+
+Extension commands (chip-specific / custom firmware support):
+  Grouped subcommand form (preferred):
+    extension i2c-write ...             Write to an I2C slave
+    extension i2c-read ...              Read from an I2C slave
+    extension target-checksum ...       Read the target chip 4-byte checksum value
+    extension offline-start-with-barcode ... (alias: barcode-start)
+                                        Start offline programming with a barcode
+  Legacy flat flags (still accepted for compatibility):
+    -i2c-write -slave ADDR [-access-address ADDR] [-access-address-length N] [-tenbit]
+               [-data HEX | -f FILE] [-len N] [-clock KHZ] [-t MS] [-index N]
+    -i2c-read -slave ADDR -s LENGTH [-access-address ADDR] [-access-address-length N] [-tenbit]
+              [-no-rs] [-clock KHZ] [-t MS] [-index N] [-o FILE]
+    -target-checksum [-t MS] [-index N]
+    -barcode-start -code CODE | -image FILE -addr ADDR [-barcode-type TYPE] [-program MODE]
+                   [-align] [-align-to N] [-padding N]
 
 Arguments:
   -f FILE   file                  -pwd PWD  project password
@@ -913,12 +943,15 @@ Examples:
   powerwriter_at_commander -write -addr 0x08000000 -f app.bin
   powerwriter_at_commander -prj-ld -f stm32f071.pkg
   powerwriter_at_commander -start
-  powerwriter_at_commander -barcode-start -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
-  powerwriter_at_commander -barcode-start -image qr.png -addr 0x08001000 -y
   powerwriter_at_commander -offline-status
+  powerwriter_at_commander extension i2c-write -slave 0x49 -access-address 0x10 -data "A5 5A 3C"
+  powerwriter_at_commander extension i2c-read -slave 0x49 -access-address 0x10 -s 3
+  powerwriter_at_commander extension target-checksum -t 3000 -index 0
+  powerwriter_at_commander extension offline-start-with-barcode -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
+  # Legacy flat flags remain accepted:
   powerwriter_at_commander -i2c-write -slave 0x49 -access-address 0x10 -data "A5 5A 3C"
-  powerwriter_at_commander -i2c-read -slave 0x49 -access-address 0x10 -s 3
   powerwriter_at_commander -target-checksum -t 3000 -index 0
+  powerwriter_at_commander -barcode-start -image qr.png -addr 0x08001000 -y
 
 Note: the original subcommands (info, read, write, etc.) are still available.
 )POWERWRITER_AT";

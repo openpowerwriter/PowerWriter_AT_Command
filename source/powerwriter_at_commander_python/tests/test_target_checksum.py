@@ -320,6 +320,53 @@ class CliTargetChecksumTests(TargetChecksumTestBase):
         self.assertIn("120000", text)
         self.assertIn(TARGET_CHECKSUM_EXTENSION_NOTICE, cli.CPP_HELP)
 
+    def test_cli_extension_group(self):
+        self.device.commands.clear()
+        out, _err = self.run_cli("extension", "target-checksum")
+        self.assertEqual(
+            out.strip(),
+            "Target checksum complete: 0x12345678, timeout=3000 ms, index=0")
+        self.assertEqual(self.device.commands, [CMD_READ_TARGET_CHECKSUM])
+        self.assertEqual(self.device.last_checksum_request,
+                         struct.pack("<II", 3000, 0))
+
+        self.device.commands.clear()
+        out, _err = self.run_cli(
+            "extension", "target-checksum", "--timeout", "4500", "--index", "0x2A")
+        self.assertEqual(
+            out.strip(),
+            "Target checksum complete: 0x12345678, timeout=4500 ms, index=42")
+        self.assertEqual(self.device.last_checksum_request,
+                         struct.pack("<II", 4500, 0x2A))
+
+        out, _err = self.run_cli("extension", "--help")
+        self.assertIn("Extension commands", out)
+        self.assertIn("offline-start-with-barcode", out)
+        self.assertIn("target-checksum", out)
+
+        help_out = io.StringIO()
+        with self.assertRaises(SystemExit) as ctx, \
+                contextlib.redirect_stdout(help_out):
+            cli.main(["extension", "target-checksum", "--help"])
+        self.assertEqual(ctx.exception.code, 0)
+        self.assertIn(TARGET_CHECKSUM_EXTENSION_NOTICE, help_out.getvalue())
+
+        top_help = cli.build_parser().format_help()
+        self.assertIn("Extension commands (chip-specific / custom firmware support):", top_help)
+        self.assertIn("extension target-checksum", top_help)
+        self.assertNotIn("    target-checksum     Read the target checksum", top_help)
+
+        self.device.commands.clear()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = cli.main(["extension"])
+        self.assertEqual(code, 2)
+        self.assertIn("<extension-command>", err.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            code = cli.main(["extension", "bogus"])
+        self.assertEqual(code, 2)
+        self.assertEqual(self.device.commands, [])
+
 
 class _DeviceSimTransport:
     """Transport feeding frames to the independent device_sim.Device."""

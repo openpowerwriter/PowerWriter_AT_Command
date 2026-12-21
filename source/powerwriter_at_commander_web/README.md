@@ -35,15 +35,18 @@ PowerWriter AT 的浏览器客户端。它使用 **Web Serial API** 直接连接
 - 设备信息、设备配置、AT 波特率
 - 顶部连接栏常见波特率下拉，支持从默认 9600 建立通信后切换到目标波特率
 - 在线连接、状态、芯片 ID、读写、擦除、OptionByte、复位
-- I2C 透传（扩展命令）：左侧 **I2C** 页（深链 `?tab=i2c`），统一读写界面、十六进制数据输入与转储、
-  与 Python GUI 一致的只读 **Write buffer** 滑动窗（地址 / 十六进制 / ASCII，每页 256 字节，左右按钮或滑块翻页）、
-  二进制文件加载/保存、设备侧索引（Index，仅传给 PowerWriter 固件，不发送到 I2C 从机）；
-  从文件写入时按 256 字节页依次发送，最后一页按实际剩余长度发送；仅特定芯片/设备固件支持，页面带扩展警告条
-- 目标校验值读取（扩展命令）：左侧 **Target Checksum** 页（深链 `?tab=checksum`），读取目标芯片 4 字节校验值
-  （8 位十六进制与小端 4 字节显示）；Timeout 默认 3000 ms、最大 120000 ms，Index 默认 0（0..0xFFFFFFFF，仅传给设备固件）；
-  支持失败/超时/不支持等状态显示；仅特定芯片/设备固件支持，页面带扩展警告条
+- 扩展（扩展 / Extensions 分类，定制与扩展功能专区）：左侧一个 **Extensions** 页，右侧顶部提供三个子 Tab：
+  - **I2C Pass-through**（I2C 透传，深链 `?tab=extensions&ext=i2c`，兼容 `?tab=i2c`）：统一读写界面、十六进制数据输入与转储、
+    与 Python GUI 一致的只读 **Write buffer** 滑动窗（地址 / 十六进制 / ASCII，每页 256 字节，左右按钮或滑块翻页）、
+    二进制文件加载/保存、设备侧索引（Index，仅传给 PowerWriter 固件，不发送到 I2C 从机）；
+    从文件写入时按 256 字节页依次发送，最后一页按实际剩余长度发送；仅特定芯片/设备固件支持，页面带扩展警告条
+  - **Target Checksum**（目标校验值，深链 `?tab=extensions&ext=checksum`，兼容 `?tab=checksum`）：读取目标芯片 4 字节校验值
+    （8 位十六进制与小端 4 字节显示）；Timeout 默认 3000 ms、最大 120000 ms，Index 默认 0（0..0xFFFFFFFF，仅传给设备固件）；
+    支持失败/超时/不支持等状态显示；仅特定芯片/设备固件支持，页面带扩展警告条
+  - **Barcode Start**（条码启动，深链 `?tab=extensions&ext=barcode`）：从原 **Offline Programming** 页移入，
+    提供条码内容/图片解码、条码类型、烧录方式、地址（必填）、对齐设置、图片预览、启动按钮与离线状态/进度显示
 - 离线工程加载、禁用、切换、启动、状态轮询
-- 条码启动与图片解码（BarcodeDetector 或 ZXing）
+- 条码启动与图片解码（BarcodeDetector 或 ZXing）位于 **Extensions → Barcode Start** 子页
 - 广播、工厂 SRAM/Flash 固件测试
 - 加密通信会话（AES128-CBC）
 - Safe/Full Sample Workflow
@@ -53,8 +56,9 @@ PowerWriter AT 的浏览器客户端。它使用 **Web Serial API** 直接连接
 - PowerWriter 端口过滤：优先按 `0D28:0204` 与 `0483:574E` 筛选，未知型号回退显示全部已授权串口
 - 固定日志栏：位于右侧内容区底部，按级别着色并自动滚动，始终显示当前操作结果
 - 浏览器能力检测和不支持浏览器引导
-- URL 深链：`?tab=<页面 id>` 直接打开指定页面（I2C 页为 `?tab=i2c`，目标校验值页为 `?tab=checksum`）；
-  `?demo=1` 使用内置模拟设备（演示/模拟模式只验证界面与协议流程，真实 I2C 总线行为与目标校验值读取需在支持扩展的真机上验证）
+- URL 深链：`?tab=<页面 id>` 直接打开指定页面；扩展子页为 `?tab=extensions&ext=i2c|checksum|barcode`，
+  旧链接 `?tab=i2c`、`?tab=checksum` 继续兼容；`?demo=1` 使用内置模拟设备
+  （演示/模拟模式只验证界面与协议流程，真实 I2C 总线行为与目标校验值读取需在支持扩展的真机上验证）
 
 ## 开发
 

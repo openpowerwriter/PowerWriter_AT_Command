@@ -586,7 +586,7 @@ button:disabled {
 .nav-button[data-tab="online"] { --nav-accent: var(--icon-green); }
 .nav-button[data-tab="offline"] { --nav-accent: var(--icon-orange); }
 .nav-button[data-tab="broadcast"] { --nav-accent: var(--icon-pink); }
-.nav-button[data-tab="i2c"] { --nav-accent: var(--info); }
+.nav-button[data-tab="extensions"] { --nav-accent: var(--info); }
 .nav-button[data-tab="workflow"] { --nav-accent: var(--icon-indigo); }
 
 .nav-icon {
@@ -693,6 +693,41 @@ button:disabled {
   gap: 10px;
   width: 100%;
   align-items: stretch;
+}
+
+.subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--control-bg);
+}
+
+.subtab {
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  padding: 8px 14px;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: 140ms ease;
+}
+
+.subtab:hover {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+
+.subtab.active {
+  color: var(--text);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-2-border);
 }
 
 .connection-bar {

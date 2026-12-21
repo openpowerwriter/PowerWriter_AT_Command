@@ -77,6 +77,7 @@ ORDER = [
     "factory-flash",
     "benchmark",
     "barcode-start",
+    "extension",
 ]
 
 CPP_HELP_TABLE = (
@@ -114,6 +115,8 @@ def c_file_header(filename: str, description: str) -> str:
 
 
 def command_help(command: str) -> str:
+    if command == "extension":
+        return cli.EXTENSION_HELP
     parser = cli.build_parser()
     if command == "":
         return parser.format_help()

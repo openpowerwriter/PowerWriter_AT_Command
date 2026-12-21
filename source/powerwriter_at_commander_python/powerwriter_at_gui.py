@@ -860,12 +860,17 @@ class PowerWriterGui:
             except tk.TclError:
                 pass
 
-        for tab_id in self.notebook.tabs():
-            source = self._tab_sources.get(tab_id)
-            if source is None:
-                source = self.notebook.tab(tab_id, "text")
-                self._tab_sources[tab_id] = source
-            self.notebook.tab(tab_id, text=self._t(source))
+        notebooks = [self.notebook]
+        extension_notebook = getattr(self, "extension_notebook", None)
+        if extension_notebook is not None:
+            notebooks.append(extension_notebook)
+        for notebook in notebooks:
+            for tab_id in notebook.tabs():
+                source = self._tab_sources.get(tab_id)
+                if source is None:
+                    source = notebook.tab(tab_id, "text")
+                    self._tab_sources[tab_id] = source
+                notebook.tab(tab_id, text=self._t(source))
 
         for combo, sources in self._i18n_combos:
             self._localize_combo(combo, sources)
@@ -1160,8 +1165,7 @@ class PowerWriterGui:
         self._build_target_tab()
         self._build_project_tab()
         self._build_broadcast_tab()
-        self._build_i2c_tab()
-        self._build_checksum_tab()
+        self._build_extensions_tab()
         self._build_demo_tab()
 
         self._i18n_combos = [
@@ -1512,8 +1516,24 @@ class PowerWriterGui:
         ttk.Button(switch, text="Switch", command=self._project_switch)\
             .grid(row=0, column=5)
 
+
+    def _build_extensions_tab(self) -> None:
+        tab = ttk.Frame(self.notebook, padding=6)
+        self.notebook.add(tab, text="Extensions")
+        tab.columnconfigure(0, weight=1)
+        tab.rowconfigure(0, weight=1)
+        self.extension_notebook = ttk.Notebook(tab)
+        self.extension_notebook.grid(row=0, column=0, sticky="nsew")
+        self._build_i2c_tab(self.extension_notebook)
+        self._build_checksum_tab(self.extension_notebook)
+        self._build_barcode_tab(self.extension_notebook)
+
+    def _build_barcode_tab(self, notebook) -> None:
+        tab = ttk.Frame(notebook, padding=12)
+        notebook.add(tab, text="Barcode Start")
+        tab.columnconfigure(0, weight=1)
         barcode = ttk.LabelFrame(tab, text="Start with Barcode", padding=8)
-        barcode.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        barcode.grid(row=0, column=0, sticky="ew")
         barcode.columnconfigure(0, weight=1)
 
         barcode_left = ttk.Frame(barcode)
@@ -1628,9 +1648,10 @@ class PowerWriterGui:
             tab, height=6, wrap="none", font=("Consolas", 9), state="disabled")
         self.broadcast_response.grid(row=4, column=0, sticky="nsew")
 
-    def _build_i2c_tab(self) -> None:
-        tab = ttk.Frame(self.notebook, padding=8)
-        self.notebook.add(tab, text="I2C Pass-through")
+    def _build_i2c_tab(self, notebook=None) -> None:
+        notebook = notebook or self.extension_notebook
+        tab = ttk.Frame(notebook, padding=8)
+        notebook.add(tab, text="I2C Pass-through")
         tab.columnconfigure(0, weight=1)
         tab.columnconfigure(1, weight=1)
         tab.rowconfigure(2, weight=1)
@@ -1783,9 +1804,10 @@ class PowerWriterGui:
                                 sticky="nsew", pady=(4, 0))
         self._update_i2c_write_data_info()
 
-    def _build_checksum_tab(self) -> None:
-        tab = ttk.Frame(self.notebook, padding=8)
-        self.notebook.add(tab, text="Target Checksum")
+    def _build_checksum_tab(self, notebook=None) -> None:
+        notebook = notebook or self.extension_notebook
+        tab = ttk.Frame(notebook, padding=8)
+        notebook.add(tab, text="Target Checksum")
         tab.columnconfigure(0, weight=1)
         tab.rowconfigure(2, weight=1)
 

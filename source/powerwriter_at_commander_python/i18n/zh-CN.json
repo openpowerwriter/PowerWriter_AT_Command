@@ -457,6 +457,8 @@
     "Target checksum read failed": "目标校验值读取失败",
     "Target checksum timeout must be 0..%d ms": "目标校验值超时必须为 0..%d ms",
     "Target checksum index must be 0..0x%X": "目标校验值 Index 必须为 0..0x%X",
-    "Reading...": "读取中..."
+    "Reading...": "读取中...",
+    "Extensions": "扩展",
+    "Barcode Start": "条码启动"
   }
 }

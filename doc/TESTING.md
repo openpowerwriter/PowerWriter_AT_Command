@@ -35,7 +35,7 @@ python -m unittest discover -s tests
 | `tests/test_i2c.py` | C 核心请求帧布局（36 字节请求头 / 9 个 uint32、`m_cmdSize = 36 + writeLength`、`m_index` 位于偏移 32，测试包含 `index=0x12345678` 等值）、参数校验、响应校验与错误码映射；设备侧 index 不透传（`test_index_is_device_side_only`：`0xFFFFFFFF`/`0x80000001` 传给设备模拟层但不进入 I2C 从机写/读数据流，总线字节与 index=0 一致）、Python 客户端 index 范围校验（`<0`/`>0xFFFFFFFF` 不发送任何帧）；标准 I2C 事务（单次/连续读写、1/2 字节访问地址前缀、原始读写、仅写访问地址前缀后直接读、地址探测、Repeated START 与 STOP+START）；7/10 位寻址；地址/访问地址/数据 NACK、超时、总线错误、仲裁丢失、不支持；畸形响应与未知状态；设备非 OK 响应携带部分读数据的 C bridge 语义；AES128-CBC 加密会话（含 256 字节全页）；`device_sim.py` 默认场景联调 |
 | `tools/renesas_i2c_sim.py` | 软件 I2C 总线 `VirtualI2cBus`（请求解析为 9 个 uint32 / 36 字节请求头，index 只记录到 trace 的配置项，不进入总线写/读字节；校验规则与设备固件要求一致并记录 START/写字节角色/Repeated START/STOP/读 ACK-NACK trace）、标准寄存器从机 `RegisterI2cSlave`、瑞萨 RRW30100 从机模拟（解锁 0x31=0x3E/0x32=0x59、字节模式 0x46=0x10、RAM 模式 0x46=0xE0 与 2048 字节分块边界、OTP 读 0x46=0x20、CRC 0x46=0xA0 → 0xA6/0xA4 与 0x52..0x55、OTP 16324 字节含 CRC32 + 19 字节 FUSE） |
 | `tools/device_sim.py` | 处理 501/502（参数错误也返回 502）；接收 `m_index` 并原样传给虚拟总线、记录于设备侧 trace 配置（不写入 I2C 从机数据）；默认场景启用 I2C 扩展并挂载 0x49 瑞萨从机，可通过场景 JSON 配置 `i2c.enabled`、`max_clock_khz`、`support_ten_bit`、`support_repeated_start`、`renesas` 与 `register_slaves` |
-| `tools/compare_cli.py` | 四端 CLI 对拍用例包含 `i2c-write` / `i2c-read` 的子命令与 C++ 扁平参数、成功/错误状态、帮助文本与加密会话场景；包含 `--index` / `-index` 成功用例（`i2c-write-index`、`i2c-read-index` 等）以及 index 越界错误用例（负值、`0x100000000`，校验消息 `I2C index must be 0..0xFFFFFFFF`） |
+| `tools/compare_cli.py` | 四端 CLI 对拍用例包含 `extension i2c-write` / `extension i2c-read` 扩展命令组、旧顶层子命令与 C++ 扁平参数、成功/错误状态、帮助文本与加密会话场景；包含 `--index` / `-index` 成功用例（`i2c-write-index`、`i2c-read-index` 等）以及 index 越界错误用例（负值、`0x100000000`，校验消息 `I2C index must be 0..0xFFFFFFFF`） |
 
 模拟器只建模数字协议与寄存器行为，不建模 OTP 高压/CC 供电、电气特性和真实时钟时序；
 设备固件真机验收场景与清单见 [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
@@ -61,11 +61,11 @@ python -m unittest discover -s tests
 
 | 测试/工具 | 覆盖内容 |
 | --- | --- |
-| `tests/test_target_checksum.py` | C 核心请求属性布局（固定 8 字节：`m_timeoutMs` 偏移 0、`m_index` 偏移 4，`m_cmdSize = 8`）、默认超时 3000 ms / 最大 120000 ms / index 0..0xFFFFFFFF 与越界本地拒绝、全部设备状态到错误码/状态映射（1/2/3/4/5）、旧固件 `ATCmdStatusError(43)` → 不支持、畸形响应（错误类型/长度/未知状态/线值 6）、状态文本、Python 客户端与 bridge、CLI/flat 输出与错误、AES128-CBC 加密会话、`device_sim.py` 联调；Web 端由 `tests/checksum.test.ts` 覆盖 |
+| `tests/test_target_checksum.py` | C 核心请求属性布局（固定 8 字节：`m_timeoutMs` 偏移 0、`m_index` 偏移 4，`m_cmdSize = 8`）、默认超时 3000 ms / 最大 120000 ms / index 0..0xFFFFFFFF 与越界本地拒绝、全部设备状态到错误码/状态映射（1/2/3/4/5）、旧固件 `ATCmdStatusError(43)` → 不支持、畸形响应（错误类型/长度/未知状态/线值 6）、状态文本、Python 客户端与 bridge、CLI/flat 输出与错误、`extension` 扩展命令集（`extension --help`、`extension target-checksum`、缺失/非法子命令）、AES128-CBC 加密会话、`device_sim.py` 联调；Web 端由 `tests/checksum.test.ts` 与 `tests/extensions.test.ts` 覆盖 |
 | `tools/device_sim.py` | 处理 503/504（格式非法也返回 504）；默认返回校验值 `0x12345678`；场景 JSON `checksum.enabled` / `value` / `status` / `delay_ms` 可模拟不支持、失败与超时；记录 `last_checksum_request`（`timeout_ms`、`index`）且不向目标发送 index |
 | `tools/test_sim.py` | 503/504 成功、默认超时/index、截断请求、超时参数越界、自定义校验值、index 记录、失败状态、未启用、超时状态 |
-| `tools/run_sim_cli_smoke.py` | Python CLI `target-checksum` 与扁平 `-target-checksum` 子进程联调（默认参数、`--timeout`/`--index`、越界错误） |
-| `tools/compare_cli.py` | 四端 CLI 对拍包含 `target-checksum` / `-target-checksum` 成功、参数错误、设备失败状态、帮助文本与加密会话 |
+| `tools/run_sim_cli_smoke.py` | Python CLI `extension target-checksum`、旧写法 `target-checksum` 与扁平 `-target-checksum` 子进程联调（`extension --help`、扩展子命令 I2C 读写、默认参数、`--timeout`/`--index`、越界错误） |
+| `tools/compare_cli.py` | 四端 CLI 对拍包含 `extension target-checksum`、旧写法 `target-checksum` / `-target-checksum` 成功、参数错误、扩展子命令缺失/非法、设备失败状态、帮助文本与加密会话 |
 
 设备固件真机验收场景与清单见 [目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
 
@@ -116,12 +116,12 @@ I2C 场景示例（在默认瑞萨从机 0x49 之外添加标准寄存器从机 
 ```bash
 python tools/device_sim.py --listen 127.0.0.1:19000 --scenario i2c_scenario.json
 python powerwriter_at_cli.py --port tcp://127.0.0.1:19000 \
-  i2c-write --slave 0x50 --access-address 0x10 --data DEADBEEF
+  extension i2c-write --slave 0x50 --access-address 0x10 --data DEADBEEF
 python powerwriter_at_cli.py --port tcp://127.0.0.1:19000 \
-  i2c-read --slave 0x50 --access-address 0x10 --length 4
+  extension i2c-read --slave 0x50 --access-address 0x10 --length 4
 # 带设备侧索引（仅记录在模拟器 trace/config 中，不进入 I2C 从机写数据流）
 python powerwriter_at_cli.py --port tcp://127.0.0.1:19000 \
-  i2c-write --slave 0x50 --access-address 0x10 --data DEADBEEF --index 2
+  extension i2c-write --slave 0x50 --access-address 0x10 --data DEADBEEF --index 2
 ```
 
 自检：
@@ -145,9 +145,11 @@ python tools/compare_cli.py --candidate <C++ 或 C# 可执行文件>
 ```
 
 对拍用例覆盖：在线读写擦除、OptionByte、复位、广播、工程加载/禁用/切换、
-离线启动/状态、条码启动、`config-set`、`set-baud`、工厂测试、`benchmark`
-（安全与破坏性）、`i2c-write`/`i2c-read`（子命令与扁平参数、成功与 NACK/参数错误等状态、
-`--no-repeated-start`、10 位地址、`--index`/`-index` 成功与越界校验、读输出文件）、帮助文本、版本、
+离线启动/状态、条码启动与 `extension offline-start-with-barcode`/`extension barcode-start`、
+`config-set`、`set-baud`、工厂测试、`benchmark`
+（安全与破坏性）、`extension i2c-write`/`extension i2c-read` 与旧写法（成功与 NACK/参数错误等状态、
+`--no-repeated-start`、10 位地址、`--index`/`-index` 成功与越界校验、读输出文件）、
+`extension` 命令组帮助与错误、帮助文本、版本、
 参数错误，以及错误注入与加密会话
 （默认密钥、自定义密钥、错误密钥）。
 

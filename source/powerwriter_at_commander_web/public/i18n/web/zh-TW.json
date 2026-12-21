@@ -217,6 +217,8 @@
     "Target checksum read failed": "目標校驗值讀取失敗",
     "Checksum result": "校驗值結果",
     "Checksum value": "校驗值",
-    "4-byte value (little-endian)": "4 位元組值（小端序）"
+    "4-byte value (little-endian)": "4 位元組值（小端序）",
+    "Extensions": "擴充",
+    "Barcode Start": "條碼啟動"
   }
 }

@@ -207,6 +207,25 @@ def main():
           ["target-checksum", "--index", "0x100000000"],
           {1}, ["Target checksum index must be 0..0xFFFFFFFF"])
 
+    check("extension-help",
+          ["extension", "--help"],
+          {0}, ["Extension commands", "i2c-write", "target-checksum",
+                "offline-start-with-barcode"])
+    check("extension-i2c-write",
+          ["extension", "i2c-write", "--slave", "0x49", "--access-address", "0x10",
+           "--access-address-length", "1", "--data", "5A"],
+          {0}, ["I2C write complete", "data=1 byte(s)"])
+    check("extension-i2c-read",
+          ["extension", "i2c-read", "--slave", "0x49", "--access-address", "0x10",
+           "--access-address-length", "1", "--length", "1"],
+          {0}, ["00000000  5A"])
+    check("extension-target-checksum-options",
+          ["extension", "target-checksum", "--timeout", "4500", "--index", "0x2A"],
+          {0}, ["Target checksum complete: 0x12345678, timeout=4500 ms, index=42"])
+    check("extension-target-checksum-invalid",
+          ["extension", "target-checksum", "--timeout", "120001"],
+          {1}, ["Target checksum timeout must be 0..120000 ms"])
+
     server.stop()
     test_bin.unlink(missing_ok=True)
     i2c_out.unlink(missing_ok=True)

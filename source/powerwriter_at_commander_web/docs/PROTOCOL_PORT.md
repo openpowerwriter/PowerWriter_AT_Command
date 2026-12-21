@@ -108,7 +108,7 @@ Device status mapping in the host: 0→`ATErrorNone`(0), 1→100, 2→101, 3→1
 host wait timeout is 5000 ms + effective bus timeout. A device that does not implement 501 replies
 `ATCmdStatusError(ATErrorCmd=43)`, which maps to NotSupported with `ATErrorCmd`(43).
 
-The web UI exposes this as the **I2C** sidebar tab (`?tab=i2c` deep link): a warning banner, shared
+The web UI exposes this as the **Extensions → I2C Pass-through** sub-tab (`?tab=extensions&ext=i2c`; the legacy `?tab=i2c` deep link remains an alias): a warning banner, shared
 parameters (slave address, 10-bit, access address, access address length, clock kHz, timeout ms, device-side
 index, Repeated START), hex write-data input / sliding read-only write buffer (256-byte pages with address/hex/ASCII) /
 binary file load / optional write length / Write, read length / Read, hex dump buffer (address/hex/ASCII), and save
@@ -170,7 +170,7 @@ index > 0xFFFFFFFF with `PowerWriterTargetChecksumError` (`ATErrorTargetChecksum
 before sending. Out-of-range request fields and truncated/oversized responses are rejected as
 `ATErrorPacket` (or the target checksum error for local validation).
 
-The web UI exposes this as the **Target Checksum** sidebar tab (`?tab=checksum` deep link): a warning
+The web UI exposes this as the **Extensions → Target Checksum** sub-tab (`?tab=extensions&ext=checksum`; the legacy `?tab=checksum` deep link remains an alias): a warning
 banner, Timeout (ms) default 3000 (0..120000, 0 selects the device default), Index default 0
 (0..0xFFFFFFFF, decimal or `0x` hex, passed to PowerWriter firmware only), a **Read Target Checksum**
 button, and a result card showing the checksum as 8 uppercase hex digits (`0xXXXXXXXX`) and its
@@ -197,6 +197,7 @@ frame examples and test guidance are in
 transfers (plaintext and encrypted), Renesas OTP flows, and checks that the device-side index is traced
 but never forwarded to simulated slaves. `tests/i2cPanel.test.ts` smoke-tests the I2C page rendering and verifies
 256-byte page splitting and sequential paged writes with shared I2C parameters.
+`tests/extensions.test.ts` covers the Extensions category sub-tabs (I2C Pass-through, Target Checksum, Barcode Start), deep-link aliases (`?tab=i2c`, `?tab=checksum`, `?tab=extensions&ext=...`), the removal of barcode start from the Offline Programming panel, and zh-CN localization.
 `tests/checksum.test.ts` covers the 503/504 fixed 8-byte request/response codecs, default/max
 timeout and index validation, status/error mapping (including old firmware `ATErrorCmd` and malformed
 responses), mock-device transfers (plaintext and encrypted), and the Target Checksum panel render,

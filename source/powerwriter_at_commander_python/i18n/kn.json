@@ -457,6 +457,8 @@
     "Target checksum read failed": "Target checksum read failed",
     "Target checksum timeout must be 0..%d ms": "Target checksum timeout must be 0..%d ms",
     "Target checksum index must be 0..0x%X": "Target checksum index must be 0..0x%X",
-    "Reading...": "Reading..."
+    "Reading...": "Reading...",
+    "Extensions": "Extensions",
+    "Barcode Start": "Barcode Start"
   }
 }

@@ -460,6 +460,13 @@ namespace PowerWriterAT.Cli
             "project-load", "project-disable", "offline-start",
             "offline-start-with-barcode", "barcode-start", "offline-status",
             "project-switch", "broadcast", "factory-sram", "factory-flash", "benchmark",
+            "extension",
+        };
+
+        private static readonly string[] ExtensionCommands =
+        {
+            "i2c-write", "i2c-read", "target-checksum",
+            "offline-start-with-barcode", "barcode-start",
         };
 
         /// <summary>Translate embedded newlines to the platform convention.</summary>
@@ -1758,6 +1765,29 @@ namespace PowerWriterAT.Cli
             {
                 Console.Write(HelpTexts.CppHelp);
                 return 0;
+            }
+            if (command == "extension")
+            {
+                if (index >= tokens.Count)
+                {
+                    return ArgumentError("extension",
+                        "the following arguments are required: <extension-command>");
+                }
+                string subcommand = tokens[index];
+                if (subcommand is "-h" or "--help")
+                {
+                    Console.Write(HelpTexts.Commands["extension"]);
+                    return 0;
+                }
+                if (!ExtensionCommands.Contains(subcommand))
+                {
+                    string choices = string.Join(", ",
+                        ExtensionCommands.Select(choice => "'" + choice + "'"));
+                    return ArgumentError("extension",
+                        $"argument <extension-command>: invalid choice: '{subcommand}' (choose from {choices})");
+                }
+                command = subcommand;
+                index++;
             }
             var spec = CommandSpecFor(command);
             if (spec == null)

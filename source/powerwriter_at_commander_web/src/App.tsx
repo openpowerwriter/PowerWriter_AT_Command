@@ -9,27 +9,14 @@ import { DeviceConfigPanel, DeviceInfoPanel } from "./components/DevicePanels";
 import { OnlinePanel } from "./components/OnlinePanel";
 import { OfflinePanel } from "./components/OfflinePanel";
 import { BroadcastPanel } from "./components/BroadcastPanel";
-import { I2CPanel } from "./components/I2CPanel";
-import { TargetChecksumPanel } from "./components/TargetChecksumPanel";
+import { ExtensionsPanel } from "./components/ExtensionsPanel";
 import { WorkflowPanel } from "./components/WorkflowPanel";
 import { LogPanel } from "./components/LogPanel";
 import { SidebarResources } from "./components/Resources";
 import { NavIcon } from "./components/NavIcons";
 import { Button, Modal } from "./components/Common";
 import { Select } from "./components/Select";
-
-const tabs = [
-  { id: "info", label: "Device Info", icon: "device-info" },
-  { id: "config", label: "Device Config", icon: "device-config" },
-  { id: "online", label: "Online Operations", icon: "online-operations" },
-  { id: "offline", label: "Offline Programming", icon: "offline-programming" },
-  { id: "broadcast", label: "Broadcast", icon: "broadcast" },
-  { id: "i2c", label: "I2C Pass-through", icon: "i2c" },
-  { id: "checksum", label: "Target Checksum", icon: "checksum" },
-  { id: "workflow", label: "Sample Workflow", icon: "sample-workflow" },
-] as const;
-
-type TabId = (typeof tabs)[number]["id"];
+import { resolveInitialTab, tabs, type ExtensionTabId, type TabId } from "./tabs";
 
 export default function App() {
   const { t, language, setLanguage } = useI18n();
@@ -37,10 +24,9 @@ export default function App() {
   const writer = usePowerWriter();
   const support = useMemo(() => detectBrowserSupport(), []);
   const compactLayout = useMediaQuery("(max-width: 980px)");
-  const requestedTab = new URLSearchParams(location.search).get("tab");
-  const [tab, setTab] = useState<TabId>(
-    tabs.some((item) => item.id === requestedTab) ? requestedTab as TabId : "info",
-  );
+  const [initialTab] = useState(() => resolveInitialTab(location.search));
+  const [tab, setTab] = useState<TabId>(initialTab.tab);
+  const [extensionTab, setExtensionTab] = useState<ExtensionTabId>(initialTab.extensionTab);
   const [copied, setCopied] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const demoStarted = useRef(false);
@@ -146,8 +132,13 @@ export default function App() {
                   {tab === "online" && <OnlinePanel writer={writer} />}
                   {tab === "offline" && <OfflinePanel writer={writer} />}
                   {tab === "broadcast" && <BroadcastPanel writer={writer} />}
-                  {tab === "i2c" && <I2CPanel writer={writer} />}
-                  {tab === "checksum" && <TargetChecksumPanel writer={writer} />}
+                  {tab === "extensions" && (
+                    <ExtensionsPanel
+                      writer={writer}
+                      activeTab={extensionTab}
+                      onTabChange={setExtensionTab}
+                    />
+                  )}
                   {tab === "workflow" && <WorkflowPanel writer={writer} />}
                 </div>
               </div>

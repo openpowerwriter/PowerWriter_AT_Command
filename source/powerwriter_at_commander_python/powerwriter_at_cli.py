@@ -25,10 +25,10 @@ Examples:
     python powerwriter_at_cli.py --port COM3 connect
     python powerwriter_at_cli.py --port COM3 read 0x08000000 256
     python powerwriter_at_cli.py --port COM3 write 0x08000000 app.bin -y
-    python powerwriter_at_cli.py --port COM3 offline-start-with-barcode \
+    python powerwriter_at_cli.py --port COM3 extension offline-start-with-barcode \
         --code 1234567890 --type string-little --program with-offline \
         --address 0x08001000 -y
-    python powerwriter_at_cli.py --port COM3 offline-start-with-barcode \
+    python powerwriter_at_cli.py --port COM3 extension offline-start-with-barcode \
         --image qr.png --type string-little --program with-offline \
         --address 0x08001000 -y
 """
@@ -128,6 +128,45 @@ TARGET_CHECKSUM_DESCRIPTION = (
     "The operation timeout defaults to 3000 ms and may be set up to 120000 ms.\n"
     "\n" + TARGET_CHECKSUM_EXTENSION_NOTICE
 )
+
+EXTENSION_SUBCOMMANDS = (
+    ("i2c-write", "Write data to an I2C slave (extension command)"),
+    ("i2c-read", "Read data from an I2C slave (extension command)"),
+    ("target-checksum", "Read the target checksum (extension command)"),
+    ("offline-start-with-barcode",
+     "Start offline programming with a barcode value or QR/barcode image"),
+    ("barcode-start", "Alias of offline-start-with-barcode"),
+)
+EXTENSION_COMMAND_NAMES = tuple(name for name, _help in EXTENSION_SUBCOMMANDS)
+EXTENSION_TOP_SECTION = """Extension commands (chip-specific / custom firmware support):
+  extension i2c-write         Write data to an I2C slave (extension command)
+  extension i2c-read          Read data from an I2C slave (extension command)
+  extension target-checksum   Read the target checksum (extension command)
+  extension offline-start-with-barcode (alias: barcode-start)
+                              Start offline programming with a barcode value or QR/barcode image
+
+Legacy top-level extension commands (i2c-write, i2c-read, target-checksum,
+offline-start-with-barcode, barcode-start) remain accepted for compatibility."""
+
+EXTENSION_HELP = """usage: powerwriter_at_commander extension [-h] <extension-command> ...
+
+Extension commands (chip-specific / custom firmware support):
+  i2c-write                   Write data to an I2C slave (extension command)
+  i2c-read                    Read data from an I2C slave (extension command)
+  target-checksum             Read the target checksum (extension command)
+  offline-start-with-barcode  Start offline programming with a barcode value or QR/barcode image
+  barcode-start               Alias of offline-start-with-barcode
+
+Run `powerwriter_at_commander extension <extension-command> --help` for
+command-specific options. Legacy top-level command forms remain accepted for
+compatibility, and the C++ style flat flags (-i2c-write, -i2c-read,
+-target-checksum, -barcode-start) also remain supported.
+
+I2C pass-through warning:
+""" + I2C_EXTENSION_NOTICE + """
+
+Target checksum warning:
+""" + TARGET_CHECKSUM_EXTENSION_NOTICE + "\n"
 
 
 # ---------------------------------------------------------------------------
@@ -936,14 +975,6 @@ Commands:
                        Sector erase
   -write -addr ADDR -f FILE
                        Write target memory (only .bin is supported currently)
-  -i2c-write -slave ADDR [-access-address ADDR] [-access-address-length N] [-tenbit]
-            [-data HEX | -f FILE] [-len N] [-clock KHZ] [-t MS] [-index N]
-                       Write to an I2C slave (extension command, chip-specific)
-  -i2c-read -slave ADDR -s LENGTH [-access-address ADDR] [-access-address-length N] [-tenbit]
-            [-no-rs] [-clock KHZ] [-t MS] [-index N] [-o FILE]
-                       Read from an I2C slave (extension command, chip-specific)
-  -target-checksum [-t MS] [-index N]
-                       Read the target chip 4-byte checksum value (extension command, chip-specific)
   -read-ob             Read the target OptionByte
   -write-vob -t MS     Write the vendor default OptionByte
   -write-uob -t MS     Write the user OptionByte
@@ -955,14 +986,28 @@ Commands:
                        Switch offline project (1=reload)
   -prj-dis             Disable offline project
   -start               Start offline programming
-  -barcode-start -code CODE | -image FILE -addr ADDR [-barcode-type TYPE] [-program MODE] [-align] [-align-to N] [-padding N]
-                       Start offline programming with a barcode
   -offline-status      Query offline programming status once
   -factory-sram-fw -t MS
   -factory-flash-fw -t MS
   -bcst -data TEXT | -f FILE -dir usbtouart|uarttousb [-kf true|false] [-wtrsp true|false] [-t MS]
   -sleep -t MS         Host wait
   -scan                Scan for PowerWriter devices
+
+Extension commands (chip-specific / custom firmware support):
+  Grouped subcommand form (preferred):
+    extension i2c-write ...             Write to an I2C slave
+    extension i2c-read ...              Read from an I2C slave
+    extension target-checksum ...       Read the target chip 4-byte checksum value
+    extension offline-start-with-barcode ... (alias: barcode-start)
+                                        Start offline programming with a barcode
+  Legacy flat flags (still accepted for compatibility):
+    -i2c-write -slave ADDR [-access-address ADDR] [-access-address-length N] [-tenbit]
+               [-data HEX | -f FILE] [-len N] [-clock KHZ] [-t MS] [-index N]
+    -i2c-read -slave ADDR -s LENGTH [-access-address ADDR] [-access-address-length N] [-tenbit]
+              [-no-rs] [-clock KHZ] [-t MS] [-index N] [-o FILE]
+    -target-checksum [-t MS] [-index N]
+    -barcode-start -code CODE | -image FILE -addr ADDR [-barcode-type TYPE] [-program MODE]
+                   [-align] [-align-to N] [-padding N]
 
 Arguments:
   -f FILE   file                  -pwd PWD  project password
@@ -1030,12 +1075,15 @@ Examples:
   powerwriter_at_commander -write -addr 0x08000000 -f app.bin
   powerwriter_at_commander -prj-ld -f stm32f071.pkg
   powerwriter_at_commander -start
-  powerwriter_at_commander -barcode-start -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
-  powerwriter_at_commander -barcode-start -image qr.png -addr 0x08001000 -y
   powerwriter_at_commander -offline-status
+  powerwriter_at_commander extension i2c-write -slave 0x49 -access-address 0x10 -data "A5 5A 3C"
+  powerwriter_at_commander extension i2c-read -slave 0x49 -access-address 0x10 -s 3
+  powerwriter_at_commander extension target-checksum -t 3000 -index 0
+  powerwriter_at_commander extension offline-start-with-barcode -code 1234567890 -barcode-type string-little -program with-offline -addr 0x08001000
+  # Legacy flat flags remain accepted:
   powerwriter_at_commander -i2c-write -slave 0x49 -access-address 0x10 -data "A5 5A 3C"
-  powerwriter_at_commander -i2c-read -slave 0x49 -access-address 0x10 -s 3
   powerwriter_at_commander -target-checksum -t 3000 -index 0
+  powerwriter_at_commander -barcode-start -image qr.png -addr 0x08001000 -y
 
 Note: the original subcommands (info, read, write, etc.) are still available.
 """).strip()
@@ -1530,6 +1578,24 @@ class _PowerWriterTopHelpFormatter(argparse.RawDescriptionHelpFormatter):
         super().__init__(prog, width=80)
 
 
+class _PowerWriterTopParser(argparse.ArgumentParser):
+    """Top-level parser that prints extension commands as a separate group."""
+
+    extension_section = ""
+
+    def format_help(self):
+        text = super().format_help()
+        if self.extension_section:
+            marker = "\n\noptions:\n"
+            if marker in text:
+                text = text.replace(
+                    marker,
+                    "\n\n" + self.extension_section + "\n\noptions:\n",
+                    1,
+                )
+        return text
+
+
 class _PowerWriterCommandHelpFormatter(argparse.HelpFormatter):
     """Keep subcommand help at a fixed width across terminal sizes."""
 
@@ -1559,16 +1625,18 @@ def _stabilize_help(parser: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _PowerWriterTopParser(
         prog="powerwriter_at_commander",
         description="PowerWriter AT Commander command-line edition (built on the PowerWriter AT protocol core)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="C++ CLI style is also supported: -info, -read -addr ... -s ..., -prj-ld -f ...; "
-               "run `-help` for details. In subcommand mode, destructive operations require --yes. "
-               "Barcode examples: offline-start-with-barcode --code 1234567890 "
-               "--address 0x08001000 -y; offline-start-with-barcode "
-               "--image qr.png --address 0x08001000 -y.",
+        epilog="Extension commands are grouped under `extension` (for example "
+               "`extension i2c-write ...`, `extension target-checksum ...`, "
+               "`extension offline-start-with-barcode ...`); legacy top-level forms are "
+               "still accepted. C++ CLI style is also supported: -info, -read -addr ... -s ..., "
+               "-prj-ld -f ...; run `-help` for details. In subcommand mode, destructive "
+               "operations require --yes.",
     )
+    parser.extension_section = EXTENSION_TOP_SECTION
     parser.add_argument("-V", "--version", action="version",
                         version="PowerWriter AT Commander %s" % __version__)
     # Global connection options: allowed before the subcommand.
@@ -1901,6 +1969,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--project-name", help="Project name to load into the writer")
     p.set_defaults(func=cmd_benchmark)
 
+    # The extension group is handled before argparse by
+    # _handle_extension_argv; register a placeholder so it appears in the
+    # invalid-command choice list, then hide it and the legacy extension
+    # commands from the standard command listing (they are printed in the
+    # separate extension section).
+    p = sub.add_parser(
+        "extension",
+        help="Extension commands (chip-specific / custom firmware support)")
+    p.set_defaults(func=lambda _args: 0)
+
+    hidden = set(EXTENSION_COMMAND_NAMES) | {"extension"}
+    sub._choices_actions[:] = [
+        action for action in sub._choices_actions
+        if action.dest not in hidden
+    ]
+
     _stabilize_help(parser)
     return parser
 
@@ -1940,6 +2024,55 @@ def _rewrite_empty_flag_assignment(parser: argparse.ArgumentParser,
     return rewritten
 
 
+def _extension_usage_line() -> str:
+    return EXTENSION_HELP.splitlines()[0]
+
+
+def _handle_extension_argv(argv):
+    """Rewrite ``extension <command>`` to the legacy command parser.
+
+    Returns ``(rewritten_argv, exit_code)``. When ``exit_code`` is not None
+    the command has already been handled (help or argument error).
+    """
+    index = 0
+    while index < len(argv):
+        token = argv[index]
+        if token in ("--port", "--baud", "--encrypt-key", "--encrypt-iv"):
+            index += 2
+            continue
+        if (token.startswith("--port=") or token.startswith("--baud=")
+                or token.startswith("--encrypt-key=")
+                or token.startswith("--encrypt-iv=")):
+            index += 1
+            continue
+        if token in ("--encrypt", "--debug", "--quiet", "-enable_debug"):
+            index += 1
+            continue
+        break
+    if index >= len(argv) or argv[index] != "extension":
+        return list(argv), None
+
+    rest = argv[index + 1:]
+    if not rest:
+        print(_extension_usage_line(), file=sys.stderr)
+        print("powerwriter_at_commander extension: error: the following "
+              "arguments are required: <extension-command>", file=sys.stderr)
+        return list(argv), 2
+    subcommand = rest[0]
+    if subcommand in ("-h", "--help"):
+        sys.stdout.write(EXTENSION_HELP)
+        return list(argv), 0
+    if subcommand not in EXTENSION_COMMAND_NAMES:
+        print(_extension_usage_line(), file=sys.stderr)
+        choices = ", ".join("'%s'" % name for name in EXTENSION_COMMAND_NAMES)
+        print("powerwriter_at_commander extension: error: argument "
+              "<extension-command>: invalid choice: '%s' (choose from %s)"
+              % (subcommand, choices), file=sys.stderr)
+        return list(argv), 2
+    rewritten = list(argv[:index]) + [subcommand] + list(rest[1:])
+    return rewritten, None
+
+
 def main(argv=None) -> int:
     # Use UTF-8 explicitly: a frozen Windows EXE may otherwise fall back to
     # the legacy ANSI code page and garble Chinese output.
@@ -1950,6 +2083,9 @@ def main(argv=None) -> int:
             pass
 
     raw = list(sys.argv[1:] if argv is None else argv)
+    raw, extension_exit = _handle_extension_argv(raw)
+    if extension_exit is not None:
+        return extension_exit
     if _first_is_cpp(raw):
         try:
             return run_cpp_style(raw)

@@ -3103,8 +3103,23 @@ static const char* const g_powerwriter_command_choices[] = {
     "ob-write-vendor", "ob-write-user", "reset", "project-info", "project-load",
     "project-disable", "offline-start", "offline-start-with-barcode",
     "barcode-start", "offline-status", "project-switch", "broadcast",
-    "factory-sram", "factory-flash", "benchmark", nullptr,
+    "factory-sram", "factory-flash", "benchmark", "extension", nullptr,
 };
+
+static const char* const g_powerwriter_extension_commands[] = {
+    "i2c-write", "i2c-read", "target-checksum",
+    "offline-start-with-barcode", "barcode-start", nullptr,
+};
+
+static bool powerwriter_is_extension_command(const std::string& name)
+{
+    for (size_t index = 0; g_powerwriter_extension_commands[index]; ++index) {
+        if (name == g_powerwriter_extension_commands[index]) {
+            return true;
+        }
+    }
+    return false;
+}
 
 static const PowerWriterCommandSpec* powerwriter_command_spec(const std::string& name)
 {
@@ -5401,6 +5416,36 @@ static int powerwriter_parse_arguments(const std::vector<std::string>& tokens,
     if (command == "help") {
         printf("%s", g_powerwriter_cpp_help);
         return 0;
+    }
+    if (command == "extension") {
+        if (index >= tokens.size()) {
+            return powerwriter_argument_error(
+                "extension",
+                "the following arguments are required: <extension-command>");
+        }
+        const std::string& subcommand = tokens[index];
+        if (subcommand == "-h" || subcommand == "--help") {
+            printf("%s", powerwriter_help_text("extension").c_str());
+            return 0;
+        }
+        if (!powerwriter_is_extension_command(subcommand)) {
+            std::string choices;
+            for (size_t choice = 0; g_powerwriter_extension_commands[choice];
+                 ++choice) {
+                if (choice) {
+                    choices += ", ";
+                }
+                choices += "'";
+                choices += g_powerwriter_extension_commands[choice];
+                choices += "'";
+            }
+            return powerwriter_argument_error(
+                "extension",
+                "argument <extension-command>: invalid choice: '" + subcommand +
+                    "' (choose from " + choices + ")");
+        }
+        command = subcommand;
+        ++index;
     }
     const PowerWriterCommandSpec* spec = powerwriter_command_spec(command);
     if (!spec) {

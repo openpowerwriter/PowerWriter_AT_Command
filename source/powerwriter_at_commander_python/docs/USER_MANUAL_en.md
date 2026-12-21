@@ -15,17 +15,23 @@
 ## 1. Overview
 
 - **CLI**: subcommand style and C++-style flat flags covering information, configuration,
-  online read/write/erase, OptionByte, reset, offline projects, barcode start, broadcast,
-  factory tests and the sample workflow.
+  online read/write/erase, OptionByte, reset, offline projects, broadcast, factory tests and the
+  sample workflow; extension commands are grouped under the `extension` command set.
 - **GUI**: device information, configuration, online operations, offline programming,
-  I2C read/write, target checksum (Target Checksum), broadcast, sample workflow and logs.
-- **I2C pass-through (extension command)**: the `i2c-write` / `i2c-read` CLI commands and the
-  GUI **I2C** page provide standard I2C read/write pass-through. Only specific chips/devices
-  and firmware support it; confirm with technical support before use.
-- **Target checksum (extension command)**: the `target-checksum` / `-target-checksum` CLI
-  commands and the GUI **Target Checksum** page read the target chip's 4-byte checksum value,
-  with an adjustable timeout (default 3000 ms, max 120000 ms) and a device-side Index. Only
-  specific chips/devices and firmware support it; confirm with technical support before use.
+  **Extensions** (sub-tabs: I2C Pass-through, Target Checksum, Barcode Start), broadcast, sample
+  workflow and logs.
+- **I2C pass-through (extension command)**: the `extension i2c-write` / `extension i2c-read` CLI
+  commands (legacy `i2c-write` / `i2c-read` remain accepted) and the GUI **Extensions → I2C Pass-through**
+  page provide standard I2C read/write pass-through. Only specific chips/devices and firmware support
+  it; confirm with technical support before use.
+- **Target checksum (extension command)**: the `extension target-checksum` CLI command (legacy
+  `target-checksum` / `-target-checksum` remain accepted) and the GUI **Extensions → Target Checksum**
+  page read the target chip's 4-byte checksum value, with an adjustable timeout (default 3000 ms,
+  max 120000 ms) and a device-side Index. Only specific chips/devices and firmware support it;
+  confirm with technical support before use.
+- **Barcode start (extension scenario)**: the `extension offline-start-with-barcode` CLI command
+  (alias `extension barcode-start`; legacy forms remain accepted) and the GUI **Extensions → Barcode
+  Start** sub-tab start offline programming with a barcode.
 - **Protocol core**: framing, CRC32, AES128-CBC, timeouts and response validation are
   implemented once in the C core.
 - **Encrypted sessions**: `--encrypt` with optional key/IV.
@@ -110,12 +116,11 @@ devices cause a prompt and exit code 2.
 | --- | --- |
 | System | `list`, `doctor`, `about`, `guide`, `info`, `config-get`, `config-set`, `set-baud` |
 | Online | `connect`, `status`, `id`, `read`, `write`, `write-prepare`, `erase`, `erase-sector`, `ob-read`, `ob-write-vendor`, `ob-write-user`, `reset` |
-| Offline | `project-info`, `project-load`, `project-disable`, `offline-start`, `offline-start-with-barcode` (alias `barcode-start`), `offline-status`, `project-switch` |
+| Offline | `project-info`, `project-load`, `project-disable`, `offline-start`, `offline-status`, `project-switch` |
 | Other | `broadcast`, `factory-sram`, `factory-flash`, `benchmark` |
-| I2C extension | `i2c-write`, `i2c-read` (only specific chips/devices; see section 4.9) |
-| Target checksum extension | `target-checksum` (only specific chips/devices; see section 4.10) |
+| Extension command set | `extension i2c-write`, `extension i2c-read` (see section 4.9), `extension target-checksum` (see section 4.10), `extension offline-start-with-barcode` (alias `extension barcode-start`); only for specific chips/devices or extension scenarios |
 
-See [CLI Reference](../../../doc/CLI_REFERENCE.md) for the complete parameter contract.
+See [CLI Reference](../../../doc/CLI_REFERENCE.md) for the complete parameter contract. Legacy top-level commands `i2c-write`, `i2c-read`, `target-checksum`, `offline-start-with-barcode`, `barcode-start` and the C++ flat flags remain accepted as compatibility aliases; `extension --help` lists the extension group and its warnings separately.
 
 Common examples:
 
@@ -139,11 +144,13 @@ python powerwriter_at_cli.py --port COM23 project-load project.pkg -y
 python powerwriter_at_cli.py --port COM23 project-info
 python powerwriter_at_cli.py --port COM23 offline-start -y
 python powerwriter_at_cli.py --port COM23 offline-status
-python powerwriter_at_cli.py --port COM23 barcode-start \
+python powerwriter_at_cli.py --port COM23 extension offline-start-with-barcode \
   --code 1234567890 --address 0x08001000 -y
 ```
 
 ### 4.5 C++-style flat flags
+
+Legacy flat flags remain available for migration; for extension commands the flat flags `-i2c-write`, `-i2c-read`, `-target-checksum`, `-barcode-start` remain compatible, while new scripts should use `extension ...`:
 
 ```bash
 python powerwriter_at_cli.py --port COM23 -info
@@ -197,7 +204,9 @@ python powerwriter_at_cli.py --port COM23 -setcfg -f config.json
 > [!WARNING]
 > Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
-`i2c-write` and `i2c-read` send one standard I2C transaction through the device extension command
+Extension commands are grouped under the `extension` command set: `extension i2c-write`, `extension i2c-read`, `extension target-checksum`, and `extension offline-start-with-barcode` (alias `extension barcode-start`); run `extension --help` for the extension command list. Legacy top-level forms and C++ flat flags remain accepted as compatibility aliases.
+
+`extension i2c-write` and `extension i2c-read` (legacy `i2c-write` / `i2c-read` remain accepted) send one standard I2C transaction through the device extension command
 `ATCmdI2cTransfer` (501): 7/10-bit addressing, 0..4 access-address prefix bytes, up to 256 write or read bytes,
 Repeated START or STOP+START. Devices/firmware without the extension report NotSupported.
 See the [CLI Reference](../../../doc/CLI_REFERENCE.md) for the full contract and the
@@ -231,36 +240,36 @@ and are not sent.
 
 ```bash
 # Single-byte write, continuous write, single/continuous read
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address 0x10 --data A5
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 \
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x50 --access-address 0x10 --data A5
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x50 \
   --access-address 0x1234 --access-address-length 2 --data DEADBEEF
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address 0x10 --length 4
+python powerwriter_at_cli.py --port COM23 extension i2c-read --slave 0x50 --access-address 0x10 --length 4
 
 # Access-address-only write (no data), then direct read reusing the pointer; address probe
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address 0x10
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address-length 0 --length 4
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address-length 0
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x50 --access-address 0x10
+python powerwriter_at_cli.py --port COM23 extension i2c-read --slave 0x50 --access-address-length 0 --length 4
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x50 --access-address-length 0
 
 # Direct raw write/read (no access-address prefix)
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address-length 0 --data 0102
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address-length 0 --length 8
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x50 --access-address-length 0 --data 0102
+python powerwriter_at_cli.py --port COM23 extension i2c-read --slave 0x50 --access-address-length 0 --length 8
 
 # Repeated START versus STOP + START
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address 0x10 --length 4
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address 0x10 --length 4 --no-repeated-start
+python powerwriter_at_cli.py --port COM23 extension i2c-read --slave 0x50 --access-address 0x10 --length 4
+python powerwriter_at_cli.py --port COM23 extension i2c-read --slave 0x50 --access-address 0x10 --length 4 --no-repeated-start
 
 # 10-bit address
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x2A5 --ten-bit --data 01
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x2A5 --ten-bit --data 01
 
 # Write the first 16 bytes of a binary file; save read data to a file
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address 0x20 \
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x50 --access-address 0x20 \
   -f payload.bin --length 16 --clock 400 --timeout 2000
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address 0x20 --length 16 -o readback.bin
+python powerwriter_at_cli.py --port COM23 extension i2c-read --slave 0x50 --access-address 0x20 --length 16 -o readback.bin
 
 # Device-side auxiliary index (for example channel 2 on a one-to-many programmer; passed to the device only)
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address 0x10 --data A5 --index 2
-python powerwriter_at_cli.py --port COM23 i2c-read --slave 0x50 --access-address 0x10 --length 4 --index 2
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-address 0x10 --data A5 -index 0xFFFFFFFF
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x50 --access-address 0x10 --data A5 --index 2
+python powerwriter_at_cli.py --port COM23 extension i2c-read --slave 0x50 --access-address 0x10 --length 4 --index 2
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x50 --access-address 0x10 --data A5 -index 0xFFFFFFFF
 ```
 
 **Output and limitations:**
@@ -279,26 +288,26 @@ python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x50 --access-addres
 
 ```bash
 # Unlock: 0x31=0x3E, 0x32=0x59
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x31 --data 3E
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x32 --data 59
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x49 --access-address 0x31 --data 3E
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x49 --access-address 0x32 --data 59
 # Byte-mode OTP write: 0x46=0x10; address 0x44/0x45; data 0x40; status 0x33, FIFO 0x37
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x46 --data 10
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x44 --data 0000
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x40 --data 5A
-python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-address 0x33 --length 1
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x49 --access-address 0x46 --data 10
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x49 --access-address 0x44 --data 0000
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x49 --access-address 0x40 --data 5A
+python powerwriter_at_cli.py --port COM23 extension i2c-read  --slave 0x49 --access-address 0x33 --length 1
 # OTP word read: write address low/high + 0x20 to 0x44..0x46, then read 4 bytes at 0x40
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x44 --data 000020
-python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-address 0x40 --length 4
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x49 --access-address 0x44 --data 000020
+python powerwriter_at_cli.py --port COM23 extension i2c-read  --slave 0x49 --access-address 0x40 --length 4
 # RAM mode: length-1 at 0x36/0x37, 0x46=0xE0, 4-byte words at 0x40..0x43, status 0x48
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x36 --data 00
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x37 --data 0F
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x46 --data E0
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x40 --data 10203040
-python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-address 0x48 --length 1
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x49 --access-address 0x36 --data 00
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x49 --access-address 0x37 --data 0F
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x49 --access-address 0x46 --data E0
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x49 --access-address 0x40 --data 10203040
+python powerwriter_at_cli.py --port COM23 extension i2c-read  --slave 0x49 --access-address 0x48 --length 1
 # CRC: 0x46=0xA0, poll 0x46 for 0xA6/0xA4, CRC registers 0x52..0x55
-python powerwriter_at_cli.py --port COM23 i2c-write --slave 0x49 --access-address 0x46 --data A0
-python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-address 0x46 --length 1
-python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-address 0x52 --length 4
+python powerwriter_at_cli.py --port COM23 extension i2c-write --slave 0x49 --access-address 0x46 --data A0
+python powerwriter_at_cli.py --port COM23 extension i2c-read  --slave 0x49 --access-address 0x46 --length 1
+python powerwriter_at_cli.py --port COM23 extension i2c-read  --slave 0x49 --access-address 0x52 --length 4
 ```
 
 ### 4.10 Target checksum (extension command)
@@ -306,7 +315,7 @@ python powerwriter_at_cli.py --port COM23 i2c-read  --slave 0x49 --access-addres
 > [!WARNING]
 > Target checksum reading is an extension command, available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
-`target-checksum` reads the target chip's **4-byte checksum value** through extension command
+`extension target-checksum` (legacy `target-checksum` / `-target-checksum` remain accepted) reads the target chip's **4-byte checksum value** through extension command
 `ATCmdReadTargetChecksum` (503) / `ATCmdRspTargetChecksum` (504), with a device-side operation timeout and a
 device-side Index. The checksum algorithm/source is defined by the device firmware and target chip (for example
 CRC32 or a vendor-defined checksum). Firmware without the extension reports NotSupported.
@@ -329,20 +338,19 @@ See the [CLI Reference](../../../doc/CLI_REFERENCE.md) for the full contract and
 - Device failure statuses (invalid parameter, timeout, busy, not supported, failed) and host-side errors
   (old firmware without 503, malformed response, transport error, etc.) print an error and exit with code 1;
   argument parse errors exit with code 2.
-- Flat-style equivalent: `-target-checksum [-t MS] [-index N]` (`-t` maps to `--timeout`, default 3000, max 120000,
-  0 selects the device default).
+- Legacy forms: top-level `target-checksum` and flat `-target-checksum [-t MS] [-index N]` remain compatible (`-t` maps to `--timeout`, default 3000, max 120000, 0 selects the device default).
 
 Examples:
 
 ```bash
 # Default timeout 3000 ms and default index 0
-python powerwriter_at_cli.py --port COM23 target-checksum
+python powerwriter_at_cli.py --port COM23 extension target-checksum
 
 # Device-side timeout 4500 ms and channel index 42
-python powerwriter_at_cli.py --port COM23 target-checksum --timeout 4500 --index 0x2A
+python powerwriter_at_cli.py --port COM23 extension target-checksum --timeout 4500 --index 0x2A
 
 # Device default timeout (0) and maximum index
-python powerwriter_at_cli.py --port COM23 target-checksum --timeout 0 --index 0xFFFFFFFF
+python powerwriter_at_cli.py --port COM23 extension target-checksum --timeout 0 --index 0xFFFFFFFF
 
 # C++ flat style
 python powerwriter_at_cli.py --port COM23 -target-checksum -t 5000 -index 7
@@ -373,9 +381,8 @@ Encrypted sessions can be configured here.
 | Device Info | device information and library details |
 | Device Config | read/write configuration, set AT baud rate |
 | Online Operations | connect, status, ID, read/write, erase, OptionByte, reset, factory firmware |
-| Offline Programming | project info, load, disable, start, status, switch, barcode start |
-| I2C | I2C read/write (extension command): warning banner, shared parameters, write data/file, read dump and save |
-| Target Checksum | Target checksum reading (extension command): warning banner, timeout/Index parameters, 4-byte checksum result |
+| Offline Programming | project info, load, disable, start, status, switch |
+| Extensions | Custom/extension feature category with three sub-tabs: **I2C Pass-through** (warning banner, shared parameters, write data/file, read dump and save), **Target Checksum** (warning banner, timeout/Index parameters, 4-byte checksum result), and **Barcode Start** (barcode value/image, type, programming, address, alignment, preview, start and offline status) |
 | Broadcast | send and receive broadcast data |
 | Sample Workflow | full workflow matching `powerwriter_at_samples.c` |
 | Log | communication frames, errors and progress; can be saved |
@@ -390,12 +397,12 @@ Encrypted sessions can be configured here.
 
 ![Batch test settings](images/gui_08_batch_settings.png)
 
-### 5.5 I2C page
+### 5.5 Extensions → I2C Pass-through page
 
 > [!WARNING]
 > Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
-The **I2C** page combines read and write in a single unified page with the extension warning banner at the
+The **Extensions → I2C Pass-through** sub-tab combines read and write in a single unified page with the extension warning banner at the
 top. Confirm first that the PowerWriter device firmware supports extension commands 501/502; otherwise
 operations fail with a not-supported error.
 
@@ -432,7 +439,7 @@ Typical steps:
 
 1. Connect a device that supports the I2C pass-through extension (or use a test/simulated transport for UI
    verification) from the connection bar.
-2. Open the **I2C** page, read the warning banner and fill in the shared parameters (for example `0x50`,
+2. Open **Extensions → I2C Pass-through**, read the warning banner and fill in the shared parameters (for example `0x50`,
    access address `0x10`, length 1, Index `0`).
 3. Write: enter hex data (for example `A5` or `DEADBEEF`) or load a binary file, optionally set the write
    length, and click **Write**.
@@ -452,12 +459,12 @@ Limitations and notes:
 - Simulated/mock UI testing only verifies the interface and protocol flow; real I2C bus behavior must be
   validated on a real device that supports the extension.
 
-### 5.6 Target Checksum page
+### 5.6 Extensions → Target Checksum page
 
 > [!WARNING]
 > Target checksum reading is an extension command, available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
-The **Target Checksum** page reads the target chip's **4-byte checksum value** and shows the extension warning
+The **Extensions → Target Checksum** sub-tab reads the target chip's **4-byte checksum value** and shows the extension warning
 banner at the top. Confirm first that the PowerWriter device firmware supports extension commands 503/504;
 otherwise operations fail with a not-supported error.
 
@@ -479,7 +486,7 @@ Page layout:
 Typical steps:
 
 1. Connect a device that supports the target checksum extension (or use a test/simulated transport for UI verification).
-2. Open the **Target Checksum** page, read the warning banner and fill in Timeout and Device index
+2. Open **Extensions → Target Checksum**, read the warning banner and fill in Timeout and Device index
    (defaults `3000` / `0`).
 3. Click **Read Target Checksum** and wait for the 4-byte checksum value and little-endian byte display.
 4. On failure, use the dialog and Log page to diagnose invalid parameter, timeout, busy, not supported, or target
@@ -494,6 +501,16 @@ Limitations and notes:
   not echo it. Valid range: 0..0xFFFFFFFF.
 - Available only on specific devices/firmware; real target-chip flows must be validated on a real device that supports
   the extension.
+
+### 5.7 Extensions → Barcode Start page
+
+The **Extensions → Barcode Start** sub-tab was moved from the Offline Programming page and starts offline programming with a barcode, retaining all original controls:
+
+- **Start with Barcode** area: **Barcode value**, **Browse...** (decode a QR/barcode image), **Clear**, and **Image preview**.
+- **Barcode type**, **Programming** (program barcode only / write barcode during offline programming), and **Address (required)** (example `0x08001000`; never write the interrupt vector table at `0x08000000`).
+- **Enable alignment**, **Align to bytes**, and **Padding byte**.
+- **Start with barcode** button with offline status/progress display; disabled while disconnected or busy.
+- A confirmation dialog checks the address/alignment/padding before starting; offline status is polled after start.
 
 ## 6. Walkthroughs
 
@@ -544,12 +561,25 @@ Limitations and notes:
 
 1. Confirm the device firmware supports the I2C pass-through extension (otherwise a not-supported error
    is shown).
-2. Open the **I2C** page and set slave address `0x50`, access address `0x10`, access address length `1`.
+2. Open **Extensions → I2C Pass-through** and set slave address `0x50`, access address `0x10`, access address length `1`.
 3. Enter `DEADBEEF` in the write area and click **Write**; the CLI equivalent is
-   `i2c-write --slave 0x50 --access-address 0x10 --data DEADBEEF`.
+   `extension i2c-write --slave 0x50 --access-address 0x10 --data DEADBEEF`.
 4. Enter read length `4` and click **Read** to inspect and save the read data.
 5. For raw direct transfers set access address length to `0`; to use STOP+START disable the Repeated START option;
    on a multi-channel device enter `2` in Index (passed to the device only, never to the slave).
+
+### 6.8 Target checksum (extension command, device support required)
+
+1. Confirm the device firmware supports the target checksum extension (otherwise a not-supported error is shown).
+2. Open **Extensions → Target Checksum** with Timeout `3000` and Device index `0` (defaults).
+3. Click **Read Target Checksum** and inspect the 8-digit hex checksum and 4 little-endian bytes in the result area.
+4. CLI equivalent: `extension target-checksum --timeout 3000 --index 0`.
+
+### 6.9 Barcode start (extension scenario)
+
+1. Load a valid project and complete any required setup on the Offline Programming page.
+2. Open **Extensions → Barcode Start**, enter the barcode value (or decode an image with Browse), barcode type, programming mode, and write address (for example `0x08001000`).
+3. Click **Start with barcode** and confirm; watch the offline status/progress. CLI equivalent: `extension offline-start-with-barcode --code 1234567890 --address 0x08001000 -y`.
 
 ## 7. FAQ
 
@@ -568,7 +598,9 @@ Limitations and notes:
 | I2C reports AddressNack / AccessNack / DataNack | Check the slave address (unshifted), wiring/pull-ups, access-address prefix length and whether the slave is ready |
 | I2C reports timeout | Check whether the slave holds the bus/clock-stretches too long or the bus is busy; increase `--timeout` if needed (max 60000 ms) |
 | I2C write length or data-file error | At most 256 bytes per transfer; `--length` cannot exceed the input; `--data` and `-f` are mutually exclusive |
-| I2C page buttons disabled | The device is not connected or is busy; connect and wait for the current operation to finish |
+| Extension sub-tab buttons disabled | The device is not connected or is busy; connect and wait for the current operation to finish |
+| Cannot find I2C pass-through or Target Checksum | Both moved under the **Extensions** category sub-tabs (I2C Pass-through / Target Checksum / Barcode Start) |
+| Cannot find barcode start | Barcode start moved from Offline Programming to **Extensions → Barcode Start** |
 | Target checksum reports NotSupported | The device/firmware does not implement extension commands 503/504, or the target/chip does not support that checksum method; contact technical support |
 | Target checksum reports Failed / Timeout | Check target connection and power; the checksum may be computed by the programmer or target chip, so increase Timeout if needed (default 3000 ms, max 120000 ms) |
 | Target checksum reports InvalidParameter | Check Timeout (0..120000) and Index (0..0xFFFFFFFF); firmware policy may also reject a specific Index with invalid-parameter/not-supported |

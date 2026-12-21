@@ -54,12 +54,13 @@ Auto reconnect also retries after a physical replug. With multiple authorized de
 - **Device Info**: model, SN, hardware, bootloader, interface firmware.
 - **Device Config**: erase mode, VEXT, clock, buzzer, OptionByte update, debounce, output control, reset pin, AT baud rate.
 - **Online Operations**: target connect/status/ID, reset, erase, read/write memory, OptionByte, factory firmware. Memory reads use an address / 16-byte-per-line / ASCII dump, display the first 64 KiB, and can be saved as `.bin` for the full content.
-- **Offline Programming**: project information/load/disable, offline start/status, project switch, barcode start.
+- **Offline Programming**: project information/load/disable, offline start/status, project switch (barcode start moved to Extensions).
 - **Broadcast**: text or hex data, direction, full-frame option, wait for response.
-- **I2C**: extension command I2C read/write page with warning banner, shared parameters (including the
-  device-side Index), hex input, binary file loading, hex dump buffer and binary save (see below).
-- **Target Checksum**: extension command page to read the target chip's 4-byte checksum value with
-  warning banner, Timeout (default 3000 ms, max 120000 ms) and device-side Index (see below).
+- **Extensions**: custom/extension category with three sub-tabs: **I2C Pass-through** (warning banner, shared
+  parameters including device-side Index, hex input, binary file loading, hex dump buffer and binary save),
+  **Target Checksum** (warning banner, Timeout default 3000 ms / max 120000 ms and device-side Index,
+  4-byte result), and **Barcode Start** (barcode value/image decode, type, programming, address, alignment,
+  preview, start and offline status).
 - **Sample Workflow**: safe and destructive full workflows with batch settings.
 
 ## I2C pass-through (extension command)
@@ -67,8 +68,7 @@ Auto reconnect also retries after a physical replug. With multiple authorized de
 > [!WARNING]
 > Extension command for specific chips only. I2C pass-through is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
-The left sidebar includes an **I2C** tab. Deep links are supported: `?tab=i2c` opens the I2C page directly
-(for example `https://<site>/?tab=i2c`; it can be combined with `?demo=1`, `?theme=dark`, etc.).
+The left sidebar includes an **Extensions** category with three sub-tabs: **I2C Pass-through**, **Target Checksum**, and **Barcode Start**. This is the **Extensions → I2C Pass-through** sub-tab. Deep links are supported: `?tab=extensions&ext=i2c` opens it directly; the legacy `?tab=i2c` link remains an alias (for example `https://<site>/?tab=extensions&ext=i2c`; it can be combined with `?demo=1`, `?theme=dark`, etc.).
 
 A fixed warning banner at the top of the page states the extension restriction. Confirm that the PowerWriter
 device firmware supports extension commands 501/502 before use; unsupported devices report NotSupported.
@@ -104,7 +104,7 @@ Typical steps:
 
 1. Connect a device whose firmware supports the I2C pass-through extension (or open `?demo=1` to exercise
    the UI and protocol flow with the built-in simulated device).
-2. Select the **I2C** tab (or open the page with `?tab=i2c`) and read the warning banner.
+2. Open **Extensions → I2C Pass-through** (or open the page with `?tab=extensions&ext=i2c`; legacy `?tab=i2c` is also accepted) and read the warning banner.
 3. Fill in the shared parameters (for example slave `0x50`, access address `0x10`, access address length `1`, index `0`).
 4. Write: enter hex data (for example `DEADBEEF`) or load a binary file, optionally set the write length,
    and click **Write**.
@@ -113,7 +113,7 @@ Typical steps:
 
 Example: write 4 bytes and read them back
 
-1. On the I2C page set slave `0x50`, access address `0x10`, access address length `1`.
+1. On the **Extensions → I2C Pass-through** sub-tab set slave `0x50`, access address `0x10`, access address length `1`.
 2. Enter `DEADBEEF` and click **Write**; the log shows write completion.
 3. Set read length `4` and click **Read**; the dump shows `DE AA BE EF` and the ASCII column.
 4. Click save to download the read data as a binary file; for raw direct transfers set access address length to `0`.
@@ -135,9 +135,7 @@ Limitations and notes:
 > [!WARNING]
 > Target checksum reading is available only on PowerWriter devices with specific custom firmware for specific custom chips; confirm support with technical support before use. It is not guaranteed on all devices.
 
-The left sidebar includes a **Target Checksum** tab. Deep links are supported: `?tab=checksum` opens the
-Target Checksum page directly (for example `https://<site>/?tab=checksum`; it can be combined with
-`?demo=1`, `?theme=dark`, etc.).
+This is the **Extensions → Target Checksum** sub-tab. Deep links are supported: `?tab=extensions&ext=checksum` opens it directly; the legacy `?tab=checksum` link remains an alias (for example `https://<site>/?tab=extensions&ext=checksum`; it can be combined with `?demo=1`, `?theme=dark`, etc.).
 
 A fixed warning banner at the top of the page states the extension restriction. Confirm that the PowerWriter
 device firmware supports extension commands 503/504 before use; unsupported devices report NotSupported.
@@ -165,7 +163,7 @@ Typical steps:
 
 1. Connect a device whose firmware supports the target checksum extension (or open `?demo=1` to exercise
    the UI and protocol flow with the built-in simulated device).
-2. Select the **Target Checksum** tab (or open the page with `?tab=checksum`) and read the warning banner.
+2. Open **Extensions → Target Checksum** (or open the page with `?tab=extensions&ext=checksum`; legacy `?tab=checksum` is also accepted) and read the warning banner.
 3. Confirm or edit Timeout (default `3000` ms, max `120000` ms; `0` selects the device default) and Index
    (default `0`).
 4. Click **Read Target Checksum** and wait for the 4-byte checksum value and little-endian byte display.
@@ -185,6 +183,35 @@ Limitations and notes:
   validation; real target-chip checksum reading must be validated on a real device that supports the
   extension.
 
+## Barcode start (extension scenario)
+
+Barcode start was moved from the **Offline Programming** page to the **Extensions → Barcode Start** sub-tab.
+Deep link: `?tab=extensions&ext=barcode` (can be combined with `?demo=1`, `?theme=dark`, etc.).
+
+Page layout:
+
+- **Barcode value**: enter the barcode text; **Browse** selects an image and decodes a QR/barcode (uses BarcodeDetector when available, otherwise falls back to ZXing); **Clear** resets the value and preview.
+- **Image preview**: shows the selected image or "No image selected".
+- **Barcode type**: barcode value type (string/decimal/hexadecimal/BCD, etc.).
+- **Programming**: program barcode only, or write the barcode during offline programming (default).
+- **Address (required)**: barcode write address; example `0x08001000`. Verify the target memory map first and never write the interrupt vector table at `0x08000000`.
+- **Enable alignment** / **Align to bytes** / **Padding byte**: optional alignment and padding settings.
+- **Start with barcode**: start button; disabled while disconnected, busy, or when the barcode value is empty; a confirmation dialog is shown before starting.
+- After starting, the page polls the offline status and shows progress/status text below the button.
+
+Typical steps:
+
+1. Confirm a valid project and required settings on the **Offline Programming** page first.
+2. Open **Extensions → Barcode Start** (or `?tab=extensions&ext=barcode`).
+3. Enter the barcode value or decode an image, then set the barcode type, programming mode, address, and alignment options.
+4. Click **Start with barcode**, confirm, and check offline status/progress.
+
+Limitations and notes:
+
+- The barcode address must be confirmed by the user; never write the interrupt vector table or firmware regions.
+- If image decoding fails, enter the barcode value manually.
+- Demo/mock mode only verifies the UI and protocol flow; real barcode programming must be validated on real hardware.
+
 ## Log
 The log dock is fixed at the bottom of the right content area and stays visible while switching pages. It follows the Python GUI format `[time] [level] message` and colors each line by level: debug gray, info text color, warning orange, and error red. New entries scroll into view automatically. The toolbar can show communication frames, save the visible log, or clear it. When communication frames are shown, TX/RX entries include the complete raw frame bytes in hexadecimal for PLC or other binary-sequence integrations.
 
@@ -201,10 +228,12 @@ The log dock is fixed at the bottom of the right content area and stays visible 
   take effect immediately.
 - Target checksum reading is an extension available only on specific device firmware; default timeout 3000 ms,
   max 120000 ms, and Index is passed to PowerWriter firmware only (never to the target chip).
+- The **Extensions** category contains three sub-tabs (I2C Pass-through, Target Checksum, Barcode Start); barcode
+  start was moved from Offline Programming, which no longer contains the barcode start card.
 
 ## Demo mode
 
-Open `?demo=1` to connect a built-in simulated device. Demo mode verifies the UI and protocol flow but is not a hardware test; this also applies to the I2C page and the Target Checksum page.
+Open `?demo=1` to connect a built-in simulated device. Demo mode verifies the UI and protocol flow but is not a hardware test; this also applies to the I2C Pass-through, Target Checksum, and Barcode Start sub-tabs.
 
 ## Build and test
 

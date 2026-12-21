@@ -478,6 +478,8 @@ const zhCN: Record<string, string> = {
   "Checksum result": "校验值结果",
   "Checksum value": "校验值",
   "4-byte value (little-endian)": "4 字节值（小端序）",
+  "Extensions": "扩展",
+  "Barcode Start": "条码启动",
 };
 
 const remoteDictionaries: Record<string, Record<string, string>> = {};

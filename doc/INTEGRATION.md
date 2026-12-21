@@ -287,8 +287,9 @@ if (powerwriter_at_target_read_checksum(&g_channel, 3000, 2, &checksum, &status)
   `status = ATTargetChecksumStatusNotSupported`，`lastError = ATErrorCmd(43)`。
 - 本地空 `checksum` 指针：`lastError = ATErrorNullValue(44)`，`status = InvalidParameter`。
 - 线程模型与 I2C 扩展相同：同一 `S_ATChannel` 上一次只能有一条命令在途；不要与其它 API 并发调用。
-- CLI/GUI 已实现 `target-checksum` / `-target-checksum`、Python `PowerWriterAT.target_read_checksum()` 与
-  Web `PowerWriterClient.targetReadChecksum()`；设备端实现要点、状态码与示例见
+- CLI/GUI 已实现 `extension target-checksum`（兼容旧写法 `target-checksum` / `-target-checksum`）、
+  Python `PowerWriterAT.target_read_checksum()` 与 Web `PowerWriterClient.targetReadChecksum()`；
+  GUI 位于 **扩展 → 目标校验值** 子页；设备端实现要点、状态码与示例见
   [目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
 
 ## 2. Python 集成
