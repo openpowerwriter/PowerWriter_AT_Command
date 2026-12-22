@@ -21,6 +21,11 @@ on:
         required: false
         default: false
         type: boolean
+      purge_old_releases:
+        description: "Delete old Gitee release records except the target tag"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -69,12 +74,16 @@ jobs:
           GITEE_REPO: PowerWriter_AT_Command
           GITEE_TARGET_COMMITISH: main
           GITEE_UPLOAD_TIMEOUT: "3600"
-          GITEE_UPLOAD_JOBS: "8"
+          GITEE_UPLOAD_JOBS: "16"
           PURGE_EXISTING: ${{ inputs.purge_existing }}
+          PURGE_OLD_RELEASES: ${{ inputs.purge_old_releases }}
         run: |
           extra_args=""
           if [ "${PURGE_EXISTING}" = "true" ]; then
-            extra_args="--purge-existing"
+            extra_args="${extra_args} --purge-existing"
+          fi
+          if [ "${PURGE_OLD_RELEASES}" = "true" ]; then
+            extra_args="${extra_args} --purge-old-releases"
           fi
           python .github/scripts/sync_gitee_release.py \
             --event release.json \

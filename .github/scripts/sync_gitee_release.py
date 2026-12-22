@@ -201,6 +201,41 @@ def _list_releases(api: str, owner: str, repo: str, token: str) -> list[dict]:
         page += 1
 
 
+def _delete_release(
+    api: str, owner: str, repo: str, release_id: int, token: str
+) -> None:
+    url = "%s/releases/%d" % (_repository_url(api, owner, repo), release_id)
+    separator = "&" if "?" in url else "?"
+    full_url = url + separator + urllib.parse.urlencode({"access_token": token})
+    _http("DELETE", full_url, headers={"Accept": "application/json"})
+
+
+def _purge_old_releases(
+    api: str, owner: str, repo: str, keep_tag: str, token: str
+) -> None:
+    """Delete all Gitee releases other than keep_tag and their attachments."""
+
+    deleted = 0
+    for release in _list_releases(api, owner, repo, token):
+        tag = release.get("tag_name")
+        if tag == keep_tag:
+            continue
+        release_id = release.get("id")
+        if release_id is None:
+            continue
+        for item in _list_assets(api, owner, repo, int(release_id), token):
+            asset_id = item.get("id")
+            if asset_id is None:
+                continue
+            _delete_asset(
+                api, owner, repo, int(release_id), int(asset_id), token
+            )
+        _delete_release(api, owner, repo, int(release_id), token)
+        log("Deleted Gitee release %s (id=%d)." % (tag, release_id))
+        deleted += 1
+    log("Purged %d old Gitee release(s)." % deleted)
+
+
 def _purge_existing_assets(
     api: str, owner: str, repo: str, token: str
 ) -> None:
@@ -473,6 +508,11 @@ def main() -> int:
         action="store_true",
         help="delete existing Gitee release assets across all releases before uploading",
     )
+    parser.add_argument(
+        "--purge-old-releases",
+        action="store_true",
+        help="delete Gitee releases other than the target tag before uploading",
+    )
     args = parser.parse_args()
 
     if not args.token:
@@ -525,6 +565,8 @@ def main() -> int:
     try:
         if args.purge_existing:
             _purge_existing_assets(api, owner, repo, token)
+        if args.purge_old_releases:
+            _purge_old_releases(api, owner, repo, tag, token)
         existing = _get_release(api, owner, repo, tag, token)
         fields = _release_fields(tag, name, body, prerelease)
         if existing:
