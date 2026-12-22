@@ -37,8 +37,7 @@ python -m unittest discover -s tests
 | `tools/device_sim.py` | 处理 501/502（参数错误也返回 502）；接收 `m_index` 并原样传给虚拟总线、记录于设备侧 trace 配置（不写入 I2C 从机数据）；默认场景启用 I2C 扩展并挂载 0x49 瑞萨从机，可通过场景 JSON 配置 `i2c.enabled`、`max_clock_khz`、`support_ten_bit`、`support_repeated_start`、`renesas` 与 `register_slaves` |
 | `tools/compare_cli.py` | 四端 CLI 对拍用例包含 `extension i2c-write` / `extension i2c-read` 扩展命令组、旧顶层子命令与 C++ 扁平参数、成功/错误状态、帮助文本与加密会话场景；包含 `--index` / `-index` 成功用例（`i2c-write-index`、`i2c-read-index` 等）以及 index 越界错误用例（负值、`0x100000000`，校验消息 `I2C index must be 0..0xFFFFFFFF`） |
 
-模拟器只建模数字协议与寄存器行为，不建模 OTP 高压/CC 供电、电气特性和真实时钟时序；
-设备固件真机验收场景与清单见 [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
+模拟器只建模数字协议与寄存器行为，不建模 OTP 高压/CC 供电、电气特性和真实时钟时序。
 
 ### 1.2 目标校验值读取扩展测试
 
@@ -67,7 +66,6 @@ python -m unittest discover -s tests
 | `tools/run_sim_cli_smoke.py` | Python CLI `extension target-checksum`、旧写法 `target-checksum` 与扁平 `-target-checksum` 子进程联调（`extension --help`、扩展子命令 I2C 读写、默认参数、`--timeout`/`--index`、越界错误） |
 | `tools/compare_cli.py` | 四端 CLI 对拍包含 `extension target-checksum`、旧写法 `target-checksum` / `-target-checksum` 成功、参数错误、扩展子命令缺失/非法、设备失败状态、帮助文本与加密会话 |
 
-设备固件真机验收场景与清单见 [目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
 
 ### 1.3 目标动作扩展测试
 
@@ -98,7 +96,6 @@ python -m unittest discover -s tests
 | `tools/run_sim_cli_smoke.py` | Python CLI `extension power-on-reset` / `enter-test-mode` / `bus-recover` 与子命令写法子进程联调（默认参数、显式参数、越界校验、扩展 `--help`） |
 | `tools/compare_cli.py` | 四端 CLI 对拍包含目标动作子命令与 `extension` 组成功、参数错误、设备失败/超时状态、帮助文本与加密会话 |
 
-设备固件真机验收场景与清单见 [目标动作扩展设备端开发指南](TARGET_ACTION_DEVICE.md)。
 
 ## 2. 真机 golden
 

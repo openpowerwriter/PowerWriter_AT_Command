@@ -228,8 +228,6 @@ if (powerwriter_at_i2c_read(&g_channel, ATI2cFlagRepeatedStart, 0x50, 0x10, 1,
   不要与其它 API 并发调用。
 - 上层应用应优先使用业务 API（C 核心 `powerwriter_at_i2c_*`、Python `PowerWriterAT.i2c_*`、
   CLI/GUI）；`S_ATCmdI2cTransfer` / `S_ATCmdRspI2cTransfer` 是线协议结构，仅在实现自有主机/设备固件时直接使用。
-- 设备端实现要点（校验、转发流程、状态码、示例与测试）见
-  [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
 
 ### 1.7 目标校验值读取扩展（503/504）
 
@@ -289,8 +287,7 @@ if (powerwriter_at_target_read_checksum(&g_channel, 3000, 2, &checksum, &status)
 - 线程模型与 I2C 扩展相同：同一 `S_ATChannel` 上一次只能有一条命令在途；不要与其它 API 并发调用。
 - CLI/GUI 已实现 `extension target-checksum`（兼容旧写法 `target-checksum` / `-target-checksum`）、
   Python `PowerWriterAT.target_read_checksum()` 与 Web `PowerWriterClient.targetReadChecksum()`；
-  GUI 位于 **扩展 → 目标校验值** 子页；设备端实现要点、状态码与示例见
-  [目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
+  GUI 位于 **扩展 → 目标校验值** 子页。
 
 ### 1.8 目标动作扩展（505..510）
 
@@ -380,8 +377,7 @@ if (!powerwriter_at_bus_recover(&g_channel, 3000, 2, 0, 9, &status)) {
     `bus_recover(timeout_ms=0, index=0, bus=0, scl_pulses=0)`，失败抛出 `PowerWriterTargetActionError`（含 `action_status`）；
   - Web：`PowerWriterClient.targetPowerOnReset(options)`、`targetEnterTestMode(options)`、`busRecover(options)`，
     失败抛出 `PowerWriterTargetActionError`（含 `actionStatus`）；
-  - GUI：**扩展 → 扩展动作** 子页（Web `?tab=extensions&ext=actions`）；
-  - 设备端实现要点、状态码、示例与验收见 [目标动作扩展设备端开发指南](TARGET_ACTION_DEVICE.md)。
+  - GUI：**扩展 → 扩展动作** 子页（Web `?tab=extensions&ext=actions`）。
 
 ## 2. Python 集成
 
@@ -547,7 +543,7 @@ internal static extern int powerwriter_at_bridge_feed(IntPtr handle, byte[] data
 - I2C 透传扩展可通过同一 bridge 动态库的 `powerwriter_at_bridge_i2c_write` /
   `powerwriter_at_bridge_i2c_read` 导出调用（声明见 2.2 节与 `powerwriter_at_bridge.h`，其中 `index`
   参数位于 `status` 之前，表示设备侧辅助索引 0..0xFFFFFFFF，不发送到 I2C 从机），
-  注意扩展命令仅特定设备/固件支持（见 1.6 节与设备端开发指南）。
+  注意扩展命令仅特定设备/固件支持（见 1.6 节）。
 
 ## 4. CLI 子进程集成
 
@@ -592,9 +588,6 @@ powerwriter_at_cli_python --port COM23 write 0x08001000 app.bin --verify -y
 ## 6. 相关文档
 
 - [AT 协议](AT_PROTOCOL.md)
-- [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)
-- [目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)
-- [目标动作扩展设备端开发指南](TARGET_ACTION_DEVICE.md)
 - [CLI 参考](CLI_REFERENCE.md)
 - [构建指南](BUILDING.md)
 - [测试指南](TESTING.md)

@@ -18,9 +18,9 @@ PowerWriter® AT 命令接口的跨平台开源实现。协议层由一份 C 核
 - **协议核心（C）**：可编译进你自己的软件，或通过 bridge 动态库集成；
 - **Web GUI**：Chrome/Edge/Opera 桌面版通过 Web Serial 直接访问 USB-CDC AT 口，无本地服务，支持深色/浅色主题与 48 种界面语言；
 - **扩展功能分类（Extensions）**：Python GUI 与 Web GUI 新增 **扩展 / Extensions** 分类，内部子页包括 **I2C 透传**、**目标校验值**、**扩展动作** 与 **条码启动**（条码启动从离线编程移入）；CLI 新增 `extension <extension-command>` 扩展命令集，旧顶层写法与 C++ 扁平参数继续作为兼容别名保留；
-- **I2C 透传扩展命令（501/502）**：CLI（`extension i2c-write` / `extension i2c-read`，支持 `--index` / `-index`；兼容旧写法 `i2c-write` / `i2c-read` 与 `-i2c-write` / `-i2c-read`）、Python GUI（扩展 → I2C 透传）、Web GUI（扩展 → I2C 透传，`?tab=extensions&ext=i2c`，兼容 `?tab=i2c`）与 C 核心/SDK 提供 I2C 读写透传；请求含设备侧辅助索引 `m_index`（0..0xFFFFFFFF，默认 0），仅传给 PowerWriter 设备固件（例如一对多烧录器的通道号），不发送到 I2C 从机；仅特定芯片/设备固件可用，设备端实现见 [设备端开发指南](doc/I2C_PASSTHROUGH_DEVICE.md)；
-- **目标校验值读取扩展命令（503/504）**：CLI（`extension target-checksum`，支持 `--timeout` / `-t` 默认 3000 ms、最大 120000 ms、填 0 使用设备默认值，`--index` / `-index`；兼容旧写法 `target-checksum` / `-target-checksum`）、Python GUI 与 Web GUI（扩展 → 目标校验值，`?tab=extensions&ext=checksum`，兼容 `?tab=checksum`）读取目标芯片 4 字节校验值；请求含设备侧辅助/通道索引 `m_index`（0..0xFFFFFFFF，默认 0），仅传给 PowerWriter 设备固件，不发送到目标芯片；仅特定芯片/设备固件可用，设备端实现见 [目标校验值读取扩展设备端开发指南](doc/TARGET_CHECKSUM_DEVICE.md)；
-- **目标动作扩展命令（505..510）**：CLI（`extension power-on-reset`、`extension enter-test-mode`、`extension bus-recover`；`--timeout` 默认 3000 ms、最大 120000 ms，`--index` 默认 0；`enter-test-mode` 支持 `--mode`，`bus-recover` 支持 `--bus` 与 `--scl-pulses` 默认 9）、Python GUI 与 Web GUI（扩展 → 扩展动作，`?tab=extensions&ext=actions`）提供板级 PowerOnReset、进入测试模式与总线恢复动作，配合 I2C 透传和目标校验值命令可经 AT 接口完成定制适配芯片的在线烧录、数据读取与校验；请求含设备侧辅助索引 `m_index`，仅传给 PowerWriter 设备固件；仅特定芯片/设备固件可用，设备端实现见 [目标动作扩展设备端开发指南](doc/TARGET_ACTION_DEVICE.md)；
+- **I2C 透传扩展命令（501/502）**：CLI（`extension i2c-write` / `extension i2c-read`，支持 `--index` / `-index`；兼容旧写法 `i2c-write` / `i2c-read` 与 `-i2c-write` / `-i2c-read`）、Python GUI（扩展 → I2C 透传）、Web GUI（扩展 → I2C 透传，`?tab=extensions&ext=i2c`，兼容 `?tab=i2c`）与 C 核心/SDK 提供 I2C 读写透传；请求含设备侧辅助索引 `m_index`（0..0xFFFFFFFF，默认 0），仅传给 PowerWriter 设备固件（例如一对多烧录器的通道号），不发送到 I2C 从机；仅特定芯片/设备固件可用；
+- **目标校验值读取扩展命令（503/504）**：CLI（`extension target-checksum`，支持 `--timeout` / `-t` 默认 3000 ms、最大 120000 ms、填 0 使用设备默认值，`--index` / `-index`；兼容旧写法 `target-checksum` / `-target-checksum`）、Python GUI 与 Web GUI（扩展 → 目标校验值，`?tab=extensions&ext=checksum`，兼容 `?tab=checksum`）读取目标芯片 4 字节校验值；请求含设备侧辅助/通道索引 `m_index`（0..0xFFFFFFFF，默认 0），仅传给 PowerWriter 设备固件，不发送到目标芯片；仅特定芯片/设备固件可用；
+- **目标动作扩展命令（505..510）**：CLI（`extension power-on-reset`、`extension enter-test-mode`、`extension bus-recover`；`--timeout` 默认 3000 ms、最大 120000 ms，`--index` 默认 0；`enter-test-mode` 支持 `--mode`，`bus-recover` 支持 `--bus` 与 `--scl-pulses` 默认 9）、Python GUI 与 Web GUI（扩展 → 扩展动作，`?tab=extensions&ext=actions`）提供板级 PowerOnReset、进入测试模式与总线恢复动作，配合 I2C 透传和目标校验值命令可经 AT 接口完成定制适配芯片的在线烧录、数据读取与校验；请求含设备侧辅助索引 `m_index`，仅传给 PowerWriter 设备固件；仅特定芯片/设备固件可用；
 - **嵌入式示例（STM32F407）**：参考演示工程，USB Device CDC 控制台与 USB Host CDC / UART4 AT 链路可切换；已完成静态审查与编译检查，未做硬件或芯片级仿真测试。
 
 普通用户可直接下载桌面发布包使用，无需安装开发环境；Web GUI 可在线使用，也可构建并部署静态站点；只有需要自行编译、定制或把协议集成到自有软件时，才需要阅读构建与集成章节。
@@ -270,9 +270,6 @@ samples/                              示例工程（.pkg）
 | 文档 | 内容 |
 | --- | --- |
 | [doc/AT_PROTOCOL.md](doc/AT_PROTOCOL.md) | AT 命令帧结构、命令分类与字段定义 |
-| [doc/I2C_PASSTHROUGH_DEVICE.md](doc/I2C_PASSTHROUGH_DEVICE.md) | I2C 透传扩展（501/502）设备端开发指南：线协议、状态/错误码、转发流程与验收 |
-| [doc/TARGET_CHECKSUM_DEVICE.md](doc/TARGET_CHECKSUM_DEVICE.md) | 目标校验值读取扩展（503/504）设备端开发指南：线协议、状态/错误码、超时/index、固件流程与验收 |
-| [doc/TARGET_ACTION_DEVICE.md](doc/TARGET_ACTION_DEVICE.md) | 目标动作扩展（505..510）设备端开发指南：PowerOnReset、进入测试模式、总线恢复的线协议、状态/错误码、超时/index、固件流程与验收 |
 | [doc/CLI_REFERENCE.md](doc/CLI_REFERENCE.md) | 四端统一 CLI 参考 |
 | [doc/INTEGRATION.md](doc/INTEGRATION.md) | C/C++、Python、C# 与脚本集成指南 |
 | [doc/BUILDING.md](doc/BUILDING.md) | 构建矩阵（自行编译时参考） |

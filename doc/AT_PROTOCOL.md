@@ -178,10 +178,7 @@ PowerWriter AT 默认关闭。请打开 PowerWriter 客户端软件，进入 **�
 `ATCmdReadTargetChecksum = 503`、`ATCmdRspTargetChecksum = 504`、`ATCmdTargetPowerOnReset = 505`、
 `ATCmdRspTargetPowerOnReset = 506`、`ATCmdTargetEnterTestMode = 507`、
 `ATCmdRspTargetEnterTestMode = 508`、`ATCmdBusRecover = 509`、`ATCmdRspBusRecover = 510` 为扩展命令，
-`ATCmdSleep = 500` 保持不变。具体协议字段与设备端实现见 1.4.5.2/1.4.5.3/1.4.5.4 节及
-[I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)、
-[目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)、
-[目标动作扩展设备端开发指南](TARGET_ACTION_DEVICE.md)。
+`ATCmdSleep = 500` 保持不变。具体协议字段见 1.4.5.2/1.4.5.3/1.4.5.4 节。
 
 > [!NOTE]
 >
@@ -835,8 +832,7 @@ m_data：数据缓冲区
 `ATCmdI2cTransfer = 501`（请求）与 `ATCmdRspI2cTransfer = 502`（响应）用于把一次标准 I2C 事务
 （7/10 位地址、0..4 字节访问地址前缀、最多 256 字节写、最多 256 字节读、Repeated START 或 STOP+START）
 透传到设备侧 I2C 总线。未实现该扩展的设备可能返回 `ATCmdStatusError`（`ATErrorCmd = 43`），主机将其识别为
-不支持。设备固件实现细节、状态码返回规则与示例见
-[I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)；主机侧调用见
+不支持。主机侧调用见
 [CLI 参考](CLI_REFERENCE.md) 与 [集成指南](INTEGRATION.md)。
 
 **调用参数**：`S_ATCmdI2cTransfer`（变长属性，请求头 9 个 uint32 共 36 字节，`m_cmdSize = 36 + m_writeLength`，
@@ -947,8 +943,7 @@ ACK 失败 → `AccessNack`；其后的写数据 ACK 失败 → `DataNack`。
 0→`ATErrorNone(0)`、1→100、2→101、3→102、4→103、5→`ATErrorTimeout(13)`、6→104、7→105、8→106、
 9→`ATErrorBusy(3)`、10 或未知/畸形响应→`ATErrorPacket(39)`；本地校验失败→100，长度超限→`ATErrorSize(37)`，
 空指针→`ATErrorNullValue(44)`；设备不支持命令回复 `ATCmdStatusError(ATErrorCmd=43)` 时输出状态
-`ATI2cStatusNotSupported` 并保留 `lastError = 43`。详细映射与响应负载示例见
-[I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
+`ATI2cStatusNotSupported` 并保留 `lastError = 43`。
 
 #### 1.4.5.3 目标校验值读取（扩展命令） {#ATCmdReadTargetChecksum}
 
@@ -957,8 +952,7 @@ ACK 失败 → `AccessNack`；其后的写数据 ACK 失败 → `DataNack`。
 
 `ATCmdReadTargetChecksum = 503`（请求）与 `ATCmdRspTargetChecksum = 504`（响应）用于读取目标芯片的
 **4 字节校验值**，可指定设备侧操作超时与设备侧辅助/通道索引 `m_index`。未实现该扩展的设备可能返回
-`ATCmdStatusError`（`ATErrorCmd = 43`），主机将其识别为不支持。设备固件实现细节、状态码返回规则、超时与示例见
-[目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)；主机侧调用见
+`ATCmdStatusError`（`ATErrorCmd = 43`），主机将其识别为不支持。主机侧调用见
 [CLI 参考](CLI_REFERENCE.md) 与 [集成指南](INTEGRATION.md)。
 
 **调用参数**：`S_ATCmdReadTargetChecksum`（固定 8 字节属性，`m_cmdSize = 8`，小端，打包）：
@@ -1018,8 +1012,7 @@ typedef struct S_ATCmdRspTargetChecksum
 
 主机状态映射：`m_status` 0→OK/`ATErrorNone`、1→107、2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、
 4→108、5→109、6 或未知/畸形响应→`ATErrorPacket(39)`；旧固件 `ATCmdStatusError(ATErrorCmd=43)` 映射为
-`NotSupported` 且保留 `lastError = 43`。详细映射与设备端流程见
-[目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
+`NotSupported` 且保留 `lastError = 43`。
 
 示例（未加密、小端）：
 
@@ -1121,8 +1114,7 @@ typedef struct S_ATCmdRspTargetPowerOnReset
 
 主机状态映射：`m_status` 0→OK/`ATErrorNone`、1→110、2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、
 4→111、5→112、6 或未知/畸形响应→`ATErrorPacket(39)`；旧固件 `ATCmdStatusError(ATErrorCmd=43)` 映射为
-`NotSupported` 且保留 `lastError = 43`。详细设备端流程与验收清单见
-[目标动作扩展设备端开发指南](TARGET_ACTION_DEVICE.md)。
+`NotSupported` 且保留 `lastError = 43`。
 
 帧长：PowerOnReset 请求属性 8 字节，未加密/AES 加密 `frameLength` 均为 28；EnterTestMode 请求属性 12 字节，
 未加密 32、AES 加密 44；BusRecover 请求属性 16 字节，未加密 36、AES 加密 44；响应均为 8 字节 / 28。

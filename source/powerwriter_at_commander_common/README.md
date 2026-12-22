@@ -72,8 +72,5 @@ python tools/compare_cli.py --candidate <平台可执行文件>
 ## 相关文档
 
 - [CLI 参考](../../doc/CLI_REFERENCE.md)
-- [I2C 透传扩展设备端开发指南](../../doc/I2C_PASSTHROUGH_DEVICE.md)
-- [目标校验值读取扩展设备端开发指南](../../doc/TARGET_CHECKSUM_DEVICE.md)
-- [目标动作扩展设备端开发指南](../../doc/TARGET_ACTION_DEVICE.md)
 - [构建指南](../../doc/BUILDING.md)
 - [测试指南](../../doc/TESTING.md)

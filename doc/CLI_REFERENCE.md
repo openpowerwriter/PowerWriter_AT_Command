@@ -52,8 +52,7 @@ I2C 透传、目标校验值与目标动作命令的取值校验失败、设备�
 
 `--port tcp://127.0.0.1:19000` 连接设备模拟器。该传输只改变字节搬运方式，
 帧处理仍由协议核心完成，用于无硬件测试与四端对拍。模拟器默认启用 I2C 扩展并内置 0x49 瑞萨从机，
-可用场景 JSON 添加标准寄存器从机（见 [测试指南](TESTING.md) 与
-[I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)）。
+可用场景 JSON 添加标准寄存器从机（见 [测试指南](TESTING.md)）。
 
 ## 系统与配置
 
@@ -255,7 +254,6 @@ I2C write complete: slave=0x%X, access-address=0x%X, access-address-length=%d, d
 - 设备返回的错误状态（地址 NACK、访问地址 NACK、数据 NACK、超时、总线错误、仲裁丢失、不支持、忙、
   参数非法）与主机侧错误（设备未实现扩展 501、响应畸形、传输错误等）都会输出错误信息并以退出码 1 结束。
 - 仅特定设备/固件支持本扩展；未实现扩展的设备通常回复 `ATCmdStatusError(43)`，CLI 报告不支持。
-  各状态与错误码对照见 [I2C 透传扩展设备端开发指南](I2C_PASSTHROUGH_DEVICE.md)。
 
 常用示例：
 
@@ -343,7 +341,6 @@ powerwriter_at_cli_python --port COM23 extension i2c-read  --slave 0x49 --access
 
 `extension target-checksum`（兼容旧写法 `target-checksum`）通过设备扩展命令 `ATCmdReadTargetChecksum`（503）/`ATCmdRspTargetChecksum`（504）
 读取目标芯片的 **4 字节校验值**。校验值算法/来源由设备固件与目标芯片约定（例如 CRC32 或厂商自定义校验和）。
-设备端实现见 [目标校验值读取扩展设备端开发指南](TARGET_CHECKSUM_DEVICE.md)。
 
 | 选项 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -389,7 +386,7 @@ powerwriter_at_cli_python --port COM23 -target-checksum -t 5000 -index 7
 
 目标动作提供通用、板级的基础动作，配合 `extension i2c-write` / `extension i2c-read` 与
 `extension target-checksum` 可经 AT 接口完成定制适配芯片的上电复位、测试模式、总线恢复、数据读写与校验。
-命令不包含芯片相关寄存器序列。设备端实现见 [目标动作扩展设备端开发指南](TARGET_ACTION_DEVICE.md)。
+命令不包含芯片相关寄存器序列。
 
 | 命令 | 动作 | 协议命令 |
 | --- | --- | --- |
