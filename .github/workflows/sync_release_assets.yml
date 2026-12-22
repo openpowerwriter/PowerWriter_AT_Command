@@ -58,9 +58,11 @@ jobs:
           GITEE_REPO: PowerWriter_AT_Command
           GITEE_TARGET_COMMITISH: main
           GITEE_UPLOAD_TIMEOUT: "3600"
+          GITEE_UPLOAD_JOBS: "8"
         run: |
           python .github/scripts/sync_gitee_release.py \
             --event release.json \
             --tag "${{ inputs.tag }}" \
             --target "$GITEE_TARGET_COMMITISH" \
-            --assets artifacts/*.zip
+            --assets artifacts/*.zip \
+            --replace

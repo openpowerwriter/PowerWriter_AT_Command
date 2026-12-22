@@ -19,10 +19,12 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
 
@@ -322,6 +324,44 @@ def _prepare_gitee_assets(assets: list[Path]) -> tuple[list[tuple[Path, str]], b
     return prepared, split_any
 
 
+def _upload_prepared_asset(
+    api: str,
+    owner: str,
+    repo: str,
+    release_id: int,
+    token: str,
+    tag: str,
+    path: Path,
+    upload_name: str,
+    old: Optional[dict],
+    replace: bool,
+    log_lock: threading.Lock,
+) -> None:
+    """Upload one prepared asset, replacing an existing one when requested."""
+
+    def emit(message: str) -> None:
+        with log_lock:
+            log(message)
+
+    if old and not replace:
+        emit("Gitee asset %s already exists; skipping." % upload_name)
+        return
+    if old and old.get("id") is not None:
+        _delete_asset(api, owner, repo, release_id, int(old["id"]), token)
+        emit("Replaced existing Gitee asset %s." % upload_name)
+    emit(
+        "Uploading %s (%d bytes) to Gitee release %s..."
+        % (upload_name, path.stat().st_size, tag)
+    )
+    uploaded = _upload_asset(api, owner, repo, release_id, path, token)
+    emit(
+        "Uploaded %s (%d bytes) to Gitee release %s."
+        % (upload_name, path.stat().st_size, tag)
+    )
+    if uploaded.get("browser_download_url"):
+        emit("  %s" % uploaded["browser_download_url"])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Mirror a GitHub release and its assets to Gitee."
@@ -384,6 +424,12 @@ def main() -> int:
         "--dry-run",
         action="store_true",
         help="print the planned operations without calling Gitee",
+    )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=int(os.environ.get("GITEE_UPLOAD_JOBS", "4")),
+        help="parallel asset uploads (default: GITEE_UPLOAD_JOBS or 4)",
     )
     args = parser.parse_args()
 
@@ -472,32 +518,39 @@ def main() -> int:
         current = {item.get("name"): item for item in _list_assets(
             api, owner, repo, release_id, token
         )}
-        for path, upload_name in prepared:
-            old = current.get(upload_name)
-            if old and not args.replace:
-                log(
-                    "Gitee asset %s already exists; skipping."
-                    % upload_name
+        jobs = max(1, args.jobs)
+        log(
+            "Uploading %d Gitee asset(s) with %d parallel worker(s)..."
+            % (len(prepared), jobs)
+        )
+        log_lock = threading.Lock()
+        failed = False
+        with ThreadPoolExecutor(max_workers=jobs) as executor:
+            futures = [
+                executor.submit(
+                    _upload_prepared_asset,
+                    api,
+                    owner,
+                    repo,
+                    release_id,
+                    token,
+                    tag,
+                    path,
+                    upload_name,
+                    current.get(upload_name),
+                    args.replace,
+                    log_lock,
                 )
-                continue
-            if old and old.get("id") is not None:
-                _delete_asset(
-                    api, owner, repo, release_id, int(old["id"]), token
-                )
-                log("Replaced existing Gitee asset %s." % upload_name)
-            log(
-                "Uploading %s (%d bytes) to Gitee release %s..."
-                % (upload_name, path.stat().st_size, tag)
-            )
-            uploaded = _upload_asset(
-                api, owner, repo, release_id, path, token
-            )
-            log(
-                "Uploaded %s (%d bytes) to Gitee release %s."
-                % (upload_name, path.stat().st_size, tag)
-            )
-            if uploaded.get("browser_download_url"):
-                log("  %s" % uploaded["browser_download_url"])
+                for path, upload_name in prepared
+            ]
+            for future in futures:
+                try:
+                    future.result()
+                except GiteeError as exc:
+                    log("ERROR: %s" % exc)
+                    failed = True
+        if failed:
+            return 1
     except GiteeError as exc:
         log("ERROR: %s" % exc)
         return 1
