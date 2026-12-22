@@ -11,6 +11,11 @@ on:
         description: "Optional Actions run ID to rebuild release ZIPs from"
         required: false
         type: string
+      asset_pattern:
+        description: "Optional GitHub release asset glob (default: *.zip)"
+        required: false
+        default: "*.zip"
+        type: string
 
 permissions:
   contents: write
@@ -32,6 +37,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
           RUN_ID: ${{ inputs.run_id }}
+          ASSET_PATTERN: ${{ inputs.asset_pattern }}
         run: |
           mkdir -p artifacts
           gh api "repos/${{ github.repository }}/releases/tags/${TAG}" > release.json
@@ -47,7 +53,7 @@ jobs:
           else
             gh release download "${TAG}" \
               --repo "${{ github.repository }}" \
-              --pattern "*.zip" \
+              --pattern "${ASSET_PATTERN}" \
               --dir artifacts
           fi
 
