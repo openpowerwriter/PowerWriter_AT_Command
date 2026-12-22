@@ -11,6 +11,7 @@
 | C++ 编译器 | 共享 C++ CLI | C++11 |
 | .NET SDK | C# CLI | 7.0 |
 | Python | 模拟器、对拍与 Python CLI | 3.8 |
+| Node.js / npm | Web GUI 构建与测试 | Node 20.19+ / 22 |
 | cryptography（Python 包） | 加密会话测试 | 任意近期版本 |
 
 ## 协议核心
@@ -67,6 +68,21 @@ cmake --build build -j4
 ```
 
 产物：`build/powerwriter_at_cli`
+
+## Web GUI
+
+Web GUI 位于 `source/powerwriter_at_commander_web`，使用 Web Serial 直接访问设备，不依赖本地服务。
+
+```bash
+cd source/powerwriter_at_commander_web
+npm install
+npm run dev       # 本地开发
+npm test          # 协议与客户端回归测试
+npm run build     # 生成静态 dist/
+npm run preview   # 预览生产构建
+```
+
+浏览器要求：Chrome / Edge 桌面版 89+，Opera 75+。页面必须通过 HTTPS 或 localhost 提供；首次连接需要用户点击授权串口。Firefox 和 Safari 不支持 Web Serial。
 
 ## C# CLI
 
