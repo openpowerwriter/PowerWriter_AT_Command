@@ -16,6 +16,11 @@ on:
         required: false
         default: "*.zip"
         type: string
+      purge_existing:
+        description: "Delete existing Gitee release attachments across all releases first"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -65,10 +70,15 @@ jobs:
           GITEE_TARGET_COMMITISH: main
           GITEE_UPLOAD_TIMEOUT: "3600"
           GITEE_UPLOAD_JOBS: "8"
+          PURGE_EXISTING: ${{ inputs.purge_existing }}
         run: |
+          extra_args=""
+          if [ "${PURGE_EXISTING}" = "true" ]; then
+            extra_args="--purge-existing"
+          fi
           python .github/scripts/sync_gitee_release.py \
             --event release.json \
             --tag "${{ inputs.tag }}" \
             --target "$GITEE_TARGET_COMMITISH" \
             --assets artifacts/*.zip \
-            --replace
+            --replace ${extra_args}

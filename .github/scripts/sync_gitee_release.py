@@ -188,6 +188,43 @@ def _list_assets(
         page += 1
 
 
+def _list_releases(api: str, owner: str, repo: str, token: str) -> list[dict]:
+    base = "%s/releases" % _repository_url(api, owner, repo)
+    releases = []
+    page = 1
+    while True:
+        url = "%s?per_page=100&page=%d" % (base, page)
+        items = _get_json(url, token, "list releases") or []
+        releases.extend(items)
+        if len(items) < 100:
+            return releases
+        page += 1
+
+
+def _purge_existing_assets(
+    api: str, owner: str, repo: str, token: str
+) -> None:
+    """Delete all existing release attachments to free Gitee quota."""
+
+    deleted = 0
+    for release in _list_releases(api, owner, repo, token):
+        release_id = release.get("id")
+        if release_id is None:
+            continue
+        tag = release.get("tag_name") or release_id
+        for item in _list_assets(api, owner, repo, int(release_id), token):
+            asset_id = item.get("id")
+            if asset_id is None:
+                continue
+            _delete_asset(api, owner, repo, int(release_id), int(asset_id), token)
+            log(
+                "Deleted Gitee asset %s from release %s."
+                % (item.get("name"), tag)
+            )
+            deleted += 1
+    log("Purged %d existing Gitee release asset(s)." % deleted)
+
+
 def _delete_asset(
     api: str,
     owner: str,
@@ -431,6 +468,11 @@ def main() -> int:
         default=int(os.environ.get("GITEE_UPLOAD_JOBS", "4")),
         help="parallel asset uploads (default: GITEE_UPLOAD_JOBS or 4)",
     )
+    parser.add_argument(
+        "--purge-existing",
+        action="store_true",
+        help="delete existing Gitee release assets across all releases before uploading",
+    )
     args = parser.parse_args()
 
     if not args.token:
@@ -481,6 +523,8 @@ def main() -> int:
     owner = args.owner
     repo = args.repo
     try:
+        if args.purge_existing:
+            _purge_existing_assets(api, owner, repo, token)
         existing = _get_release(api, owner, repo, tag, token)
         fields = _release_fields(tag, name, body, prerelease)
         if existing:
