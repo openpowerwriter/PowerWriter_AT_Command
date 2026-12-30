@@ -467,9 +467,18 @@ class PowerWriterAT:
     def project_info(self) -> ProjectInfo:
         with self._op_lock:
             self._require_open()
-            info = self._bridge.project_info()
+            oem = self.writer_info.oem if self.writer_info is not None else ""
+            info = self._bridge.project_info(oem)
             self._log("info", "Offline project: %s, %d bytes, CRC32=0x%08X" % (
                 "active" if info.active else "inactive", info.size, info.crc32))
+            if not info.legacy:
+                self._log(
+                    "info",
+                    "Project name: %s, readback=%s, firmware count=%d, "
+                    "total checksum=0x%016X" % (
+                        info.project_name or "-",
+                        "enabled" if info.disable_readable else "disabled",
+                        info.firmwares_count, info.total_checksum))
             return info
 
     def project_disable(self) -> None:

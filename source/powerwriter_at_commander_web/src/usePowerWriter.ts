@@ -245,7 +245,34 @@ export function usePowerWriter(): WriterState {
     setConnecting(true);
     setError("");
     try {
-      await next.open(new MockDeviceTransport(key && iv ? { encryptKey: key, encryptIv: iv } : {}));
+      await next.open(new MockDeviceTransport({
+        ...(key && iv ? { encryptKey: key, encryptIv: iv } : {}),
+        projectInfo: {
+          protocol: "blob",
+          active: true,
+          size: 23602,
+          crc32: 0xFAFEF9BE,
+          disableReadable: 1,
+          optionByteChecksum: 0x11223344,
+          totalChecksum: 0x1122334455667788n,
+          firmwares: [
+            {
+              firmwareName: "demo_app.bin",
+              flashAddr: 0x08000000,
+              flashSize: 0x4000,
+              originDataCrc32: 0x12345678,
+              originDataChecksum: 0x0102030405060708n,
+            },
+            {
+              firmwareName: "demo_boot.bin",
+              flashAddr: 0x08000000,
+              flashSize: 0x1000,
+              originDataCrc32: 0x9abcdef0,
+              originDataChecksum: 0x1111222233334444n,
+            },
+          ],
+        },
+      }));
       clientRef.current = next;
       setClient(next);
       setConnected(true);

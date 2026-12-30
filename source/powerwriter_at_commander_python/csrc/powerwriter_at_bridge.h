@@ -96,7 +96,26 @@ typedef struct POWERWRITER_AT_PROJECT_INFO {
     uint8_t activate;
     uint32_t size;
     uint32_t crc32;
-} POWERWRITER_AT_PROJECT_INFO;               /* 9 bytes */
+} POWERWRITER_AT_PROJECT_INFO;               /* 9 bytes, legacy ABI */
+
+typedef struct POWERWRITER_AT_PROJECT_FIRMWARE_INFO {
+    uint32_t flash_addr;
+    uint32_t flash_size;
+    uint32_t origin_data_crc32;
+    uint64_t origin_data_checksum;
+    uint32_t name_length; /* including trailing NUL */
+} POWERWRITER_AT_PROJECT_FIRMWARE_INFO;      /* 24 bytes */
+
+typedef struct POWERWRITER_AT_PROJECT_INFO_EXTENDED {
+    uint8_t activate;
+    uint8_t disable_readable; /* 0: cannot read back, 1: readable (password excluded) */
+    uint16_t project_name_length; /* including trailing NUL */
+    uint32_t size;
+    uint32_t crc32;
+    uint32_t option_byte_checksum;
+    uint32_t firmwares_count;
+    uint64_t total_checksum;
+} POWERWRITER_AT_PROJECT_INFO_EXTENDED;      /* 28 bytes */
 
 typedef struct POWERWRITER_AT_OFFLINE_STATUS {
     int32_t status;      /* POWERWRITER_AT_STATUS_* */
@@ -162,7 +181,60 @@ POWERWRITER_AT_API int powerwriter_at_bridge_target_reset(void *handle, uint32_t
 /* ------------------------------------------------------------------ */
 /* 离线工程                                                             */
 /* ------------------------------------------------------------------ */
+/**
+ * @brief Legacy project information query (9-byte structure).
+ *
+ * Kept for binary compatibility; new callers should use
+ * powerwriter_at_bridge_project_info_extended().
+ */
 POWERWRITER_AT_API int powerwriter_at_bridge_project_info(void *handle, POWERWRITER_AT_PROJECT_INFO *info);
+/**
+ * @brief Query offline project information header (legacy and new firmware).
+ *
+ * @param handle Bridge handle.
+ * @param info Receives the decoded scalar project information, including
+ *             project_name_length (including NUL) and the actual
+ *             firmwares_count. For legacy firmware, extended fields are zero.
+ *             After success, use the name/firmware accessors below while the
+ *             cached result remains valid; it is replaced by the next project
+ *             info query or released by powerwriter_at_bridge_destroy().
+ * @return 1 on success, 0 on failure (inspect powerwriter_at_bridge_last_error).
+ */
+POWERWRITER_AT_API int powerwriter_at_bridge_project_info_extended(void *handle,
+                                                                    POWERWRITER_AT_PROJECT_INFO_EXTENDED *info);
+/**
+ * @brief Get the raw project name bytes from the last project info query.
+ *
+ * @param handle Bridge handle.
+ * @param length Optional output receiving the byte length including the NUL.
+ * @return Pointer to the cached NUL-terminated name, or NULL when unavailable.
+ *         The pointer remains valid until the next project info query or
+ *         destroy on this handle.
+ */
+POWERWRITER_AT_API const uint8_t *powerwriter_at_bridge_project_name(void *handle, uint32_t *length);
+/**
+ * @brief Get scalar data for one firmware entry from the last query.
+ *
+ * @param handle Bridge handle.
+ * @param index Zero-based firmware index, 0..firmwares_count-1.
+ * @param info Receives the firmware scalar fields and name_length (including
+ *             the trailing NUL).
+ * @return 1 on success, 0 when the handle/index/info is invalid.
+ */
+POWERWRITER_AT_API int powerwriter_at_bridge_project_firmware_info(
+    void *handle, uint32_t index, POWERWRITER_AT_PROJECT_FIRMWARE_INFO *info);
+/**
+ * @brief Get the raw name bytes for one firmware entry from the last query.
+ *
+ * @param handle Bridge handle.
+ * @param index Zero-based firmware index, 0..firmwares_count-1.
+ * @param length Optional output receiving the byte length including the NUL.
+ * @return Pointer to the cached NUL-terminated firmware name, or NULL when
+ *         unavailable. The pointer remains valid until the next project info
+ *         query or destroy on this handle.
+ */
+POWERWRITER_AT_API const uint8_t *powerwriter_at_bridge_project_firmware_name(
+    void *handle, uint32_t index, uint32_t *length);
 POWERWRITER_AT_API int powerwriter_at_bridge_project_disable(void *handle);
 POWERWRITER_AT_API int powerwriter_at_bridge_project_load(void *handle, const char *name, const char *password,
                                const uint8_t *data, uint32_t size,

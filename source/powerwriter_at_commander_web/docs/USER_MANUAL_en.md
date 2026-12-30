@@ -56,7 +56,7 @@ Auto reconnect also retries after a physical replug. With multiple authorized de
 - **Device Info**: model, SN, hardware, bootloader, interface firmware.
 - **Device Config**: erase mode, VEXT, clock, buzzer, OptionByte update, debounce, output control, reset pin, AT baud rate.
 - **Online Operations**: target connect/status/ID, reset, erase, read/write memory, OptionByte, factory firmware. Memory reads use an address / 16-byte-per-line / ASCII dump, display the first 64 KiB, and can be saved as `.bin` for the full content.
-- **Offline Programming**: project information/load/disable, offline start/status, project switch (barcode start moved to Extensions).
+- **Offline Programming**: project information/load/disable, offline start/status, project switch (barcode start moved to Extensions). Project info shows active/size/CRC32 on legacy firmware and also project name, readback state, option-byte checksum, firmware count, total checksum and a firmware table (index, name, address, size, CRC32, checksum) on new firmware. The table has a fixed maximum height with vertical and horizontal scrolling; long names wrap inside the name column instead of stretching the page.
 - **Broadcast**: text or hex data, direction, full-frame option, wait for response.
 - **Extensions**: custom/extension category with four sub-tabs: **I2C Pass-through** (warning banner, shared
   parameters including device-side Index, hex input, binary file loading, hex dump buffer and binary save),

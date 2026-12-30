@@ -170,7 +170,8 @@ int main(void)
 ```
 
 串口接收线程收到数据后调用 `powerwriter_at_datain(&g_channel, data, size)`。
-移植到新平台时只需实现 `GetSystemTick` 与 `ATSleep`，详见
+移植到新平台时实现 `GetSystemTick`、`ATSleep`、`GetCrc32` 以及动态内存钩子
+`PowerWriterATMemoryAllocate` / `PowerWriterATMemoryFree`，详见
 [doc/INTEGRATION.md](doc/INTEGRATION.md)。
 
 ### Python

@@ -25,7 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from powerwriter_at_gui import PowerWriterGui  # noqa: E402
-from powerwriter_at.models import ProjectInfo, WriterConfig, WriterInfo  # noqa: E402
+from powerwriter_at.models import ProjectFirmwareInfo, ProjectInfo, WriterConfig, WriterInfo  # noqa: E402
 
 OUT = ROOT / "docs" / "images"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -138,8 +138,26 @@ def main() -> int:
         power_off_debounce=100,
         reset_type=1,
     ))
+    firmware_name = "stm32f071.bin"
+    project_name = "stm32f071.pkg"
     app._apply_project_info(ProjectInfo(
-        activate=1, size=23602, crc32=0xFAFEF9BE))
+        activate=1, size=23602, crc32=0xFAFEF9BE,
+        disable_readable=1,
+        project_name=project_name,
+        project_name_length=len(project_name.encode("utf-8")) + 1,
+        option_byte_checksum=0x11223344,
+        firmwares_count=1,
+        total_checksum=0x1122334455667788,
+        firmwares=[ProjectFirmwareInfo(
+            flash_addr=0x08000000,
+            flash_size=0x4000,
+            origin_data_crc32=0x12345678,
+            origin_data_checksum=0x0102030405060708,
+            firmware_name_length=len(firmware_name) + 1,
+            firmware_name=firmware_name,
+            firmware_name_bytes=firmware_name.encode("utf-8"),
+        )],
+    ))
     app.port_var.set("COM3")
     app._set_conn_status("Connected: COM3 (PWX1)", ok=True)
     app._set_target_status(True)

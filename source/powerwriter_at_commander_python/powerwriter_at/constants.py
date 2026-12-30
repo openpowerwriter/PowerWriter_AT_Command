@@ -29,6 +29,11 @@ PW_TARGET_NAME_MAX = 16        # Target chip name length
 PW_AT_DEFAULT_BAUDRATE = 9600  # Default AT serial baud rate
 PW_AT_TIMEOUT_BASE = 5000      # Default command timeout (ms)
 
+# Offline project information object (mirror powerwriter_at_config.h).
+# Firmware count, object size and name lengths are dynamic; no fixed host-side
+# limits are applied.
+POWERWRITER_AT_PROJECT_INFO_DEFAULT_TIMEOUT_MS = 15000
+
 # I2C pass-through extension constants (mirror powerwriter_at_config.h).
 # ATCmdI2cTransfer = 501 / ATCmdRspI2cTransfer = 502 are extension commands
 # available only with specific custom firmware for specific custom chips;

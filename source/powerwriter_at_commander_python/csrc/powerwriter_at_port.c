@@ -8,6 +8,7 @@
  */
 #include <stdint.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 #include "3rd/crc/crc.h"
 
@@ -61,6 +62,18 @@ void ATSleep(uint32_t ms)
 }
 
 #endif
+
+/** @brief Allocate dynamic memory for the AT core. */
+void *PowerWriterATMemoryAllocate(size_t size)
+{
+    return malloc(size);
+}
+
+/** @brief Release dynamic memory allocated by PowerWriterATMemoryAllocate. */
+void PowerWriterATMemoryFree(void *pointer)
+{
+    free(pointer);
+}
 
 uint32_t GetCrc32(const void *data, size_t size)
 {

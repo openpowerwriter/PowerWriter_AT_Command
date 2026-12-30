@@ -31,6 +31,10 @@ typedef char powerwriter_at_check_option_byte[
     (sizeof(POWERWRITER_AT_OPTION_BYTE) == sizeof(S_ATCmdRspTargetOptionByte)) ? 1 : -1];
 typedef char powerwriter_at_check_project_info[
     (sizeof(POWERWRITER_AT_PROJECT_INFO) == sizeof(S_ATCmdRspProjectInfo)) ? 1 : -1];
+typedef char powerwriter_at_check_project_firmware_info[
+    (sizeof(POWERWRITER_AT_PROJECT_FIRMWARE_INFO) == 24) ? 1 : -1];
+typedef char powerwriter_at_check_project_info_extended[
+    (sizeof(POWERWRITER_AT_PROJECT_INFO_EXTENDED) == 28) ? 1 : -1];
 typedef char powerwriter_at_check_broadcast[
     (sizeof(POWERWRITER_AT_BROADCAST) == sizeof(S_ATCmdBroadcast)) ? 1 : -1];
 
@@ -138,6 +142,7 @@ POWERWRITER_AT_API void powerwriter_at_bridge_destroy(void *handle)
 {
     if (handle)
     {
+        powerwriter_at_deinit(&CTX(handle)->ch);
         free(handle);
     }
 }
@@ -363,7 +368,7 @@ POWERWRITER_AT_API int powerwriter_at_bridge_target_reset(void *handle, uint32_t
 /* ------------------------------------------------------------------ */
 POWERWRITER_AT_API int powerwriter_at_bridge_project_info(void *handle, POWERWRITER_AT_PROJECT_INFO *info)
 {
-    S_ATCmdRspProjectInfo *value = NULL;
+    S_ATCmdRspProjectInfoObject *value = NULL;
     if (!handle || !info)
     {
         return 0;
@@ -372,8 +377,117 @@ POWERWRITER_AT_API int powerwriter_at_bridge_project_info(void *handle, POWERWRI
     {
         return 0;
     }
-    memcpy(info, value, sizeof(*info));
+    memset(info, 0, sizeof(*info));
+    info->activate = value->m_activate;
+    info->size = value->m_projectSize;
+    info->crc32 = value->m_projectCrc32;
     return 1;
+}
+
+POWERWRITER_AT_API int powerwriter_at_bridge_project_info_extended(
+    void *handle, POWERWRITER_AT_PROJECT_INFO_EXTENDED *info)
+{
+    S_ATCmdRspProjectInfoObject *value = NULL;
+
+    if (!handle || !info)
+    {
+        return 0;
+    }
+    memset(info, 0, sizeof(*info));
+    if (!powerwriter_at_project_info(&CTX(handle)->ch, &value) || !value)
+    {
+        return 0;
+    }
+    info->activate = value->m_activate;
+    info->disable_readable = value->m_disableReadable;
+    info->project_name_length = value->m_projectNameLength;
+    info->size = value->m_projectSize;
+    info->crc32 = value->m_projectCrc32;
+    info->option_byte_checksum = value->m_option_byte_checksum;
+    info->firmwares_count = value->m_firmwares_count;
+    info->total_checksum = value->m_totalchecksum;
+    return 1;
+}
+
+POWERWRITER_AT_API const uint8_t *powerwriter_at_bridge_project_name(
+    void *handle, uint32_t *length)
+{
+    S_ATCmdRspProjectInfoObject *value;
+
+    if (length)
+    {
+        *length = 0;
+    }
+    if (!handle)
+    {
+        return NULL;
+    }
+    value = &CTX(handle)->ch.m_projectInfoObject;
+    if (!value->m_projectName)
+    {
+        return NULL;
+    }
+    if (length)
+    {
+        *length = value->m_projectNameLength;
+    }
+    return (const uint8_t *)value->m_projectName;
+}
+
+POWERWRITER_AT_API int powerwriter_at_bridge_project_firmware_info(
+    void *handle, uint32_t index, POWERWRITER_AT_PROJECT_FIRMWARE_INFO *info)
+{
+    S_ATCmdRspProjectInfoObject *value;
+    const S_ATCmdRspProjectFirmwareInfo *source;
+
+    if (!handle || !info)
+    {
+        return 0;
+    }
+    value = &CTX(handle)->ch.m_projectInfoObject;
+    if (index >= value->m_firmwares_count || !value->m_firmwares_info)
+    {
+        return 0;
+    }
+    source = &value->m_firmwares_info[index];
+    memset(info, 0, sizeof(*info));
+    info->flash_addr = source->flashAddr;
+    info->flash_size = source->flashSize;
+    info->origin_data_crc32 = source->m_origin_data_crc32;
+    info->origin_data_checksum = source->m_origin_data_checksum;
+    info->name_length = source->m_firmwareNameLength;
+    return 1;
+}
+
+POWERWRITER_AT_API const uint8_t *powerwriter_at_bridge_project_firmware_name(
+    void *handle, uint32_t index, uint32_t *length)
+{
+    S_ATCmdRspProjectInfoObject *value;
+    const S_ATCmdRspProjectFirmwareInfo *source;
+
+    if (length)
+    {
+        *length = 0;
+    }
+    if (!handle)
+    {
+        return NULL;
+    }
+    value = &CTX(handle)->ch.m_projectInfoObject;
+    if (index >= value->m_firmwares_count || !value->m_firmwares_info)
+    {
+        return NULL;
+    }
+    source = &value->m_firmwares_info[index];
+    if (!source->m_firmwareName)
+    {
+        return NULL;
+    }
+    if (length)
+    {
+        *length = source->m_firmwareNameLength;
+    }
+    return (const uint8_t *)source->m_firmwareName;
 }
 
 POWERWRITER_AT_API int powerwriter_at_bridge_project_disable(void *handle)

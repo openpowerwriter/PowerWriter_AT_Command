@@ -836,12 +836,30 @@ def cmd_reset(args) -> int:
     return 0
 
 
+def _print_project_info(info) -> None:
+    print("Project status: %s" % ("valid" if info.active else "invalid"))
+    print("Project size: %d bytes" % info.size)
+    print("CRC32   : 0x%08X" % info.crc32)
+    if info.legacy:
+        return
+    print("Project name: %s" % (info.project_name or "-"))
+    print("Project readback: %s" % (
+        "enabled (password excluded)" if info.disable_readable else "disabled"))
+    print("Option byte checksum: 0x%08X" % info.option_byte_checksum)
+    print("Firmware count: %d" % info.firmwares_count)
+    print("Total checksum: 0x%016X" % info.total_checksum)
+    for index, firmware in enumerate(info.firmwares):
+        print("Firmware[%d]: %s | addr=0x%08X | size=%d | "
+              "CRC32=0x%08X | checksum=0x%016X" % (
+                  index, firmware.firmware_name or "-",
+                  firmware.flash_addr, firmware.flash_size,
+                  firmware.origin_data_crc32,
+                  firmware.origin_data_checksum))
+
+
 def cmd_project_info(args) -> int:
     with open_device(args) as pw:
-        info = pw.project_info()
-        print("Project status: %s" % ("valid" if info.active else "invalid"))
-        print("Project size: %d bytes" % info.size)
-        print("CRC32   : 0x%08X" % info.crc32)
+        _print_project_info(pw.project_info())
     return 0
 
 

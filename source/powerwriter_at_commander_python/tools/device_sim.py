@@ -26,7 +26,13 @@ Scenario JSON (all fields optional):
   "flash_base": "0x08000000",
   "target_connected": true,
   "project": {"active": true, "disabled": false, "size": 67918,
-              "crc32": 1411637972},
+              "crc32": 1411637972, "protocol": "legacy",
+              # protocol "blob" streams S_ATCmdRspProjectInfoObject chunks:
+              # "name": "demo.pkg", "name_hex": "...", "disable_readable": 1,
+              # "option_byte_checksum": 0, "total_checksum": "0x0",
+              # "firmwares": [{"name": "app.bin", "flash_addr": "0x08000000",
+              #                "flash_size": 4096, "origin_data_crc32": 0,
+              #                "origin_data_checksum": "0x0"}]},
   "injections": {
      "104": {"mode": "timeout"},
      "100": {"mode": "error", "code": 9, "times": 2},
@@ -94,6 +100,7 @@ CMD_WRITE_TARGET_USER_OPTION_BYTE = 113
 CMD_TARGET_RESET = 114
 CMD_GET_PROJECT_INFO = 200
 CMD_RSP_PROJECT_INFO = 201
+CMD_RSP_BLOB_OBJECT_DATA = 207
 CMD_LOAD_PROJECT = 202
 CMD_LOAD_PROJECT_SEND = 203
 CMD_DISABLE_PROJECT = 204
@@ -216,6 +223,83 @@ def fixed_string(text: str, size: int) -> bytes:
     return raw.ljust(size, b"\x00")
 
 
+def _scenario_int(value, default: int = 0) -> int:
+    if value is None:
+        return default
+    if isinstance(value, str):
+        return int(value, 0)
+    return int(value)
+
+
+def _scenario_name_bytes(value=None, hex_value=None, fallback: str = "project.pkg") -> bytes:
+    if hex_value is not None:
+        raw = bytes.fromhex(str(hex_value))
+    elif isinstance(value, (bytes, bytearray)):
+        raw = bytes(value)
+    elif value is not None:
+        raw = str(value).encode("utf-8")
+    else:
+        raw = fallback.encode("utf-8")
+    if raw.endswith(b"\x00"):
+        return raw
+    return raw + b"\x00"
+
+
+def build_project_info_object(
+    active: bool,
+    project_size: int,
+    project_crc: int,
+    project_name: bytes,
+    disable_readable: int = 0,
+    option_byte_checksum: int = 0,
+    firmwares=(),
+    total_checksum: int = 0,
+) -> bytes:
+    """Serialize S_ATCmdRspProjectInfoObject for blob responses/tests."""
+    name = bytes(project_name)
+    if not name.endswith(b"\x00"):
+        name = name + b"\x00"
+    entries = []
+    for firmware in firmwares:
+        raw_name = firmware.get("name_bytes")
+        if raw_name is None:
+            raw_name = _scenario_name_bytes(
+                firmware.get("firmware_name", firmware.get("name")),
+                firmware.get("name_hex", firmware.get("firmware_name_hex")),
+                "firmware.bin",
+            )
+        entries.append({
+            "flash_addr": _scenario_int(firmware.get("flash_addr", 0)) & 0xFFFFFFFF,
+            "flash_size": _scenario_int(firmware.get("flash_size", 0)) & 0xFFFFFFFF,
+            "origin_data_crc32": _scenario_int(firmware.get("origin_data_crc32", 0)) & 0xFFFFFFFF,
+            "origin_data_checksum": _scenario_int(firmware.get("origin_data_checksum", 0)) & 0xFFFFFFFFFFFFFFFF,
+            "name": bytes(raw_name),
+        })
+    blob = bytearray(struct.pack(
+        "<BBHIIIIQ",
+        1 if active else 0,
+        disable_readable & 0xFF,
+        len(name),
+        project_size & 0xFFFFFFFF,
+        project_crc & 0xFFFFFFFF,
+        option_byte_checksum & 0xFFFFFFFF,
+        len(entries),
+        total_checksum & 0xFFFFFFFFFFFFFFFF,
+    ))
+    blob += name
+    for entry in entries:
+        blob += struct.pack(
+            "<IIIQI",
+            entry["flash_addr"],
+            entry["flash_size"],
+            entry["origin_data_crc32"],
+            entry["origin_data_checksum"],
+            len(entry["name"]),
+        )
+        blob += entry["name"]
+    return bytes(blob)
+
+
 def split_frames(buffer: bytes):
     frames = []
     while len(buffer) >= 12:
@@ -304,6 +388,16 @@ class Device:
         self.project_size = int(project.get("size", 0))
         self.project_crc = int(project.get("crc32", 0))
         self.project_name = ""
+        self.project_name_bytes = b""
+        self.project_protocol = str(project.get("protocol", "legacy")).lower()
+        self.project_scenario_name = project.get("name")
+        self.project_scenario_name_hex = project.get("name_hex")
+        self.project_disable_readable = _scenario_int(project.get("disable_readable", 0))
+        self.project_option_byte_checksum = _scenario_int(project.get("option_byte_checksum", 0))
+        self.project_total_checksum = _scenario_int(project.get("total_checksum", 0))
+        self.project_firmwares = list(project.get("firmwares", []))
+        self.project_info_blob = b""
+        self.project_info_offset = 0
         self.load_received = 0
         self.load_expected = 0
         self.load_crc = 0
@@ -604,10 +698,36 @@ class Device:
             return [status_ok()]
 
         if command == CMD_GET_PROJECT_INFO:
-            payload = struct.pack(
-                "<BII", 1 if self.project_active and not self.project_disabled else 0,
-                self.project_size, self.project_crc,
-            )
+            active = 1 if self.project_active and not self.project_disabled else 0
+            if self.project_protocol == "blob":
+                if not self.project_info_blob or self.project_info_offset >= len(self.project_info_blob):
+                    if self.project_name_bytes:
+                        project_name = self.project_name_bytes + b"\x00"
+                    else:
+                        project_name = _scenario_name_bytes(
+                            self.project_scenario_name,
+                            self.project_scenario_name_hex,
+                            "demo.pkg",
+                        )
+                    self.project_info_blob = build_project_info_object(
+                        active=bool(active),
+                        project_size=self.project_size,
+                        project_crc=self.project_crc,
+                        project_name=project_name,
+                        disable_readable=self.project_disable_readable,
+                        option_byte_checksum=self.project_option_byte_checksum,
+                        firmwares=self.project_firmwares,
+                        total_checksum=self.project_total_checksum,
+                    )
+                    self.project_info_offset = 0
+                total = len(self.project_info_blob)
+                pack = self.project_info_blob[
+                    self.project_info_offset:self.project_info_offset + PACKAGE_SIZE
+                ]
+                self.project_info_offset += len(pack)
+                payload = struct.pack("<III", total, self.project_info_offset, len(pack)) + pack
+                return [make_frame(CMD_RSP_BLOB_OBJECT_DATA, payload)]
+            payload = struct.pack("<BII", active, self.project_size, self.project_crc)
             return [make_frame(CMD_RSP_PROJECT_INFO, payload)]
 
         if command == CMD_LOAD_PROJECT:
@@ -617,6 +737,9 @@ class Device:
             size, crc = struct.unpack_from("<II", argument, 16)
             name = argument[24:].split(b"\x00", 1)[0]
             self.project_name = name.decode("utf-8", "replace")
+            self.project_name_bytes = name
+            self.project_info_blob = b""
+            self.project_info_offset = 0
             self.load_expected = size
             self.load_crc = crc
             self.load_received = 0
@@ -636,6 +759,8 @@ class Device:
         if command == CMD_DISABLE_PROJECT:
             self.project_active = False
             self.project_disabled = True
+            self.project_info_blob = b""
+            self.project_info_offset = 0
             return [status_ok()]
 
         if command == CMD_START_OFFLINE:

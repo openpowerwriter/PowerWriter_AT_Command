@@ -45,6 +45,7 @@ from ctypes import (
     c_uint8,
     c_uint16,
     c_uint32,
+    c_uint64,
     c_void_p,
     string_at,
 )
@@ -64,7 +65,7 @@ from .errors import (
     PowerWriterTargetActionError,
     PowerWriterTargetChecksumError,
 )
-from .utils import resource_root
+from .utils import decode_project_name_bytes, resource_root
 from .models import (
     BroadcastResponse,
     I2cReadResult,
@@ -72,6 +73,7 @@ from .models import (
     OfflineState,
     OfflineStatus,
     OptionByte,
+    ProjectFirmwareInfo,
     ProjectInfo,
     StatusProgress,
     TargetChipID,
@@ -236,11 +238,37 @@ class OptionByteStruct(Structure):
 
 
 class ProjectInfoStruct(Structure):
+    """Legacy 9-byte project info structure (kept for the old bridge call)."""
     _pack_ = 1
     _fields_ = [
         ("activate", c_uint8),
         ("size", c_uint32),
         ("crc32", c_uint32),
+    ]
+
+
+class ProjectFirmwareInfoStruct(Structure):
+    _pack_ = 1
+    _fields_ = [
+        ("flash_addr", c_uint32),
+        ("flash_size", c_uint32),
+        ("origin_data_crc32", c_uint32),
+        ("origin_data_checksum", c_uint64),
+        ("name_length", c_uint32),
+    ]
+
+
+class ProjectInfoExtendedStruct(Structure):
+    _pack_ = 1
+    _fields_ = [
+        ("activate", c_uint8),
+        ("disable_readable", c_uint8),
+        ("project_name_length", c_uint16),
+        ("size", c_uint32),
+        ("crc32", c_uint32),
+        ("option_byte_checksum", c_uint32),
+        ("firmwares_count", c_uint32),
+        ("total_checksum", c_uint64),
     ]
 
 
@@ -276,6 +304,8 @@ _EXPECTED_SIZES = {
     "MemBlockStruct": (MemBlockStruct, 264),
     "OptionByteStruct": (OptionByteStruct, 1028),
     "ProjectInfoStruct": (ProjectInfoStruct, 9),
+    "ProjectFirmwareInfoStruct": (ProjectFirmwareInfoStruct, 24),
+    "ProjectInfoExtendedStruct": (ProjectInfoExtendedStruct, 28),
     "OfflineStatusStruct": (OfflineStatusStruct, 16),
     "BroadcastStruct": (BroadcastStruct, 265),
 }
@@ -345,6 +375,20 @@ def _configure(lib: ctypes.CDLL) -> None:
 
     lib.powerwriter_at_bridge_project_info.argtypes = [c_void_p, POINTER(ProjectInfoStruct)]
     lib.powerwriter_at_bridge_project_info.restype = c_int
+    lib.powerwriter_at_bridge_project_info_extended.argtypes = [
+        c_void_p, POINTER(ProjectInfoExtendedStruct)
+    ]
+    lib.powerwriter_at_bridge_project_info_extended.restype = c_int
+    lib.powerwriter_at_bridge_project_name.argtypes = [c_void_p, POINTER(c_uint32)]
+    lib.powerwriter_at_bridge_project_name.restype = c_void_p
+    lib.powerwriter_at_bridge_project_firmware_info.argtypes = [
+        c_void_p, c_uint32, POINTER(ProjectFirmwareInfoStruct)
+    ]
+    lib.powerwriter_at_bridge_project_firmware_info.restype = c_int
+    lib.powerwriter_at_bridge_project_firmware_name.argtypes = [
+        c_void_p, c_uint32, POINTER(c_uint32)
+    ]
+    lib.powerwriter_at_bridge_project_firmware_name.restype = c_void_p
     lib.powerwriter_at_bridge_project_disable.argtypes = [c_void_p]
     lib.powerwriter_at_bridge_project_disable.restype = c_int
     lib.powerwriter_at_bridge_project_load.argtypes = [
@@ -755,11 +799,65 @@ class Bridge:
     # ------------------------------------------------------------------
     # Offline project
     # ------------------------------------------------------------------
-    def project_info(self) -> ProjectInfo:
-        value = ProjectInfoStruct()
-        self._check(self.library.powerwriter_at_bridge_project_info(self._handle, byref(value)),
+    def project_info(self, oem: str = "") -> ProjectInfo:
+        value = ProjectInfoExtendedStruct()
+        self._check(self.library.powerwriter_at_bridge_project_info_extended(
+                        self._handle, byref(value)),
                     "read offline project info")
-        return ProjectInfo(activate=value.activate, size=value.size, crc32=value.crc32)
+
+        def read_pointer_name(getter, reported_length: int, what: str) -> bytes:
+            if reported_length <= 0:
+                return b""
+            length = c_uint32(0)
+            pointer = getter(byref(length))
+            self._check(1 if pointer else 0, what)
+            if not length.value:
+                return b""
+            return string_at(pointer, int(length.value)).split(b"\x00", 1)[0]
+
+        project_raw = read_pointer_name(
+            lambda length: self.library.powerwriter_at_bridge_project_name(
+                self._handle, length),
+            int(value.project_name_length),
+            "read project name",
+        )
+        firmwares = []
+        count = int(value.firmwares_count)
+        for index in range(count):
+            firmware = ProjectFirmwareInfoStruct()
+            self._check(self.library.powerwriter_at_bridge_project_firmware_info(
+                            self._handle, index, byref(firmware)),
+                        "read project firmware info")
+            firmware_raw = read_pointer_name(
+                lambda length, current=index:
+                    self.library.powerwriter_at_bridge_project_firmware_name(
+                        self._handle, current, length),
+                int(firmware.name_length),
+                "read project firmware name",
+            )
+            firmwares.append(ProjectFirmwareInfo(
+                flash_addr=int(firmware.flash_addr),
+                flash_size=int(firmware.flash_size),
+                origin_data_crc32=int(firmware.origin_data_crc32),
+                origin_data_checksum=int(firmware.origin_data_checksum),
+                firmware_name_length=int(firmware.name_length),
+                firmware_name=decode_project_name_bytes(firmware_raw, oem),
+                firmware_name_bytes=firmware_raw,
+            ))
+        return ProjectInfo(
+            activate=int(value.activate),
+            size=int(value.size),
+            crc32=int(value.crc32),
+            disable_readable=int(value.disable_readable),
+            project_name_length=int(value.project_name_length),
+            option_byte_checksum=int(value.option_byte_checksum),
+            firmwares_count=int(value.firmwares_count),
+            total_checksum=int(value.total_checksum),
+            project_name=decode_project_name_bytes(project_raw, oem),
+            project_name_bytes=project_raw,
+            firmwares=firmwares,
+            legacy=int(value.project_name_length) == 0,
+        )
 
     def project_disable(self) -> None:
         self._check(self.library.powerwriter_at_bridge_project_disable(self._handle), "disable offline project")

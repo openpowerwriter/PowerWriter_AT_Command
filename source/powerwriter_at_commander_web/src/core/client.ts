@@ -29,6 +29,7 @@ import {
   PW_MAX_FILE_NAME,
   PW_PACKAGE_SIZE,
   PW_PROJECT_PWD_SIZE,
+  PROJECT_INFO_TIMEOUT_MS,
   ResetType,
   SwitchReloadType,
   TARGET_ACTION_INDEX_MAX,
@@ -75,6 +76,8 @@ import {
   decodeOfflineStatus,
   decodeOptionByte,
   decodeProjectInfo,
+  decodeProjectInfoBlobChunk,
+  decodeProjectInfoObject,
   decodePropertyTargetActionResponse,
   decodePropertyTargetChecksumResponse,
   decodeStatusError,
@@ -666,7 +669,63 @@ export class PowerWriterClient {
   }
 
   projectInfo(): Promise<ProjectInfo> {
-    return this.enqueue(() => this.query(Cmd.GetProjectInfo, encodePropertyU32(0), Cmd.RspProjectInfo, (frame) => decodeProjectInfo(frame.property)));
+    return this.enqueue(async () => {
+      const timeoutMs = PROJECT_INFO_TIMEOUT_MS;
+      const raiseStatusError = (response: DecodedFrame): never => {
+        const code = decodeStatusError(response.property);
+        this.lastErrorCode = code;
+        throw new PowerWriterError(code);
+      };
+
+      let frame = await this.sendCommand(Cmd.GetProjectInfo, encodePropertyU32(0), timeoutMs);
+      if (frame.command === Cmd.StatusError) raiseStatusError(frame);
+      if (frame.command === Cmd.RspProjectInfo) {
+        return decodeProjectInfo(frame.property);
+      }
+      if (frame.command !== Cmd.RspBlobObjectData) {
+        throw new ProtocolError(
+          `Expected project info response, got 0x${(frame.command >>> 0).toString(16)}`,
+        );
+      }
+
+      let totalSize = 0;
+      let received = 0;
+      let blob = new Uint8Array(0);
+      let firstChunk = true;
+      for (;;) {
+        const chunk = decodeProjectInfoBlobChunk(frame.property);
+        if (firstChunk) {
+          if (chunk.totalSize < 28) {
+            throw new ProtocolError("Project info object size is invalid");
+          }
+          totalSize = chunk.totalSize;
+          try {
+            blob = new Uint8Array(totalSize);
+          } catch {
+            throw new ProtocolError(
+              `Project info object size ${totalSize} cannot be allocated`,
+            );
+          }
+          firstChunk = false;
+        } else if (chunk.totalSize !== totalSize) {
+          throw new ProtocolError("Project info object size changed between chunks");
+        }
+        if (chunk.sendedSize !== received + chunk.packSize || chunk.sendedSize > totalSize) {
+          throw new ProtocolError("Project info chunk progress is invalid");
+        }
+        blob.set(chunk.data, received);
+        received += chunk.packSize;
+        if (received === totalSize) break;
+        frame = await this.sendCommand(Cmd.GetProjectInfo, encodePropertyU32(0), timeoutMs);
+        if (frame.command === Cmd.StatusError) raiseStatusError(frame);
+        if (frame.command !== Cmd.RspBlobObjectData) {
+          throw new ProtocolError(
+            `Expected project info blob response, got 0x${(frame.command >>> 0).toString(16)}`,
+          );
+        }
+      }
+      return decodeProjectInfoObject(blob, this.writerInfo?.oem ?? "");
+    });
   }
 
   projectDisable(): Promise<void> {

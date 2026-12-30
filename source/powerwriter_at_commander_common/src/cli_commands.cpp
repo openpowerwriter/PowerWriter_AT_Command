@@ -172,11 +172,15 @@ bool PowerWriterDevice::open(const CliOptions& options, std::string& error)
 
 void PowerWriterDevice::close()
 {
+    const bool had_channel = initialized;
     initialized = false;
     if (transport) {
         transport->close();
         delete transport;
         transport = nullptr;
+    }
+    if (had_channel) {
+        powerwriter_at_deinit(&channel);
     }
     if (g_powerwriter_device == this) {
         g_powerwriter_device = nullptr;
@@ -362,6 +366,95 @@ static std::string powerwriter_encode_project_name(const std::string& name,
     iconv_close(converter);
     if (result == (size_t)-1) {
         return name;
+    }
+    return std::string(output.data(), output.size() - output_left);
+#endif
+}
+
+/** @brief Validate strict UTF-8 byte sequences (used for name auto-detection). */
+static bool powerwriter_is_valid_utf8(const std::string& text)
+{
+    size_t index = 0;
+    while (index < text.size()) {
+        unsigned char lead = (unsigned char)text[index];
+        if (lead < 0x80U) {
+            ++index;
+            continue;
+        }
+        size_t extra = 0;
+        unsigned code = 0;
+        if ((lead & 0xE0U) == 0xC0U) {
+            if (lead < 0xC2U) return false;
+            extra = 1;
+            code = lead & 0x1FU;
+        } else if ((lead & 0xF0U) == 0xE0U) {
+            extra = 2;
+            code = lead & 0x0FU;
+        } else if ((lead & 0xF8U) == 0xF0U) {
+            if (lead > 0xF4U) return false;
+            extra = 3;
+            code = lead & 0x07U;
+        } else {
+            return false;
+        }
+        if (index + extra >= text.size()) return false;
+        for (size_t offset = 1; offset <= extra; ++offset) {
+            unsigned char next = (unsigned char)text[index + offset];
+            if ((next & 0xC0U) != 0x80U) return false;
+            code = (code << 6) | (next & 0x3FU);
+        }
+        if ((extra == 2 && code < 0x800U) ||
+            (extra == 3 && (code < 0x10000U || code > 0x10FFFFU)) ||
+            (code >= 0xD800U && code <= 0xDFFFU)) {
+            return false;
+        }
+        index += extra + 1;
+    }
+    return true;
+}
+
+/** @brief Decode project/firmware name bytes to UTF-8 (UTF-8 first, GB18030 fallback). */
+static std::string powerwriter_decode_project_name(const char* raw)
+{
+    if (!raw || *raw == '\0') {
+        return std::string();
+    }
+    std::string text(raw);
+    if (powerwriter_is_valid_utf8(text)) {
+        return text;
+    }
+#if defined(_WIN32)
+    int wide_length = MultiByteToWideChar(936, 0, raw, -1, nullptr, 0);
+    if (wide_length <= 0) {
+        return text;
+    }
+    std::vector<wchar_t> wide((size_t)wide_length);
+    MultiByteToWideChar(936, 0, raw, -1, wide.data(), wide_length);
+    int utf8_length = WideCharToMultiByte(CP_UTF8, 0, wide.data(), -1, nullptr, 0,
+                                          nullptr, nullptr);
+    if (utf8_length <= 0) {
+        return text;
+    }
+    std::vector<char> utf8((size_t)utf8_length);
+    WideCharToMultiByte(CP_UTF8, 0, wide.data(), -1, utf8.data(), utf8_length,
+                        nullptr, nullptr);
+    return std::string(utf8.data());
+#else
+    iconv_t converter = iconv_open("UTF-8", "GB18030");
+    if (converter == (iconv_t)-1) {
+        return text;
+    }
+    std::vector<char> input(text.begin(), text.end());
+    size_t input_left = text.size();
+    char* input_pointer = input.data();
+    std::vector<char> output(input_left * 4 + 16);
+    char* output_pointer = output.data();
+    size_t output_left = output.size();
+    size_t result = iconv(converter, &input_pointer, &input_left, &output_pointer,
+                          &output_left);
+    iconv_close(converter);
+    if (result == (size_t)-1) {
+        return text;
     }
     return std::string(output.data(), output.size() - output_left);
 #endif
@@ -1005,7 +1098,7 @@ static int command_reset(const CliOptions& options, PowerWriterDevice& device)
 /** @brief Print offline project information. */
 static int command_project_info(const CliOptions& options, PowerWriterDevice& device)
 {
-    S_ATCmdRspProjectInfo* info = nullptr;
+    S_ATCmdRspProjectInfoObject* info = nullptr;
     if (!powerwriter_at_project_info(&device.channel, &info) || !info) {
         return powerwriter_fail(device, "read offline project info");
     }
@@ -1017,6 +1110,32 @@ static int command_project_info(const CliOptions& options, PowerWriterDevice& de
     printf("Project status: %s\n", info->m_activate ? "valid" : "invalid");
     printf("Project size: %u bytes\n", info->m_projectSize);
     printf("CRC32   : 0x%08X\n", info->m_projectCrc32);
+    if (info->m_projectName == nullptr) {
+        return 0;
+    }
+    std::string project_name = powerwriter_decode_project_name(info->m_projectName);
+    printf("Project name: %s\n", project_name.empty() ? "-" : project_name.c_str());
+    printf("Project readback: %s\n",
+           info->m_disableReadable ? "enabled (password excluded)" : "disabled");
+    printf("Option byte checksum: 0x%08X\n", info->m_option_byte_checksum);
+    printf("Firmware count: %u\n", info->m_firmwares_count);
+    printf("Total checksum: 0x%016llX\n",
+           (unsigned long long)info->m_totalchecksum);
+    for (uint32_t index = 0; index < info->m_firmwares_count; ++index) {
+        if (!info->m_firmwares_info) {
+            break;
+        }
+        const S_ATCmdRspProjectFirmwareInfo* firmware =
+            &info->m_firmwares_info[index];
+        std::string firmware_name = powerwriter_decode_project_name(
+            firmware->m_firmwareName ? firmware->m_firmwareName : "");
+        printf("Firmware[%u]: %s | addr=0x%08X | size=%u | CRC32=0x%08X | "
+               "checksum=0x%016llX\n",
+               index, firmware_name.empty() ? "-" : firmware_name.c_str(),
+               firmware->flashAddr, firmware->flashSize,
+               firmware->m_origin_data_crc32,
+               (unsigned long long)firmware->m_origin_data_checksum);
+    }
     return 0;
 }
 
@@ -2368,7 +2487,7 @@ static int command_benchmark(const CliOptions& options, PowerWriterDevice& devic
         }
     }
 
-    S_ATCmdRspProjectInfo* project = nullptr;
+    S_ATCmdRspProjectInfoObject* project = nullptr;
     if (settings.load_project_enabled) {
         powerwriter_emit("info", "=== 15. Load offline project ===");
         std::vector<uint8_t> data;

@@ -58,6 +58,7 @@ bool at_open(void)
 ```
 
 - `powerwriter_at_init` 的第二个参数为是否启用加密会话。
+- 需要关闭或重新初始化通道时先调用 `powerwriter_at_deinit()`，释放工程信息等动态缓存。
 - `at_stream_out` 在调用线程中执行，必须同步把整帧写入传输层。
 - 串口接收线程（或中断）收到任意字节后调用：
 
@@ -92,13 +93,21 @@ if (powerwriter_at_target_read(&g_channel, 0x08000000, 64, &block) && block) {
 powerwriter_at_target_write_prepare(&g_channel, 256);
 powerwriter_at_target_write(&g_channel, 0x08001000, buffer, 256);
 
-/* 离线工程 */
-S_ATCmdRspProjectInfo *project = NULL;
-powerwriter_at_project_info(&g_channel, &project);
+/* 离线工程：自动兼容旧固件（ATCmdRspProjectInfo 201）和新固件（ATCmdRspBlobObjectData 207 分片） */
+S_ATCmdRspProjectInfoObject *project = NULL;
+if (powerwriter_at_project_info(&g_channel, &project) && project) {
+    /* 旧固件仅 m_activate / m_projectSize / m_projectCrc32 有效，m_projectName == NULL；
+       新固件还可读取 m_projectName、m_option_byte_checksum、m_firmwares_info 等。
+       对象/固件数组按实际大小动态分配，数量和总大小无主机固定上限；返回对象由 channel 持有，
+       在下一次调用 powerwriter_at_project_info 前有效。 */
+}
 powerwriter_at_offline_start(&g_channel);
 
 S_ATCmdStatus status;
 powerwriter_at_offline_status(&g_channel, &status);
+
+/* 不再使用 channel 或需要释放动态缓存时调用 */
+powerwriter_at_deinit(&g_channel);
 ```
 
 每个 API 返回 `bool`；失败后读取：
@@ -120,12 +129,14 @@ const char *description = powerwriter_at_error_text(error);
 
 ### 1.4 移植到新平台
 
-协议核心只依赖三个平台函数（`powerwriter_at_porting.h`）：
+协议核心依赖以下平台函数与内存钩子（`powerwriter_at_porting.h`）：
 
 ```c
 uint32_t GetSystemTick(void);  /* 单调递增，单位毫秒 */
 void ATSleep(uint32_t ms);     /* 休眠指定毫秒 */
 uint32_t GetCrc32(const void *data, size_t size);
+void *PowerWriterATMemoryAllocate(size_t size);
+void PowerWriterATMemoryFree(void *pointer);
 ```
 
 - Windows：`GetTickCount64` + `Sleep`；
@@ -133,6 +144,9 @@ uint32_t GetCrc32(const void *data, size_t size);
 - 裸机：基于 SysTick 或硬件定时器实现。
 
 `GetCrc32` 可直接调用 `3rd/crc/crc32.c`。
+`PowerWriterATMemoryAllocate` / `PowerWriterATMemoryFree` 用于离线工程信息对象和固件数组的动态分配
+（没有固定数量/大小上限）；默认实现为 `malloc/free`，嵌入式平台可映射到自身堆，分配失败返回 `NULL`
+时核心返回 `ATErrorStorageLess`。使用完通道或重新初始化前调用 `powerwriter_at_deinit()` 释放缓存。
 
 ### 1.5 加密
 

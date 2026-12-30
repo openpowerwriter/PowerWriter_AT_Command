@@ -750,29 +750,451 @@ bool powerwriter_at_target_reset(
 	return _powerwriter_at_send_command(ch, ATCmdTargetReset, PW_AT_TIMEOUT_BASE);
 }
 
-/*
- * @brief Get powerwriter project info
- * @pram 	ch: AT channel object
- *				pp_project: out put project info
- * @return  Returns true on success, false otherwise
+/**
+ * @brief Read a little-endian uint16 from a wire buffer.
+ * @param[in] data Pointer to at least 2 bytes.
+ * @return Decoded value.
  */
+static uint16_t _projectInfoReadU16(const uint8_t *data)
+{
+	return (uint16_t)((uint16_t)data[0] | ((uint16_t)data[1] << 8));
+}
 
+/**
+ * @brief Read a little-endian uint32 from a wire buffer.
+ * @param[in] data Pointer to at least 4 bytes.
+ * @return Decoded value.
+ */
+static uint32_t _projectInfoReadU32(const uint8_t *data)
+{
+	return ((uint32_t)data[0]) |
+		   ((uint32_t)data[1] << 8) |
+		   ((uint32_t)data[2] << 16) |
+		   ((uint32_t)data[3] << 24);
+}
+
+/**
+ * @brief Read a little-endian uint64 from a wire buffer.
+ * @param[in] data Pointer to at least 8 bytes.
+ * @return Decoded value.
+ */
+static uint64_t _projectInfoReadU64(const uint8_t *data)
+{
+	return ((uint64_t)_projectInfoReadU32(data)) |
+		   ((uint64_t)_projectInfoReadU32(data + 4) << 32);
+}
+
+/**
+ * @brief Release all dynamically allocated project information storage.
+ * @param[in,out] ch AT command channel; NULL is ignored.
+ */
+static void _projectInfoRelease(S_ATChannel *ch)
+{
+	if (!ch)
+	{
+		return;
+	}
+	if (ch->m_projectInfoBlob)
+	{
+		PowerWriterATMemoryFree(ch->m_projectInfoBlob);
+		ch->m_projectInfoBlob = NULL;
+	}
+	if (ch->m_projectInfoFirmwareInfo)
+	{
+		PowerWriterATMemoryFree(ch->m_projectInfoFirmwareInfo);
+		ch->m_projectInfoFirmwareInfo = NULL;
+	}
+	memset(&ch->m_projectInfoObject, 0, sizeof(ch->m_projectInfoObject));
+}
+
+/**
+ * @brief Release resources held by an AT channel.
+ * @param[in,out] ch AT command channel; NULL is ignored.
+ */
+void powerwriter_at_deinit(S_ATChannel *ch)
+{
+	if (!ch)
+	{
+		return;
+	}
+	_projectInfoRelease(ch);
+	ZERO_PTR(ch);
+}
+
+/**
+ * @brief Decode the legacy ATCmdRspProjectInfo (201) response.
+ *
+ * @details Only the three legacy fields are populated; all extended fields
+ * stay zero and both dynamic pointers stay NULL.
+ *
+ * @param[in,out] ch AT command channel holding the received frame.
+ * @return true when the response layout is valid; false on a malformed frame.
+ */
+static bool _projectInfoParseLegacy(S_ATChannel *ch)
+{
+	const S_ATCmdRspProjectInfo *legacy;
+	uint32_t cmd_size = ch->m_cmdInput.m_payload.m_cmdSize;
+
+	if (ch->m_cmdInput.m_payload.m_cmdType != ATCmdRspProjectInfo)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		return false;
+	}
+	if (cmd_size < sizeof(S_ATCmdRspProjectInfo) ||
+		ch->m_cmdInput.m_frameLength < 20u + cmd_size)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		return false;
+	}
+	memset(&ch->m_projectInfoObject, 0, sizeof(ch->m_projectInfoObject));
+	legacy = &ch->m_cmdInput.m_payload.m_cmdProperty.m_ATCmdRspProjectInfo;
+	ch->m_projectInfoObject.m_activate = legacy->m_activate;
+	ch->m_projectInfoObject.m_projectSize = legacy->m_projectSize;
+	ch->m_projectInfoObject.m_projectCrc32 = legacy->m_projectCrc32;
+	return true;
+}
+
+/**
+ * @brief Validate one ATCmdRspBlobObjectData chunk and extract its metadata.
+ *
+ * @param[in,out] ch AT command channel holding the received frame.
+ * @param[in] first_chunk Whether this is the first chunk of a new object.
+ * @param[in] received Number of object bytes already accumulated.
+ * @param[in,out] total_size Expected total size; set by the first chunk.
+ * @param[out] pack_size Number of valid bytes in the current chunk.
+ * @param[out] pack_data Pointer to the current chunk data in the input frame.
+ * @return true when the chunk metadata is consistent; false otherwise.
+ */
+static bool _projectInfoReadChunk(
+	S_ATChannel *ch,
+	bool first_chunk,
+	uint32_t received,
+	uint32_t *total_size,
+	uint32_t *pack_size,
+	const uint8_t **pack_data)
+{
+	const S_ATCmdRspBlobObjectData *blob;
+	uint32_t cmd_size = ch->m_cmdInput.m_payload.m_cmdSize;
+	uint32_t total;
+	uint32_t sended;
+	uint32_t pack;
+
+	if (ch->m_cmdInput.m_payload.m_cmdType != ATCmdRspBlobObjectData)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		return false;
+	}
+	if (cmd_size < 12u || cmd_size > 12u + PW_PACKAGE_SIZE)
+	{
+		_cmdSetLastError(ch, ATErrorSize);
+		return false;
+	}
+	/* The property bytes declared by m_cmdSize must fit in the frame. */
+	if (ch->m_cmdInput.m_frameLength < 20u + cmd_size)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		return false;
+	}
+	blob = &ch->m_cmdInput.m_payload.m_cmdProperty.m_ATCmdRspBlobObjectData;
+	total = blob->totalSize;
+	sended = blob->sendedSize;
+	pack = blob->packSize;
+
+	if (pack == 0u || pack > PW_PACKAGE_SIZE || cmd_size < 12u + pack)
+	{
+		_cmdSetLastError(ch, ATErrorSize);
+		return false;
+	}
+	if (total < POWERWRITER_AT_PROJECT_INFO_OBJECT_HEADER_SIZE)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		return false;
+	}
+	if (first_chunk)
+	{
+		*total_size = total;
+	}
+	else if (total != *total_size)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		return false;
+	}
+	if (received > total || pack > total - received)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		return false;
+	}
+	/* sendedSize includes the current chunk and must make exact progress. */
+	if (sended != received + pack || sended > total)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		return false;
+	}
+	*pack_size = pack;
+	*pack_data = blob->packData;
+	return true;
+}
+
+/**
+ * @brief Parse the accumulated serialized S_ATCmdRspProjectInfoObject.
+ *
+ * @details Wire layout (all integers little-endian, no alignment padding):
+ *   offset 0  : uint8  m_activate
+ *   offset 1  : uint8  m_disableReadable
+ *   offset 2  : uint16 m_projectNameLength (including trailing NUL)
+ *   offset 4  : uint32 m_projectSize
+ *   offset 8  : uint32 m_projectCrc32
+ *   offset 12 : uint32 m_option_byte_checksum
+ *   offset 16 : uint32 m_firmwares_count
+ *   offset 20 : uint64 m_totalchecksum
+ *   offset 28 : project name bytes [m_projectNameLength]
+ *   then m_firmwares_count firmware records, each:
+ *     offset 0  : uint32 flashAddr
+ *     offset 4  : uint32 flashSize
+ *     offset 8  : uint32 m_origin_data_crc32
+ *     offset 12 : uint64 m_origin_data_checksum
+ *     offset 20 : uint32 m_firmwareNameLength (including trailing NUL)
+ *     offset 24 : firmware name bytes [m_firmwareNameLength]
+ *
+ * @param[in,out] ch AT command channel for last-error reporting.
+ * @param[in] blob Accumulated serialized object bytes.
+ * @param[in] total_size Number of valid bytes in blob.
+ * @param[out] firmwares_out Receives the dynamically allocated firmware array
+ *                           (NULL when firmware_count is 0).
+ * @return true when the object layout is valid and memory allocation succeeds;
+ *         false otherwise (last error is updated).
+ */
+static bool _projectInfoParse(
+	S_ATChannel *ch,
+	const uint8_t *blob,
+	uint32_t total_size,
+	S_ATCmdRspProjectFirmwareInfo **firmwares_out)
+{
+	S_ATCmdRspProjectInfoObject parsed;
+	S_ATCmdRspProjectFirmwareInfo *firmwares = NULL;
+	uint32_t cursor = POWERWRITER_AT_PROJECT_INFO_OBJECT_HEADER_SIZE;
+	uint32_t project_name_length;
+	uint32_t firmware_count;
+	uint32_t index;
+	uint64_t minimum_bytes;
+
+	*firmwares_out = NULL;
+	memset(&parsed, 0, sizeof(parsed));
+	if (total_size < POWERWRITER_AT_PROJECT_INFO_OBJECT_HEADER_SIZE)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		return false;
+	}
+
+	project_name_length = _projectInfoReadU16(blob + 2);
+	firmware_count = _projectInfoReadU32(blob + 16);
+	if (project_name_length == 0u ||
+		project_name_length > total_size - cursor)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		return false;
+	}
+	if (memchr(blob + cursor, '\0', project_name_length) !=
+		blob + cursor + project_name_length - 1u)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		return false;
+	}
+
+	parsed.m_activate = blob[0];
+	parsed.m_disableReadable = blob[1];
+	parsed.m_projectNameLength = (uint16_t)project_name_length;
+	parsed.m_projectSize = _projectInfoReadU32(blob + 4);
+	parsed.m_projectCrc32 = _projectInfoReadU32(blob + 8);
+	parsed.m_option_byte_checksum = _projectInfoReadU32(blob + 12);
+	parsed.m_firmwares_count = firmware_count;
+	parsed.m_totalchecksum = _projectInfoReadU64(blob + 20);
+	parsed.m_projectName = (char *)(blob + cursor);
+	cursor += project_name_length;
+
+	/* Reject an impossible count before allocating the firmware array. */
+	minimum_bytes = (uint64_t)firmware_count *
+					(uint64_t)(POWERWRITER_AT_PROJECT_FIRMWARE_HEADER_SIZE + 1u);
+	if (minimum_bytes > (uint64_t)(total_size - cursor))
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		return false;
+	}
+	if (firmware_count > 0u)
+	{
+		size_t firmware_bytes;
+		if ((uint64_t)firmware_count >
+			(uint64_t)((size_t)-1) / sizeof(S_ATCmdRspProjectFirmwareInfo))
+		{
+			_cmdSetLastError(ch, ATErrorStorageLess);
+			return false;
+		}
+		firmware_bytes = (size_t)firmware_count * sizeof(S_ATCmdRspProjectFirmwareInfo);
+		firmwares = (S_ATCmdRspProjectFirmwareInfo *)
+			PowerWriterATMemoryAllocate(firmware_bytes);
+		if (!firmwares)
+		{
+			_cmdSetLastError(ch, ATErrorStorageLess);
+			return false;
+		}
+		memset(firmwares, 0, firmware_bytes);
+	}
+
+	for (index = 0; index < firmware_count; index++)
+	{
+		const uint8_t *entry;
+		S_ATCmdRspProjectFirmwareInfo *firmware = &firmwares[index];
+		uint32_t name_length;
+
+		if (total_size - cursor < POWERWRITER_AT_PROJECT_FIRMWARE_HEADER_SIZE)
+		{
+			_cmdSetLastError(ch, ATErrorPacket);
+			goto parse_failed;
+		}
+		entry = blob + cursor;
+		name_length = _projectInfoReadU32(entry + 20);
+		if (name_length == 0u ||
+			name_length >
+				total_size - cursor - POWERWRITER_AT_PROJECT_FIRMWARE_HEADER_SIZE)
+		{
+			_cmdSetLastError(ch, ATErrorPacket);
+			goto parse_failed;
+		}
+		if (memchr(entry + POWERWRITER_AT_PROJECT_FIRMWARE_HEADER_SIZE,
+				   '\0', name_length) !=
+			entry + POWERWRITER_AT_PROJECT_FIRMWARE_HEADER_SIZE + name_length - 1u)
+		{
+			_cmdSetLastError(ch, ATErrorPacket);
+			goto parse_failed;
+		}
+
+		firmware->flashAddr = _projectInfoReadU32(entry);
+		firmware->flashSize = _projectInfoReadU32(entry + 4);
+		firmware->m_origin_data_crc32 = _projectInfoReadU32(entry + 8);
+		firmware->m_origin_data_checksum = _projectInfoReadU64(entry + 12);
+		firmware->m_firmwareNameLength = name_length;
+		firmware->m_firmwareName =
+			(char *)(entry + POWERWRITER_AT_PROJECT_FIRMWARE_HEADER_SIZE);
+		cursor += POWERWRITER_AT_PROJECT_FIRMWARE_HEADER_SIZE + name_length;
+	}
+
+	if (cursor != total_size)
+	{
+		_cmdSetLastError(ch, ATErrorPacket);
+		goto parse_failed;
+	}
+	parsed.m_firmwares_info = firmware_count ? firmwares : NULL;
+	ch->m_projectInfoObject = parsed;
+	*firmwares_out = firmwares;
+	return true;
+
+parse_failed:
+	if (firmwares)
+	{
+		PowerWriterATMemoryFree(firmwares);
+	}
+	return false;
+}
+
+/*
+ * @brief Get powerwriter project info.
+ *
+ * @details Supports both new blob-object firmware (207) and legacy firmware
+ * (201). The first request also covers the potentially long firmware-side
+ * object construction time; see POWERWRITER_AT_PROJECT_INFO_DEFAULT_TIMEOUT_MS.
+ *
+ * @param[in,out] ch AT command channel.
+ * @param[out] pp_project Receives channel-owned decoded project info.
+ * @return true on success, false on failure.
+ */
 bool powerwriter_at_project_info(
 	S_ATChannel *ch,
-	S_ATCmdRspProjectInfo **pp_project)
+	S_ATCmdRspProjectInfoObject **pp_project)
 {
+	uint32_t total_size = 0;
+	uint32_t received = 0;
+	bool first_chunk = true;
+	uint8_t *blob = NULL;
+	S_ATCmdRspProjectFirmwareInfo *firmwares = NULL;
+
 	AT_CHECK_PARAM(ch, false)
 	AT_CHECK_PARAM(pp_project, false)
-	if (_cmdSendCommand(ch, ATCmdGetProjectInfo, PW_AT_TIMEOUT_BASE))
+	*pp_project = NULL;
+	_projectInfoRelease(ch);
+
+	for (;;)
 	{
-		if (ch->m_cmdInput.m_payload.m_cmdType == ATCmdRspProjectInfo)
+		if (!_cmdSendCommand(ch, ATCmdGetProjectInfo,
+							 POWERWRITER_AT_PROJECT_INFO_DEFAULT_TIMEOUT_MS))
 		{
-			*pp_project = &ch->m_cmdInput.m_payload.m_cmdProperty.m_ATCmdRspProjectInfo;
+			if (blob)
+			{
+				PowerWriterATMemoryFree(blob);
+			}
+			_projectInfoRelease(ch);
+			return false;
+		}
+		if (first_chunk &&
+			ch->m_cmdInput.m_payload.m_cmdType == ATCmdRspProjectInfo)
+		{
+			if (!_projectInfoParseLegacy(ch))
+			{
+				_projectInfoRelease(ch);
+				return false;
+			}
+			*pp_project = &ch->m_projectInfoObject;
 			return true;
 		}
+		{
+			uint32_t pack_size = 0;
+			const uint8_t *pack_data = NULL;
+
+			if (!_projectInfoReadChunk(ch, first_chunk, received,
+									   &total_size, &pack_size, &pack_data))
+			{
+				if (blob)
+				{
+					PowerWriterATMemoryFree(blob);
+				}
+				_projectInfoRelease(ch);
+				return false;
+			}
+			if (!blob)
+			{
+				if ((uint64_t)total_size > (uint64_t)((size_t)-1))
+				{
+					_cmdSetLastError(ch, ATErrorStorageLess);
+					_projectInfoRelease(ch);
+					return false;
+				}
+				blob = (uint8_t *)PowerWriterATMemoryAllocate((size_t)total_size);
+				if (!blob)
+				{
+					_cmdSetLastError(ch, ATErrorStorageLess);
+					_projectInfoRelease(ch);
+					return false;
+				}
+			}
+			memcpy(blob + received, pack_data, pack_size);
+			received += pack_size;
+		}
+		if (received == total_size)
+		{
+			break;
+		}
+		first_chunk = false;
 	}
-	*pp_project = NULL;
-	return false;
+
+	if (!_projectInfoParse(ch, blob, total_size, &firmwares))
+	{
+		PowerWriterATMemoryFree(blob);
+		_projectInfoRelease(ch);
+		return false;
+	}
+	ch->m_projectInfoBlob = blob;
+	ch->m_projectInfoFirmwareInfo = firmwares;
+	*pp_project = &ch->m_projectInfoObject;
+	return true;
 }
 
 /*

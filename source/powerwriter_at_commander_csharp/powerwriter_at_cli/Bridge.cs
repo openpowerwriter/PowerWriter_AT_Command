@@ -81,12 +81,37 @@ namespace PowerWriterAT.Cli
         }
 
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        /// <summary>Offline project status returned by <c>powerwriter_at_bridge_project_info</c>.</summary>
+        /// <summary>Legacy offline project status returned by <c>powerwriter_at_bridge_project_info</c>.</summary>
         internal struct ProjectInfo
         {
             public byte Activate;
             public uint Size;
             public uint Crc32;
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        /// <summary>Extended offline project information header returned by <c>powerwriter_at_bridge_project_info_extended</c>.</summary>
+        internal struct ProjectInfoExtended
+        {
+            public byte Activate;
+            public byte DisableReadable;
+            public ushort ProjectNameLength;
+            public uint Size;
+            public uint Crc32;
+            public uint OptionByteChecksum;
+            public uint FirmwaresCount;
+            public ulong TotalChecksum;
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        /// <summary>One firmware entry scalar header returned by <c>powerwriter_at_bridge_project_firmware_info</c>.</summary>
+        internal struct ProjectFirmwareInfo
+        {
+            public uint FlashAddr;
+            public uint FlashSize;
+            public uint OriginDataCrc32;
+            public ulong OriginDataChecksum;
+            public uint NameLength;
         }
 
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -193,6 +218,20 @@ namespace PowerWriterAT.Cli
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int powerwriter_at_bridge_project_info(IntPtr handle, out ProjectInfo info);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int powerwriter_at_bridge_project_info_extended(IntPtr handle, out ProjectInfoExtended info);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr powerwriter_at_bridge_project_name(IntPtr handle, out uint length);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int powerwriter_at_bridge_project_firmware_info(
+            IntPtr handle, uint index, out ProjectFirmwareInfo info);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr powerwriter_at_bridge_project_firmware_name(
+            IntPtr handle, uint index, out uint length);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int powerwriter_at_bridge_project_disable(IntPtr handle);

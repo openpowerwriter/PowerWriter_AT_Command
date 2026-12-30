@@ -32,7 +32,8 @@ The web client implements the PowerWriter AT wire protocol in TypeScript instead
 | Target chip ID | 17 | Length byte + 16 bytes |
 | Target memory | 264 | Address + size + 256-byte buffer |
 | OptionByte | 1028 | Size + 1024-byte buffer |
-| Project info | 9 | Active + size + CRC32 |
+| Project info (legacy 201) | 9 | Active + size + CRC32 |
+| Blob object chunk (207) | 12 + packSize (max 268) | totalSize + sendedSize + packSize + dynamic chunk data |
 | Load project | 279 | Password + size + CRC32 + 255-byte name |
 | Load project send | 264 | Offset + size + 256-byte data |
 | Switch project | 275 | Reload + password + 255-byte name |

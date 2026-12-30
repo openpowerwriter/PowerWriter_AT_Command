@@ -8,6 +8,7 @@
  */
 #include "powerwriter_at_porting.h"
 #include "3rd/crc/crc.h"
+#include <stdlib.h>
 
 #ifdef __arm__
 #include <stdio.h>
@@ -68,6 +69,18 @@ extern "C"
 }
 #endif
 #endif
+
+/** @brief Allocate dynamic memory for the AT core (default libc allocator). */
+void *PowerWriterATMemoryAllocate(size_t size)
+{
+	return malloc(size);
+}
+
+/** @brief Release dynamic memory allocated by PowerWriterATMemoryAllocate. */
+void PowerWriterATMemoryFree(void *pointer)
+{
+	free(pointer);
+}
 
 /* crc */
 uint32_t GetCrc32(const void *data, size_t size)

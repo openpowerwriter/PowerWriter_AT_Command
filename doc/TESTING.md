@@ -97,6 +97,27 @@ python -m unittest discover -s tests
 | `tools/compare_cli.py` | 四端 CLI 对拍包含目标动作子命令与 `extension` 组成功、参数错误、设备失败/超时状态、帮助文本与加密会话 |
 
 
+### 1.4 离线工程信息（新旧固件兼容）测试
+
+`ATCmdGetProjectInfo`（200）同时支持旧固件 `ATCmdRspProjectInfo`（201，固定 9 字节）与
+新固件 `ATCmdRspBlobObjectData`（207，动态对象分片流）。设备端适配细节见固件开发文档
+`PROJECT_INFO_DEVICE.md`（位于上层 `firmware_dev_docs` 目录，不随仓库发布）。
+
+```bash
+cd source/powerwriter_at_commander_python
+python -m unittest tests.test_project_info -v
+python -m unittest tests.test_bridge -v
+```
+
+| 测试/工具 | 覆盖内容 |
+| --- | --- |
+| `tests/test_project_info.py` | 设备模拟器旧 201 / 新 207 协议、多分片与完成后重启、超过 16 条固件与超长名称、UTF-8/GBK 名称自动识别、AES128-CBC 加密会话、0 固件、旧 201 立即返回、CLI 旧/新输出与分片请求次数 |
+| `tests/test_bridge.py` | C 核心 201 旧响应扩展字段清零、207 多分片与重启、超过 16 条固件/超过 8 KB 对象/长名称动态分配、重复查询申请与释放、固定 268 字节 `cmdSize` 兼容、非法进度/不一致固件数量/缺失 NUL/中途返回 201 等错误路径；Python 模型字段与 bridge 扩展结构 |
+| `tests/test_gui_sim.py` | Python GUI 模拟显示扩展工程信息（工程名、回读、选项字节校验值、固件数量、总校验值及动态固件列表）；逐行文本、固定 7 行高度与滚动区验证 |
+| Web `tests/protocol.test.ts`、`tests/client.test.ts`、`tests/encoding.test.ts`、`tests/offlinePanel.test.ts` | 旧 201 空扩展字段、对象解码、动态固件数量与长名称、GBK/UTF-8 自动识别、分片校验、Mock 设备 blob 分片与重启、Mock 加载工程后状态同步、OfflinePanel 扩展信息与可滚动固件表格渲染 |
+| `tools/device_sim.py`、`tools/test_sim.py` | `project.protocol = "blob"` 场景生成 207 分片响应，验证对象头/名称/重启；默认 `legacy` 保持 golden 行为不变 |
+| `tools/compare_cli.py` | Python / C++ / C# CLI 旧工程信息输出回归 + 新增 `project-info-extended`（207 多分片、20 条固件、超长固件名、UTF-8 工程名/固件名、校验值输出逐行一致） |
+
 ## 2. 真机 golden
 
 `tools/capture_golden.py` 通过真实设备录制帧级会话（tx/rx、分包、时间戳与错误码），

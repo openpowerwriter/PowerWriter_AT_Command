@@ -277,10 +277,10 @@ AT 命令（与桌面 CLI 同源，参数使用空格分隔）：
 
 ## 移植到其它平台
 
-1. 实现 `GetSystemTick()`、`ATSleep()`、`GetCrc32()`，或使用 `powerwriter_at_core/powerwriter_at_porting.c` 的默认实现。
+1. 实现 `GetSystemTick()`、`ATSleep()`、`GetCrc32()`、`PowerWriterATMemoryAllocate()` 与 `PowerWriterATMemoryFree()`，或使用 `powerwriter_at_core/powerwriter_at_porting.c` 的默认实现。工程信息对象按实际固件数量和名称长度动态分配（没有固定数量/大小上限），嵌入式平台可按自身堆大小实现这两个分配函数；示例使用 `malloc/free`，对象超过 linker 配置的 `_Min_Heap_Size` 时会返回 `ATErrorStorageLess` 而不是崩溃。
 2. 发送方向实现 `ATCmdStreamOut` 回调，把帧写入所选 AT 通道。
 3. 接收方向把收到的字节送入 `powerwriter_at_datain()`。
-4. 控制台与 AT 链路可以是任意两条物理通道；双角色切换逻辑集中在 `powerwriter_at_app.c` 的 `powerwriter_mode_select()`。
+4. 控制台与 AT 链路可以是任意两条物理通道；双角色切换逻辑集中在 `powerwriter_at_app.c` 的 `powerwriter_mode_select()`。重新初始化通道前先调用 `powerwriter_at_deinit()` 释放旧的工程信息动态缓存。
 5. 按需定义 `POWERWRITER_AT_ENCRYPT_ENABLE` 启用 AES128-CBC。本示例固定使用软件 CRC32；如需硬件 CRC32，请把 `GetCrc32()` 改为调用 HAL CRC 外设，并补充对应的 MSP 初始化。
 
 ## 相关文档

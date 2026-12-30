@@ -5,6 +5,9 @@ import { Cmd, ResetType } from "../src/core/constants";
 import {
   FrameParser,
   decodeFrame,
+  decodeProjectInfo,
+  decodeProjectInfoBlobChunk,
+  decodeProjectInfoObject,
   decodeWriterInfo,
   encodeFrame,
   encodePropertyLoadProjectSend,
@@ -105,6 +108,151 @@ describe("frame codec", () => {
     const frame = encodeFrame(Cmd.TargetReset, encodePropertyU32(ResetType.HwCoreReset));
     const decoded = decodeFrame(frame);
     expect(new DataView(decoded.property.buffer, decoded.property.byteOffset, 4).getUint32(0, true)).toBe(3);
+  });
+});
+
+describe("project info object codec", () => {
+  function buildObject(options: {
+    projectName: Uint8Array;
+    firmwares?: Array<{ name: Uint8Array; flashAddr?: number; flashSize?: number; crc32?: number; checksum?: bigint }>;
+    totalChecksum?: bigint;
+  }): Uint8Array {
+    const firmwares = options.firmwares ?? [];
+    const total = 28 + options.projectName.length +
+      firmwares.reduce((sum, firmware) => sum + 24 + firmware.name.length, 0);
+    const blob = new Uint8Array(total);
+    const view = new DataView(blob.buffer);
+    blob[0] = 1;
+    blob[1] = 1;
+    view.setUint16(2, options.projectName.length, true);
+    view.setUint32(4, 0x12345678, true);
+    view.setUint32(8, 0x9abcdef0, true);
+    view.setUint32(12, 0xaabbccdd, true);
+    view.setUint32(16, firmwares.length, true);
+    view.setBigUint64(20, options.totalChecksum ?? 0x1122334455667788n, true);
+    let cursor = 28;
+    blob.set(options.projectName, cursor);
+    cursor += options.projectName.length;
+    for (const firmware of firmwares) {
+      view.setUint32(cursor, firmware.flashAddr ?? 0x08000000, true);
+      view.setUint32(cursor + 4, firmware.flashSize ?? 0x1000, true);
+      view.setUint32(cursor + 8, firmware.crc32 ?? 0x13579bdf, true);
+      view.setBigUint64(cursor + 12, firmware.checksum ?? 0x0102030405060708n, true);
+      view.setUint32(cursor + 20, firmware.name.length, true);
+      cursor += 24;
+      blob.set(firmware.name, cursor);
+      cursor += firmware.name.length;
+    }
+    return blob;
+  }
+
+  it("keeps legacy responses compatible with empty extended fields", () => {
+    const property = new Uint8Array(9);
+    property[0] = 1;
+    new DataView(property.buffer).setUint32(1, 4096, true);
+    new DataView(property.buffer).setUint32(5, 0x11223344, true);
+    const info = decodeProjectInfo(property);
+    expect(info.active).toBe(true);
+    expect(info.size).toBe(4096);
+    expect(info.crc32).toBe(0x11223344);
+    expect(info.legacy).toBe(true);
+    expect(info.projectName).toBe("");
+    expect(info.firmwares).toEqual([]);
+    expect(info.totalChecksum).toBe(0n);
+  });
+
+  it("decodes a UTF-8 object with multiple firmware entries", () => {
+    const name = new TextEncoder().encode("测试工程.pkg");
+    const projectName = new Uint8Array(name.length + 1);
+    projectName.set(name);
+    const fwName = new TextEncoder().encode("用户固件.bin");
+    const firmwareName = new Uint8Array(fwName.length + 1);
+    firmwareName.set(fwName);
+    const blob = buildObject({
+      projectName,
+      firmwares: [{ name: firmwareName }],
+    });
+    const info = decodeProjectInfoObject(blob);
+    expect(info.legacy).toBe(false);
+    expect(info.projectName).toBe("测试工程.pkg");
+    expect(Array.from(info.projectNameBytes)).toEqual(Array.from(name));
+    expect(info.projectNameLength).toBe(name.length + 1);
+    expect(info.size).toBe(0x12345678);
+    expect(info.crc32).toBe(0x9abcdef0);
+    expect(info.disableReadable).toBe(1);
+    expect(info.optionByteChecksum).toBe(0xaabbccdd);
+    expect(info.firmwaresCount).toBe(1);
+    expect(info.totalChecksum).toBe(0x1122334455667788n);
+    expect(info.firmwares).toHaveLength(1);
+    expect(info.firmwares[0].firmwareName).toBe("用户固件.bin");
+    expect(info.firmwares[0].originDataChecksum).toBe(0x0102030405060708n);
+    expect(info.firmwares[0].flashAddr).toBe(0x08000000);
+  });
+
+  it("auto-detects GBK project and firmware names", () => {
+    const projectName = new Uint8Array([0xb2, 0xe2, 0xca, 0xd4, 0x00]);
+    const firmwareName = new Uint8Array([0xb9, 0xcc, 0xbc, 0xfe, 0x00]);
+    const info = decodeProjectInfoObject(buildObject({
+      projectName,
+      firmwares: [{ name: firmwareName }],
+    }));
+    expect(info.projectName).toBe("测试");
+    expect(info.projectNameBytes).toEqual(new Uint8Array([0xb2, 0xe2, 0xca, 0xd4]));
+    expect(info.firmwares[0].firmwareName).toBe("固件");
+    expect(info.firmwares[0].firmwareNameBytes).toEqual(new Uint8Array([0xb9, 0xcc, 0xbc, 0xfe]));
+  });
+
+  it("decodes blob chunks and rejects inconsistent sizes", () => {
+    const property = new Uint8Array(12 + 3);
+    const view = new DataView(property.buffer);
+    view.setUint32(0, 100, true);
+    view.setUint32(4, 3, true);
+    view.setUint32(8, 3, true);
+    property.set([1, 2, 3], 12);
+    expect(decodeProjectInfoBlobChunk(property)).toEqual({
+      totalSize: 100,
+      sendedSize: 3,
+      packSize: 3,
+      data: new Uint8Array([1, 2, 3]),
+    });
+    view.setUint32(8, 4, true);
+    expect(() => decodeProjectInfoBlobChunk(property)).toThrow(/pack size/);
+  });
+
+  it("accepts many firmware entries and long names without fixed limits", () => {
+    const longName = new TextEncoder().encode("long_" + "x".repeat(400) + ".bin");
+    const longNameWithNul = new Uint8Array(longName.length + 1);
+    longNameWithNul.set(longName);
+    const firmwares = Array.from({ length: 24 }, (_, index) => ({
+      name: index === 0
+        ? longNameWithNul
+        : new TextEncoder().encode(`fw_${index}.bin\u0000`),
+      flashAddr: 0x08000000 + index,
+    }));
+    const info = decodeProjectInfoObject(buildObject({
+      projectName: new Uint8Array([0x64, 0x65, 0x6d, 0x6f, 0x2e, 0x70, 0x6b, 0x67, 0x00]),
+      firmwares,
+    }));
+    expect(info.firmwaresCount).toBe(24);
+    expect(info.firmwares).toHaveLength(24);
+    expect(info.firmwares[0].firmwareName).toBe("long_" + "x".repeat(400) + ".bin");
+    expect(info.firmwares[0].firmwareNameBytes.length).toBe(longName.length);
+    expect(info.firmwares[23].firmwareName).toBe("fw_23.bin");
+  });
+
+  it("rejects malformed project info objects", () => {
+    const missingNul = buildObject({ projectName: new TextEncoder().encode("a\u0000") });
+    missingNul[28 + 1] = 0x62;
+    expect(() => decodeProjectInfoObject(missingNul)).toThrow(/NUL/);
+
+    const valid = buildObject({ projectName: new Uint8Array([0x61, 0x00]) });
+    const withTrailing = new Uint8Array(valid.length + 1);
+    withTrailing.set(valid);
+    expect(() => decodeProjectInfoObject(withTrailing)).toThrow(/trailing/);
+
+    const impossible = valid.slice();
+    new DataView(impossible.buffer).setUint32(16, 0xffffffff, true);
+    expect(() => decodeProjectInfoObject(impossible)).toThrow(/truncated/);
   });
 });
 

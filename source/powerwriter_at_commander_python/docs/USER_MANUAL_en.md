@@ -155,6 +155,14 @@ python powerwriter_at_cli.py --port COM23 extension offline-start-with-barcode \
   --code 1234567890 --address 0x08001000 -y
 ```
 
+On legacy firmware `project-info` prints project status, size and CRC32. New firmware additionally prints
+the project name, readback state, option-byte checksum, firmware count, total checksum and each firmware's
+name, address, size, CRC32 and checksum.
+
+The Python GUI project information area displays each metadata item and each firmware entry on its own line;
+it stays at a fixed height of up to 7 visible lines with a vertical scrollbar, so many firmwares or long names
+do not push the rest of the page out of view. Legacy firmware keeps the original status/size/CRC32 display.
+
 ### 4.5 C++-style flat flags
 
 Legacy flat flags remain available for migration; for extension commands the flat flags `-i2c-write`, `-i2c-read`, `-target-checksum`, `-barcode-start` remain compatible, while new scripts should use `extension ...`:

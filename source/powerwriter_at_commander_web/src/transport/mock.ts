@@ -75,6 +75,30 @@ export interface MockOptions {
     enterTestMode?: { status?: number; supported?: boolean };
     busRecover?: { status?: number; supported?: boolean };
   };
+  /**
+   * Project info response format and extended object fields.
+   * "legacy" returns the old 9-byte ATCmdRspProjectInfo (201); "blob" streams
+   * S_ATCmdRspProjectInfoObject chunks via ATCmdRspBlobObjectData (207).
+   */
+  projectInfo?: {
+    protocol?: "legacy" | "blob";
+    active?: boolean;
+    size?: number;
+    crc32?: number;
+    projectName?: string;
+    projectNameBytes?: Uint8Array;
+    disableReadable?: number;
+    optionByteChecksum?: number;
+    totalChecksum?: bigint | number;
+    firmwares?: Array<{
+      flashAddr?: number;
+      flashSize?: number;
+      originDataCrc32?: number;
+      originDataChecksum?: bigint | number;
+      firmwareName?: string;
+      firmwareNameBytes?: Uint8Array;
+    }>;
+  };
 }
 
 function writeString(target: Uint8Array, offset: number, length: number, value: string): void {
@@ -89,7 +113,13 @@ export class MockDeviceTransport implements AtTransport {
   private memory = new Uint8Array(0x20000);
   private project = new Uint8Array(0);
   private projectName = "";
+  private projectNameBytes = new Uint8Array(0);
+  private projectCrc = 0;
   private projectActive = false;
+  private projectInfoObject: Uint8Array = new Uint8Array(0);
+  private projectInfoChunkOffset = 0;
+  private readonly projectInfoProtocol: "legacy" | "blob";
+  private readonly projectInfoConfig: NonNullable<MockOptions["projectInfo"]>;
   private baudRate = 9600;
   private targetConnected = false;
   private offlineProgress = 0;
@@ -131,6 +161,20 @@ export class MockDeviceTransport implements AtTransport {
       enterTestMode: options.actions?.enterTestMode?.supported ?? true,
       busRecover: options.actions?.busRecover?.supported ?? true,
     };
+    this.projectInfoConfig = options.projectInfo ?? {};
+    this.projectInfoProtocol = this.projectInfoConfig.protocol ?? "legacy";
+    this.projectActive = this.projectInfoConfig.active ?? false;
+    if (this.projectInfoConfig.size !== undefined) {
+      this.project = new Uint8Array(this.projectInfoConfig.size);
+    }
+    this.projectCrc = (this.projectInfoConfig.crc32 ?? 0) >>> 0;
+    if (this.projectInfoConfig.projectNameBytes && this.projectInfoConfig.projectNameBytes.length > 0) {
+      this.projectNameBytes = this.projectInfoConfig.projectNameBytes.slice();
+      this.projectName = new TextDecoder().decode(this.projectNameBytes);
+    } else if (this.projectInfoConfig.projectName !== undefined) {
+      this.projectName = this.projectInfoConfig.projectName;
+      this.projectNameBytes = new TextEncoder().encode(this.projectName);
+    }
     this.parser = new FrameParser(this.decodeOptions());
     for (let i = 0; i < this.memory.length; i += 1) this.memory[i] = 0xff;
   }
@@ -182,6 +226,66 @@ export class MockDeviceTransport implements AtTransport {
 
   private response(command: number, property: Uint8Array): Uint8Array {
     return encodeFrame(command, property, this.decodeOptions());
+  }
+
+  /** Build the S_ATCmdRspProjectInfoObject payload for the blob response mode. */
+  private buildProjectInfoObject(): Uint8Array<ArrayBuffer> {
+    const config = this.projectInfoConfig;
+    const encodeName = (
+      rawBytes: Uint8Array | undefined,
+      text: string | undefined,
+      fallback: string,
+    ): Uint8Array => {
+      let raw = rawBytes;
+      if (!raw || raw.length === 0) {
+        raw = new TextEncoder().encode(text && text.length > 0 ? text : fallback);
+      }
+      const withNul = new Uint8Array(raw.length + 1);
+      withNul.set(raw);
+      return withNul;
+    };
+    let projectName: Uint8Array;
+    if (this.projectNameBytes.length > 0) {
+      projectName = encodeName(this.projectNameBytes, undefined, "demo.pkg");
+    } else if (this.projectName.length > 0) {
+      projectName = encodeName(undefined, this.projectName, "demo.pkg");
+    } else {
+      projectName = encodeName(undefined, "demo.pkg", "demo.pkg");
+    }
+    const firmwares = (config.firmwares ?? []).map((firmware) => ({
+      flashAddr: (firmware.flashAddr ?? 0) >>> 0,
+      flashSize: (firmware.flashSize ?? 0) >>> 0,
+      originDataCrc32: (firmware.originDataCrc32 ?? 0) >>> 0,
+      originDataChecksum: BigInt(firmware.originDataChecksum ?? 0),
+      name: encodeName(firmware.firmwareNameBytes, firmware.firmwareName, "firmware.bin"),
+    }));
+    let totalSize = 28 + projectName.length;
+    for (const firmware of firmwares) totalSize += 24 + firmware.name.length;
+
+    const blob = new Uint8Array(totalSize);
+    const view = new DataView(blob.buffer);
+    blob[0] = this.projectActive ? 1 : 0;
+    blob[1] = (config.disableReadable ?? 0) & 0xff;
+    view.setUint16(2, projectName.length, true);
+    view.setUint32(4, this.project.length, true);
+    view.setUint32(8, this.projectCrc, true);
+    view.setUint32(12, config.optionByteChecksum ?? 0, true);
+    view.setUint32(16, firmwares.length, true);
+    view.setBigUint64(20, BigInt(config.totalChecksum ?? 0), true);
+    let cursor = 28;
+    blob.set(projectName, cursor);
+    cursor += projectName.length;
+    for (const firmware of firmwares) {
+      view.setUint32(cursor, firmware.flashAddr, true);
+      view.setUint32(cursor + 4, firmware.flashSize, true);
+      view.setUint32(cursor + 8, firmware.originDataCrc32, true);
+      view.setBigUint64(cursor + 12, firmware.originDataChecksum, true);
+      view.setUint32(cursor + 20, firmware.name.length, true);
+      cursor += 24;
+      blob.set(firmware.name, cursor);
+      cursor += firmware.name.length;
+    }
+    return blob;
   }
 
   private respond(frame: DecodedFrame): Uint8Array {
@@ -257,18 +361,46 @@ export class MockDeviceTransport implements AtTransport {
         if (frame.command === Cmd.TargetReset) this.targetConnected = false;
         return this.statusOk();
       case Cmd.GetProjectInfo: {
+        if (this.projectInfoProtocol === "blob") {
+          if (this.projectInfoObject.length === 0 ||
+              this.projectInfoChunkOffset >= this.projectInfoObject.length) {
+            this.projectInfoObject = this.buildProjectInfoObject();
+            this.projectInfoChunkOffset = 0;
+          }
+          const totalSize = this.projectInfoObject.length;
+          const packSize = Math.min(PW_PACKAGE_SIZE, totalSize - this.projectInfoChunkOffset);
+          const property = new Uint8Array(12 + packSize);
+          const view = new DataView(property.buffer);
+          view.setUint32(0, totalSize, true);
+          view.setUint32(4, this.projectInfoChunkOffset + packSize, true);
+          view.setUint32(8, packSize, true);
+          property.set(
+            this.projectInfoObject.subarray(this.projectInfoChunkOffset,
+                                            this.projectInfoChunkOffset + packSize),
+            12,
+          );
+          this.projectInfoChunkOffset += packSize;
+          return this.response(Cmd.RspBlobObjectData, property);
+        }
         const property = new Uint8Array(9);
         const view = new DataView(property.buffer);
         property[0] = this.projectActive ? 1 : 0;
         view.setUint32(1, this.project.length, true);
+        view.setUint32(5, this.projectCrc, true);
         return this.response(Cmd.RspProjectInfo, property);
       }
       case Cmd.LoadProject: {
         const view = this.property(frame);
         const size = view.getUint32(16, true);
         this.project = new Uint8Array(size);
-        this.projectName = "";
+        this.projectCrc = view.getUint32(20, true);
+        const rawName = frame.property.subarray(24, 24 + 255);
+        const nul = rawName.indexOf(0);
+        this.projectNameBytes = rawName.slice(0, nul >= 0 ? nul : rawName.length);
+        this.projectName = new TextDecoder().decode(this.projectNameBytes);
         this.projectActive = false;
+        this.projectInfoObject = new Uint8Array(0);
+        this.projectInfoChunkOffset = 0;
         return this.statusOk();
       }
       case Cmd.LoadProjectSend: {
@@ -283,6 +415,8 @@ export class MockDeviceTransport implements AtTransport {
       }
       case Cmd.DisableProject:
         this.projectActive = false;
+        this.projectInfoObject = new Uint8Array(0);
+        this.projectInfoChunkOffset = 0;
         return this.statusOk();
       case Cmd.StartOffline:
         this.offlineStarted = true;

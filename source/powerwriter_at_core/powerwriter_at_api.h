@@ -25,8 +25,24 @@ extern "C"
 	extern void powerwriter_at_introduction(void);
 /** @brief Run PowerWriter AT command self benchmark */
 	extern bool powerwriter_at_benchmark(S_ATChannel *, bool, ATCmdStreamOut, ATCmdEventOut);
-/** @brief Initial PowerWriter AT commander */
+	/**
+	 * @brief Initialize a PowerWriter AT command channel.
+	 * @details The channel must not hold dynamic project info resources from a
+	 * previous session; call powerwriter_at_deinit() first when reusing a
+	 * previously active channel.
+	 */
 	extern bool powerwriter_at_init(S_ATChannel *, bool, ATCmdStreamOut, ATCmdEventOut);
+	/**
+	 * @brief Release resources owned by an AT channel.
+	 *
+	 * @details Frees the dynamically allocated offline project information
+	 * cache (blob and firmware array) and clears the channel. Call this before
+	 * reinitializing a channel that previously completed
+	 * powerwriter_at_project_info(), or when shutting down a channel.
+	 *
+	 * @param[in,out] ch AT command channel; NULL is ignored.
+	 */
+	extern void powerwriter_at_deinit(S_ATChannel *ch);
 /** @brief Fill data to PowerWriter AT commander */
 	extern bool powerwriter_at_datain(S_ATChannel *ch, void *data, size_t size);
 /** @brief Get received frame object */
@@ -74,8 +90,38 @@ extern "C"
 /** @brief Reset target chip */
 	extern bool powerwriter_at_target_reset(S_ATChannel *ch, E_resetType type);
 
-/** @brief Get offline project information */
-	extern bool powerwriter_at_project_info(S_ATChannel *ch, S_ATCmdRspProjectInfo **pp_project);
+	/**
+	 * @brief Get offline project information.
+	 *
+	 * @details Sends ATCmdGetProjectInfo (200). New firmware replies with
+	 * ATCmdRspBlobObjectData (207) chunks carrying a serialized
+	 * S_ATCmdRspProjectInfoObject; the function keeps requesting chunks until
+	 * `totalSize` bytes have been received, validates the object and decodes it
+	 * into the returned structure. Old firmware replies with the legacy
+	 * ATCmdRspProjectInfo (201) payload; the function returns success with only
+	 * `m_activate`, `m_projectSize` and `m_projectCrc32` populated and all
+	 * extended fields zeroed (pointers NULL).
+	 *
+	 * Each request uses a 15000 ms maximum wait timeout so the first
+	 * firmware-side object build has enough time to finish; an immediate
+	 * legacy 201 response or a fast blob response returns as soon as the
+	 * frame arrives without waiting for the timeout to expire.
+	 *
+	 * Firmware count, object size and name lengths are dynamic: the function
+	 * allocates the blob and firmware array with PowerWriterATMemoryAllocate()
+	 * based on the received object, and reports ATErrorStorageLess when the
+	 * platform allocator cannot satisfy the request. No fixed host-side count
+	 * or size limit is imposed.
+	 *
+	 * @param[in,out] ch AT command channel.
+	 * @param[out] pp_project Receives a pointer to the channel-owned decoded
+	 *                        object; set to NULL on failure. The object and its
+	 *                        string/firmware pointers remain valid until the next
+	 *                        call to this function on the same channel or until
+	 *                        powerwriter_at_deinit() is called.
+	 * @return true on success, false on failure (inspect powerwriter_at_last_error()).
+	 */
+	extern bool powerwriter_at_project_info(S_ATChannel *ch, S_ATCmdRspProjectInfoObject **pp_project);
 /** @brief Disable offline project */
 	extern bool powerwriter_at_project_disable(S_ATChannel *ch);
 	// Load offline project

@@ -990,13 +990,49 @@ void powerwriter_cfg_print(S_ATCmdRspWriterCfg *cfg)
 	}
 }
 
-bool powerwriter_at_project_info_print(const S_ATCmdRspProjectInfo *pproject)
+/**
+ * @brief Print decoded offline project information to the debug log.
+ * @param[in] pproject Decoded project information returned by the core API.
+ * @return true when pproject is non-NULL, false otherwise.
+ */
+bool powerwriter_at_project_info_print(const S_ATCmdRspProjectInfoObject *pproject)
 {
+	uint32_t index;
+
 	AT_CHECK_PARAM(pproject, false)
 
 	powerwriter_at_log(LOGD, "Project enabled: %s\r\n", pproject->m_activate ? "yes" : "no");
-	powerwriter_at_log(LOGD, "Project size: %d\r\n", pproject->m_projectSize);
-	powerwriter_at_log(LOGD, "Project CRC32: 0x%08X\r\n", pproject->m_projectCrc32);
+	powerwriter_at_log(LOGD, "Project size: %u\r\n", (unsigned)pproject->m_projectSize);
+	powerwriter_at_log(LOGD, "Project CRC32: 0x%08X\r\n", (unsigned)pproject->m_projectCrc32);
+	if (pproject->m_projectName != NULL)
+	{
+		powerwriter_at_log(LOGD, "Project name: %s\r\n", pproject->m_projectName);
+		powerwriter_at_log(LOGD, "Project readable: %s\r\n",
+						   pproject->m_disableReadable ? "yes (password excluded)" : "no");
+		powerwriter_at_log(LOGD, "Project option byte checksum: 0x%08X\r\n",
+						   (unsigned)pproject->m_option_byte_checksum);
+		powerwriter_at_log(LOGD, "Project firmware count: %u\r\n",
+						   (unsigned)pproject->m_firmwares_count);
+		powerwriter_at_log(LOGD, "Project total checksum: 0x%016llX\r\n",
+						   (unsigned long long)pproject->m_totalchecksum);
+		for (index = 0; index < pproject->m_firmwares_count; ++index)
+		{
+			const S_ATCmdRspProjectFirmwareInfo *firmware =
+				&pproject->m_firmwares_info[index];
+			powerwriter_at_log(LOGD,
+							   "Firmware[%u]: %s\r\n"
+							   "  flash address: 0x%08X\r\n"
+							   "  flash size: %u\r\n"
+							   "  origin CRC32: 0x%08X\r\n"
+							   "  origin checksum: 0x%016llX\r\n",
+							   (unsigned)index,
+							   firmware->m_firmwareName ? firmware->m_firmwareName : "",
+							   (unsigned)firmware->flashAddr,
+							   (unsigned)firmware->flashSize,
+							   (unsigned)firmware->m_origin_data_crc32,
+							   (unsigned long long)firmware->m_origin_data_checksum);
+		}
+	}
 	return true;
 }
 
@@ -1394,7 +1430,7 @@ bool powerwriter_at_benchmark(
 
 	/* get project information */
 #ifdef AT_OFFLINE_PROJECT_INFO_SAMPLE
-	S_ATCmdRspProjectInfo *pproject = NULL;
+	S_ATCmdRspProjectInfoObject *pproject = NULL;
 
 	powerwriter_at_log(LOGD, "powerwriter get project information ...\r\n");
 	if (!powerwriter_at_project_info(channel, &pproject))

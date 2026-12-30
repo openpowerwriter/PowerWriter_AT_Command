@@ -1270,6 +1270,7 @@ button:disabled {
   gap: 18px;
   padding-bottom: 9px;
   border-bottom: 1px dashed var(--line);
+  min-width: 0;
 }
 
 .data-row:last-child {
@@ -1280,6 +1281,7 @@ button:disabled {
 .data-label {
   color: var(--muted);
   font-size: 12px;
+  flex: 0 0 auto;
 }
 
 .data-value {
@@ -1287,6 +1289,100 @@ button:disabled {
   font-size: 12px;
   text-align: right;
   word-break: break-word;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.project-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 22px;
+}
+
+.project-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 22px;
+  margin-top: 8px;
+}
+
+.project-name-row {
+  margin-top: 8px;
+}
+
+.project-summary-grid .data-row,
+.project-meta-grid .data-row,
+.project-name-row {
+  padding-bottom: 8px;
+}
+
+.project-summary-grid .data-row:last-child,
+.project-name-row {
+  border-bottom: 1px dashed var(--line);
+}
+
+.firmware-table-wrap {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  max-height: 260px;
+  overflow: auto;
+  background: var(--code-bg);
+}
+
+.firmware-table {
+  width: 100%;
+  min-width: 820px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.firmware-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-elevated);
+  color: var(--muted);
+  font-weight: 600;
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.firmware-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.firmware-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.firmware-table .firmware-index {
+  width: 42px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.firmware-table .firmware-name {
+  white-space: normal;
+  word-break: break-all;
+  min-width: 220px;
+  max-width: 420px;
+}
+
+.firmware-table .firmware-number {
+  text-align: right;
+}
+
+@media (max-width: 760px) {
+  .project-summary-grid,
+  .project-meta-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .mono {

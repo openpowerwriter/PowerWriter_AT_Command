@@ -1,6 +1,6 @@
 # PowerWriter AT Commander（嵌入式移植）
 
-`powerwriter_at_core` 是与平台无关的 PowerWriter AT 协议核心，桌面端的 Windows / Linux / macOS 原生实现、C# 实现、Python 实现以及本目录的 MCU 示例都基于同一条协议约定。核心负责组帧、CRC32、AES128-CBC、超时与响应解析，移植层只负责字节收发和两个时间函数。
+`powerwriter_at_core` 是与平台无关的 PowerWriter AT 协议核心，桌面端的 Windows / Linux / macOS 原生实现、C# 实现、Python 实现以及本目录的 MCU 示例都基于同一条协议约定。核心负责组帧、CRC32、AES128-CBC、超时与响应解析，移植层只负责字节收发、时间/CRC 函数与动态内存钩子。
 
 > [!IMPORTANT]
 > PowerWriter AT 功能默认关闭。使用本工具前，请先打开 PowerWriter 客户端软件，进入 **设置 → 设备首选项** 开启 AT 功能。未开启时，电脑可能无法发现设备，或无法建立 AT 串口连接。
@@ -26,7 +26,7 @@
 ## 移植步骤
 
 1. 实现串口数据收发：发送使用 `ATCmdStreamOut` 回调，接收调用 `powerwriter_at_datain`；
-2. 提供 `GetSystemTick` 与 `ATSleep` 两个平台函数，或使用 `powerwriter_at_core/powerwriter_at_porting.c` 的默认实现；
+2. 提供 `GetSystemTick`、`ATSleep`、`GetCrc32` 以及 `PowerWriterATMemoryAllocate` / `PowerWriterATMemoryFree`，或使用 `powerwriter_at_core/powerwriter_at_porting.c` 的默认实现；工程信息对象按实际固件数量和名称长度动态分配，无固定数量/大小上限，嵌入式平台可按自身堆实现分配钩子；
 3. 使用硬件 CRC32 时定义 `POWERWRITER_AT_HW_CRC_ENABLE` 并实现 `GetCrc32`；
 4. 按目标编译器选择 `powerwriter_at_config.h` 中的加密开关与日志开关。
 

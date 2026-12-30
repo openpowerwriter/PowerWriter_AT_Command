@@ -139,6 +139,11 @@ python powerwriter_at_cli.py --port COM23 extension offline-start-with-barcode \
   --code 1234567890 --address 0x08001000 -y
 ```
 
+`project-info` 在旧固件下输出工程状态、大小与 CRC32；新固件会额外输出工程名、回读状态、
+选项字节校验值、固件数量、总校验值以及每条固件的名称、地址、大小、CRC32 和 checksum。
+
+Python GUI 的工程信息区按每项一行显示上述元数据和每条固件；内容超过 7 行时固定显示高度并提供竖向滚动条，固件数量多或名称较长时不会撑开界面。旧固件仅显示状态、大小和 CRC32。
+
 ### 4.5 C++ 扁平参数
 
 与子命令等价的旧式参数，适合已有脚本迁移；其中扩展命令的扁平参数（`-i2c-write`、`-i2c-read`、`-target-checksum`、`-barcode-start`）继续兼容，新脚本建议使用 `extension ...`：

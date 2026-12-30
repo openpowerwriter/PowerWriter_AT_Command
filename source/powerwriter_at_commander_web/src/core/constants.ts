@@ -15,6 +15,8 @@ export const PW_AT_DEFAULT_BAUDRATE = 9600;
 export const PW_AT_TIMEOUT_BASE = 5000;
 export const PW_AT_TIMEOUT_WRITE = 20000;
 export const PW_AT_TIMEOUT_MIN = 100;
+/** Per-request wait timeout for ATCmdGetProjectInfo (first object build may be slow). */
+export const PROJECT_INFO_TIMEOUT_MS = 15000;
 export const PW_PROJECT_PWD_FILL = 0x00;
 export const BARCODE_MAX_STRING_SIZE = 2332;
 export const FRAME_HEADER = "PWAT";
@@ -57,6 +59,9 @@ export const Cmd = {
   StartOffline: 205,
   GetOfflineStatus: 206,
   SwitchOfflineProject: 207,
+  // Device-to-host blob chunk response; shares wire id 207 with the
+  // SwitchOfflineProject request (direction disambiguates them).
+  RspBlobObjectData: 207,
   StartOfflineWithBarcode: 208,
 
   FactoryRunSRAMFW: 300,

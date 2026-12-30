@@ -128,6 +128,23 @@ static  uint8_t m_at_encrypt_iv_[] = { 0x4b, 0xfe, 0xb6, 0x18, 0xb2, 0xf1, 0xf1,
 /** @brief Maximum accepted SCL pulse count for a bus-recover request. */
 #define POWERWRITER_AT_BUS_RECOVER_MAX_SCL_PULSES 255u
 
+/* ------------------------------------------------------------------------- */
+/* Offline project information object                                        */
+/*                                                                           */
+/* ATCmdGetProjectInfo (200) returns either the legacy ATCmdRspProjectInfo   */
+/* (201) or a stream of ATCmdRspBlobObjectData (207) chunks carrying a       */
+/* serialized S_ATCmdRspProjectInfoObject. The object layout is dynamic:     */
+/* neither the firmware count nor the serialized object size is artificially */
+/* capped by the host; memory is allocated from the porting layer according  */
+/* to totalSize and firmware count, and allocation failure is reported.      */
+/* ------------------------------------------------------------------------- */
+/** @brief Default wait timeout in milliseconds for one project info request. */
+#define POWERWRITER_AT_PROJECT_INFO_DEFAULT_TIMEOUT_MS 15000u
+/** @brief Serialized fixed part of S_ATCmdRspProjectInfoObject. */
+#define POWERWRITER_AT_PROJECT_INFO_OBJECT_HEADER_SIZE 28u
+/** @brief Serialized fixed part of S_ATCmdRspProjectFirmwareInfo. */
+#define POWERWRITER_AT_PROJECT_FIRMWARE_HEADER_SIZE 24u
+
 #define PW_AT_DEFAULT_PASSWORD 0x00             // Default powerwriter project key
 /* multi threading */
 #ifndef __arm__

@@ -130,7 +130,7 @@ PowerWriter AT 默认关闭。请打开 PowerWriter 客户端软件，进入 **�
 
         // Offline mode target chip operation
         ATCmdGetProjectInfo = 200, // Get project info from PowerWriter
-        ATCmdRspProjectInfo,
+        ATCmdRspProjectInfo,       // Legacy project info response
 
         ATCmdLoadProject,     // Load project to PowerWriter
         ATCmdLoadProjectSend, // Load project to PowerWriter send package
@@ -139,7 +139,8 @@ PowerWriter AT 默认关闭。请打开 PowerWriter 客户端软件，进入 **�
         ATCmdStartOffline,     // Start offline programming
         ATCmdGetOfflineStatus, // Get offline programming status
 
-        ATCmdSwitchOfflineProject,          // Switch offline project
+        ATCmdSwitchOfflineProject,          // Switch offline project (request, 207)
+        ATCmdRspBlobObjectData = 207,       // Blob object response (response direction)
         ATCmdStartOfflineWithBarcode = 208, // Start offline programming with barcode
 
         // Benchmark instruction
@@ -626,22 +627,38 @@ ATCmdGetProjectInfo
 
 **调用参数**：S_ATCmdGetProjectInfo
 
-**返回值：**[ATCmdRspProjectInfo](#ATCmdRspProjectInfo)、[ATCmdStatusError](#ATCmdStatusError)。
+**返回值：**新版固件返回 [ATCmdRspBlobObjectData](#ATCmdRspBlobObjectData)（207）分片流，
+旧版固件兼容返回 [ATCmdRspProjectInfo](#ATCmdRspProjectInfo)（201），
+错误时返回 [ATCmdStatusError](#ATCmdStatusError)。
 
-#### 1.4.3.2 返回离线项目信息{#ATCmdRspProjectInfo}
+主机发送 `ATCmdGetProjectInfo`（200）后：
+
+1. 如果设备返回 `ATCmdRspProjectInfo`（201），按旧版 9 字节结构解析，仅前三个字段有效，
+   其余扩展字段为空/0；
+2. 如果设备返回 `ATCmdRspBlobObjectData`（207），按 `totalSize`、`sendedSize`、`packSize`
+   循环继续发送 200 请求，直到累计接收字节数达到 `totalSize`，然后按
+   `S_ATCmdRspProjectInfoObject` 序列化布局解析；
+3. 收齐后如果再次发送 200，设备会从头重新发送该对象。
+
+每次 200 请求的主机默认等待超时为 **15000 ms**（最大值；首次设备端构建工程信息可能耗时较长，
+若设备立即返回 201 或 207，主机会在收到帧后立即继续，不会等满 15 秒）。
+`ATCmdRspBlobObjectData`（207）与 `ATCmdSwitchOfflineProject`（207）数值相同但方向不同：
+主机→设备的 207 是切换工程请求，设备→主机的 207 是分片响应。
+
+#### 1.4.3.2 返回离线项目信息（旧版 201）{#ATCmdRspProjectInfo}
 
 ATCmdRspProjectInfo
 
 **调用参数**：[ATCmdGetProjectInfo](#ATCmdGetProjectInfo)
 
-**返回值：**S_ATCmdRspProjectInfo。
+**返回值：**S_ATCmdRspProjectInfo（固定 9 字节，按 1 字节对齐、小端序）。
 
 ```C
-// Respone offline project infomation
+// Response offline project information (legacy)
 	typedef struct S_ATCmdRspProjectInfo{
 		uint8_t		m_activate;			// 0 : Inactivate 1: Activate
 		uint32_t	m_projectSize;		// Offline project size
-		uint32_t	m_projectcrc32;		// Offline project crc32
+		uint32_t	m_projectCrc32;		// Offline project crc32
 	}S_ATCmdRspProjectInfo;
 ```
 
@@ -649,7 +666,60 @@ m_activate： 0 表示无效，1 表示有效
 
 m_projectSize ： 离线项目的大小
 
-m_projectcrc32 ： 离线项目的CRC32 校验值
+m_projectCrc32 ： 离线项目的CRC32 校验值
+
+旧版响应仅包含以上三个属性；主机返回的扩展对象中其余字段清零，工程名和固件列表为空。
+
+#### 1.4.3.2.1 通用对象分片响应 `ATCmdRspBlobObjectData`（207）{#ATCmdRspBlobObjectData}
+
+新版固件通过 `ATCmdRspBlobObjectData` 返回动态长度的 `S_ATCmdRspProjectInfoObject` 对象：
+
+```C
+typedef struct S_ATCmdRspBlobObjectData
+{
+    uint32_t totalSize;                  // Total serialized object size in bytes
+    uint32_t sendedSize;                 // Cumulative bytes sent, including this chunk
+    uint32_t packSize;                   // Valid bytes in packData, 1..PW_PACKAGE_SIZE (256)
+    uint8_t  packData[PW_PACKAGE_SIZE];  // Current chunk data
+} S_ATCmdRspBlobObjectData;
+```
+
+- `m_cmdSize` 推荐为 `12 + packSize`，主机也兼容固定发送整个结构体（`m_cmdSize = 268`）；
+- `totalSize` 所有分片一致，最小 28 字节；主机**不限制固件数量和对象总大小**，按 `totalSize` 动态分配缓存；
+- `sendedSize` 为已发送累计字节数（包含当前包），必须严格等于上一包累计值 + `packSize`；
+- `packSize` 为 `1..256`；`packData` 前 `packSize` 字节有效；
+- 开启 AES128-CBC 时，`m_cmdSize` 仍表示真实属性长度，不得包含 16 字节对齐填充；
+- 动态内存申请失败时主机返回 `ATErrorStorageLess`（0xFFFB）。
+
+对象序列化布局（所有整数小端、按 1 字节对齐、无 padding）：
+
+| 偏移 | 长度 | 字段 | 类型 | 说明 |
+| --- | --- | --- | --- | --- |
+| 0 | 1 | `m_activate` | uint8 | 0 无效，1 有效 |
+| 1 | 1 | `m_disableReadable` | uint8 | 0 工程文件不可回读；1 可回读（不含工程密码） |
+| 2 | 2 | `m_projectNameLength` | uint16 | 工程名长度，含末尾 `\0`，范围 1..65535（uint16 字段宽度） |
+| 4 | 4 | `m_projectSize` | uint32 | 离线工程大小 |
+| 8 | 4 | `m_projectCrc32` | uint32 | 离线工程 CRC32 |
+| 12 | 4 | `m_option_byte_checksum` | uint32 | 选项字节 checksum 或 CRC32 |
+| 16 | 4 | `m_firmwares_count` | uint32 | 用户固件数量，0..N（主机不设固定上限） |
+| 20 | 8 | `m_totalchecksum` | uint64 | 所有固件 checksum 累计值 |
+| 28 | `m_projectNameLength` | `m_projectName` | char[] | 工程名，NUL 结尾，PWX1 用 UTF-8，其它设备用多字节编码 |
+| 随后 | `24 + nameLen` × `firmwares_count` | 固件记录 | 可变 | 每条固定头后紧跟固件名 |
+
+每个固件记录固定 24 字节头部，随后是 `m_firmwareNameLength` 字节固件名：
+
+| 相对偏移 | 长度 | 字段 | 类型 | 说明 |
+| --- | --- | --- | --- | --- |
+| 0 | 4 | `flashAddr` | uint32 | 固件在目标芯片中的起始地址 |
+| 4 | 4 | `flashSize` | uint32 | 固件大小 |
+| 8 | 4 | `m_origin_data_crc32` | uint32 | 固件原始数据 CRC32 |
+| 12 | 8 | `m_origin_data_checksum` | uint64 | 固件原始数据 checksum |
+| 20 | 4 | `m_firmwareNameLength` | uint32 | 固件名长度，含末尾 `\0`，范围 1..N（受总大小约束） |
+| 24 | `m_firmwareNameLength` | `m_firmwareName` | char[] | 固件名，NUL 结尾，编码规则同工程名 |
+
+总长度公式：`28 + m_projectNameLength + Σ(24 + m_firmwareNameLength_i)`。
+主机自动识别名字编码：先按严格 UTF-8 解码，失败则按 GB18030（兼容 GBK/GB2312）解码。
+字段 `m_disableReadable`、序列化细节与设备端实现要求详见固件开发文档 `PROJECT_INFO_DEVICE.md`。
 
 #### 1.4.3.3 加载离线项目{#ATCmdLoadProject}
 

@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -208,6 +209,38 @@ namespace PowerWriterAT.Cli
                 length++;
             }
             return Encoding.UTF8.GetString(data, length);
+        }
+
+        /// <summary>Decode project/firmware name bytes to UTF-8 (UTF-8 first, GB18030 fallback).</summary>
+        private static string DecodeProjectName(IntPtr pointer, uint reportedLength)
+        {
+            if (pointer == IntPtr.Zero || reportedLength == 0)
+            {
+                return "";
+            }
+            if (reportedLength > int.MaxValue)
+            {
+                throw new CliException("Project name length exceeds the supported .NET array size");
+            }
+            byte[] bytes = new byte[(int)reportedLength];
+            Marshal.Copy(pointer, bytes, 0, bytes.Length);
+            int actual = Array.IndexOf(bytes, (byte)0);
+            if (actual < 0)
+            {
+                actual = bytes.Length;
+            }
+            if (actual == 0)
+            {
+                return "";
+            }
+            try
+            {
+                return new UTF8Encoding(false, true).GetString(bytes, 0, actual);
+            }
+            catch (DecoderFallbackException)
+            {
+                return Encoding.GetEncoding("gb18030").GetString(bytes, 0, actual);
+            }
         }
 
         private static string HexBytes(byte* data, int size)
@@ -954,7 +987,7 @@ namespace PowerWriterAT.Cli
         /// <summary>Print offline project information.</summary>
         private static int CommandProjectInfo(CliOptions options, AtDevice device)
         {
-            if (Bridge.powerwriter_at_bridge_project_info(device.Handle, out var info) == 0)
+            if (Bridge.powerwriter_at_bridge_project_info_extended(device.Handle, out var info) == 0)
             {
                 return Fail(device, "read offline project info");
             }
@@ -963,6 +996,42 @@ namespace PowerWriterAT.Cli
             Console.WriteLine("Project status: " + (info.Activate != 0 ? "valid" : "invalid"));
             Console.WriteLine($"Project size: {info.Size} bytes");
             Console.WriteLine($"CRC32   : 0x{info.Crc32:X8}");
+            if (info.ProjectNameLength == 0)
+            {
+                return 0;
+            }
+            IntPtr projectNamePointer = Bridge.powerwriter_at_bridge_project_name(
+                device.Handle, out uint projectNameLength);
+            if (projectNamePointer == IntPtr.Zero)
+            {
+                return Fail(device, "read project name");
+            }
+            string projectName = DecodeProjectName(projectNamePointer, projectNameLength);
+            Console.WriteLine("Project name: " + (projectName.Length > 0 ? projectName : "-"));
+            Console.WriteLine("Project readback: " +
+                              (info.DisableReadable != 0 ? "enabled (password excluded)" : "disabled"));
+            Console.WriteLine($"Option byte checksum: 0x{info.OptionByteChecksum:X8}");
+            Console.WriteLine($"Firmware count: {info.FirmwaresCount}");
+            Console.WriteLine($"Total checksum: 0x{info.TotalChecksum:X16}");
+            for (uint index = 0; index < info.FirmwaresCount; index++)
+            {
+                if (Bridge.powerwriter_at_bridge_project_firmware_info(
+                        device.Handle, index, out var firmware) == 0)
+                {
+                    return Fail(device, "read project firmware info");
+                }
+                IntPtr namePointer = Bridge.powerwriter_at_bridge_project_firmware_name(
+                    device.Handle, index, out uint nameLength);
+                if (nameLength > 0 && namePointer == IntPtr.Zero)
+                {
+                    return Fail(device, "read project firmware name");
+                }
+                string firmwareName = DecodeProjectName(namePointer, nameLength);
+                Console.WriteLine(
+                    $"Firmware[{index}]: {(firmwareName.Length > 0 ? firmwareName : "-")} | " +
+                    $"addr=0x{firmware.FlashAddr:X8} | size={firmware.FlashSize} | " +
+                    $"CRC32=0x{firmware.OriginDataCrc32:X8} | checksum=0x{firmware.OriginDataChecksum:X16}");
+            }
             return 0;
         }
 

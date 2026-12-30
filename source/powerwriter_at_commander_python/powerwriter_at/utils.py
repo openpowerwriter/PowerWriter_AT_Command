@@ -88,6 +88,24 @@ def hexdump(data: bytes, base: int = 0, width: int = 16) -> str:
     return "\n".join(lines)
 
 
+def decode_project_name_bytes(raw: bytes, oem: str = "") -> str:
+    """Decode a project/firmware name from device bytes.
+
+    PWX1 names are UTF-8; older device families use GB2312/GBK (decoded with
+    the broader GB18030 codec). To auto-detect without requiring writer info,
+    strict UTF-8 is tried first and GB18030 is used only when the bytes are
+    not valid UTF-8. When the writer OEM is known and starts with ``PWX1``,
+    UTF-8 remains the preferred decoding as well.
+    """
+    data = bytes(raw).split(b"\x00", 1)[0]
+    if not data:
+        return ""
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("gb18030", "replace")
+
+
 def format_bytes(data: bytes, encoding: str = "utf-8") -> str:
     """Try to display response data as text; fall back to a hex dump."""
     try:

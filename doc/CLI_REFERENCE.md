@@ -114,7 +114,7 @@ I2C 透传、目标校验值与目标动作命令的取值校验失败、设备�
 
 | 命令 | 参数 | 说明 |
 | --- | --- | --- |
-| `project-info` | — | 查询工程状态、大小与 CRC32 |
+| `project-info` | — | 查询工程状态、大小与 CRC32；新固件额外显示工程名、回读状态、选项字节校验值、固件数量、总校验值及每条固件信息 |
 | `project-load` | `FILE`；`--name`、`--password`、`--name-encoding auto\|gbk\|utf-8`、`-y` | 加载离线工程 |
 | `project-disable` | `-y` | 禁用工程 |
 | `offline-start` | `-y` | 启动离线烧录 |

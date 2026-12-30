@@ -1040,6 +1040,7 @@ class PowerWriterGui:
         self.proj_active_var = tk.StringVar(value="-")
         self.proj_size_var = tk.StringVar(value="-")
         self.proj_crc_var = tk.StringVar(value="-")
+        self.proj_detail_var = tk.StringVar(value="-")
         self.proj_name_var = tk.StringVar()
         self.proj_password_var = tk.StringVar()
         self.proj_encoding_var = tk.StringVar(value="auto")
@@ -1484,6 +1485,28 @@ class PowerWriterGui:
             .grid(row=0, column=5, sticky="w", padx=(8, 24))
         ttk.Button(info, text="Refresh", command=self._project_refresh)\
             .grid(row=0, column=6, sticky="e")
+        self.proj_detail_frame = ttk.Frame(info)
+        self.proj_detail_frame.grid(row=1, column=0, columnspan=7, sticky="ew",
+                                     pady=(6, 0))
+        self.proj_detail_frame.columnconfigure(0, weight=1)
+        self.proj_detail_text = tk.Text(
+            self.proj_detail_frame,
+            height=1,
+            wrap="word",
+            relief="flat",
+            borderwidth=0,
+            highlightthickness=0,
+            font=("Consolas", 9),
+            background=self.root.cget("background"),
+            foreground="#666666",
+        )
+        self.proj_detail_text.grid(row=0, column=0, sticky="ew")
+        self.proj_detail_text._i18n_skip = True
+        self.proj_detail_scroll = ttk.Scrollbar(
+            self.proj_detail_frame, orient="vertical",
+            command=self.proj_detail_text.yview)
+        self.proj_detail_text.configure(
+            yscrollcommand=self.proj_detail_scroll.set, state="disabled")
 
         load = ttk.LabelFrame(tab, text="Load project", padding=8)
         load.grid(row=1, column=0, sticky="nsew", padx=(0, 6), pady=(10, 0))
@@ -2866,11 +2889,51 @@ class PowerWriterGui:
             self._post(lambda: self._apply_project_info(info))
         self._run(task)
 
+    def _set_project_detail(self, lines: list[str]) -> None:
+        """Show project details one item per line in a bounded text area."""
+        text = "\n".join(lines)
+        self.proj_detail_var.set(text)
+        max_visible = 7
+        visible = min(max(len(lines), 1), max_visible)
+        self.proj_detail_text.configure(state="normal", height=visible)
+        self.proj_detail_text.delete("1.0", "end")
+        self.proj_detail_text.insert("1.0", text)
+        self.proj_detail_text.configure(state="disabled")
+        self.proj_detail_text.yview_moveto(0.0)
+        if len(lines) > max_visible:
+            self.proj_detail_scroll.grid(row=0, column=1, sticky="ns",
+                                         padx=(4, 0))
+        else:
+            self.proj_detail_scroll.grid_remove()
+
     def _apply_project_info(self, info) -> None:
         self._proj_active_state = bool(info.active)
         self._render_project_state()
         self.proj_size_var.set(self._t("%d bytes", info.size))
         self.proj_crc_var.set("0x%08X" % info.crc32)
+        if getattr(info, "legacy", False):
+            self._set_project_detail(["-"])
+            return
+        lines = [
+            "%s %s" % (self._t("Project name:"),
+                       info.project_name or "-"),
+            "%s: %s" % (self._t("Project readback"),
+                        self._t("Enabled (password excluded)")
+                        if info.disable_readable else self._t("Disabled")),
+            "%s: 0x%08X" % (self._t("Option byte checksum"),
+                            info.option_byte_checksum),
+            "%s: %d" % (self._t("Firmware count"), info.firmwares_count),
+            "%s: 0x%016X" % (self._t("Total checksum"), info.total_checksum),
+        ]
+        for index, firmware in enumerate(info.firmwares):
+            lines.append(
+                "Firmware[%d]: %s | addr=0x%08X | size=%d | "
+                "CRC32=0x%08X | checksum=0x%016X" % (
+                    index, firmware.firmware_name or "-",
+                    firmware.flash_addr, firmware.flash_size,
+                    firmware.origin_data_crc32,
+                    firmware.origin_data_checksum))
+        self._set_project_detail(lines)
 
     def _browse_project(self) -> None:
         path = filedialog.askopenfilename(

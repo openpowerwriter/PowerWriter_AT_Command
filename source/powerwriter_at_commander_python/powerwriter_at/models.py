@@ -16,9 +16,9 @@ They contain no protocol serialization logic; that is handled by the C core.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum
-from typing import Optional
+from typing import List, Optional
 
 
 class OfflineState(IntEnum):
@@ -124,12 +124,44 @@ class TargetChipID:
 
 
 @dataclass
+class ProjectFirmwareInfo:
+    """One firmware entry imported into the offline project.
+
+    Mirrors S_ATCmdRspProjectFirmwareInfo. Runs of bytes decoded as text use
+    UTF-8 first and GB18030 as fallback; the original device bytes are kept in
+    ``firmware_name_bytes``.
+    """
+
+    flash_addr: int = 0
+    flash_size: int = 0
+    origin_data_crc32: int = 0
+    origin_data_checksum: int = 0
+    firmware_name_length: int = 0
+    firmware_name: str = ""
+    firmware_name_bytes: bytes = b""
+
+
+@dataclass
 class ProjectInfo:
-    """Offline project information (S_ATCmdRspProjectInfo)."""
+    """Offline project information (S_ATCmdRspProjectInfoObject).
+
+    The legacy fields ``activate``, ``size`` and ``crc32`` remain unchanged.
+    For old firmware only those fields are populated and ``legacy`` is True;
+    new firmware also fills the name, checksum options and firmware list.
+    """
 
     activate: int = 0
     size: int = 0
     crc32: int = 0
+    disable_readable: int = 0
+    project_name_length: int = 0
+    option_byte_checksum: int = 0
+    firmwares_count: int = 0
+    total_checksum: int = 0
+    project_name: str = ""
+    project_name_bytes: bytes = b""
+    firmwares: List[ProjectFirmwareInfo] = field(default_factory=list)
+    legacy: bool = False
 
     @property
     def active(self) -> bool:

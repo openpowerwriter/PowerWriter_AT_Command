@@ -53,6 +53,7 @@ from test_bridge import (                  # noqa: E402
     DEMO_PKG,
     FakeDevice,
     LoopTransport,
+    build_project_info_object,
 )
 
 try:
@@ -155,6 +156,60 @@ class GuiSimulationTests(unittest.TestCase):
             self.root.update_idletasks()
         except Exception:
             pass
+
+    def test_project_info_extended_display_with_blob_response(self):
+        app = self.app
+        firmwares = [
+            {
+                "name": "应用固件.bin",
+                "flash_addr": 0x08000000,
+                "flash_size": 0x4000,
+                "origin_data_crc32": 0x12345678,
+                "origin_data_checksum": 0x0102030405060708,
+            }
+        ] + [
+            {
+                "name": "fw_%02d_" % index + ("x" * 300 if index == 20 else "x") + ".bin",
+                "flash_addr": 0x08000000 + index * 0x1000,
+                "flash_size": 0x1000 + index,
+                "origin_data_crc32": 0x1000 + index,
+                "origin_data_checksum": 0x2000 + index,
+            }
+            for index in range(1, 21)
+        ]
+        self.device.project_info_protocol = "blob"
+        self.device.project_info_object = build_project_info_object(
+            active=True,
+            project_size=23602,
+            project_crc=0xFAFEF9BE,
+            project_name="测试工程.pkg".encode("utf-8") + b"\x00",
+            disable_readable=1,
+            option_byte_checksum=0x11223344,
+            total_checksum=0x1122334455667788,
+            firmwares=firmwares,
+        )
+        self.device.project_info_offset = 0
+        app._project_refresh()
+        self.wait_idle()
+        detail = app.proj_detail_var.get()
+        self.assertEqual(app.proj_active_var.get(), "Valid")
+        self.assertIn("Project name: 测试工程.pkg", detail)
+        self.assertIn("Project readback: Enabled (password excluded)", detail)
+        self.assertIn("Option byte checksum: 0x11223344", detail)
+        self.assertIn("Firmware count: 21", detail)
+        self.assertIn("Total checksum: 0x1122334455667788", detail)
+        self.assertIn("Firmware[0]: 应用固件.bin", detail)
+        self.assertIn("Firmware[20]: fw_20_", detail)
+        self.assertIn("Firmware[20]", detail)
+        self.assertGreater(len(app.proj_detail_var.get()), 1000)
+        detail_lines = detail.splitlines()
+        self.assertEqual(len(detail_lines), 26)
+        self.assertTrue(detail_lines[0].startswith("Project name: "))
+        self.assertTrue(detail_lines[5].startswith("Firmware[0]: "))
+        self.assertTrue(detail_lines[25].startswith("Firmware[20]: "))
+        self.assertEqual(int(app.proj_detail_text.cget("height")), 7)
+        self.assertEqual(
+            app.proj_detail_text.get("1.0", "end-1c"), detail)
 
     def wait_idle(self, timeout=30.0, expect_errors=False):
         deadline = time.time() + timeout

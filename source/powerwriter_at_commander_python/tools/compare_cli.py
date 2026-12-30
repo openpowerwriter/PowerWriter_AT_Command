@@ -612,6 +612,55 @@ def main():
             failures.extend(problems)
             if args.verbose:
                 show_diff(expected, actual)
+
+    extended_firmwares = [
+        {
+            "name": "应用固件.bin",
+            "flash_addr": "0x08000000",
+            "flash_size": 0x4000,
+            "origin_data_crc32": "0x12345678",
+            "origin_data_checksum": "0x0102030405060708",
+        },
+        {
+            "name": "bootloader.bin",
+            "flash_addr": "0x08000000",
+            "flash_size": 0x1000,
+            "origin_data_crc32": "0x9ABCDEF0",
+            "origin_data_checksum": "0x1111222233334444",
+        },
+    ]
+    for index in range(18):
+        extended_firmwares.append({
+            "name": "fw_%02d_" % index + ("z" * 300 if index == 17 else "x"),
+            "flash_addr": "0x08000000",
+            "flash_size": 0x1000 + index,
+            "origin_data_crc32": "0x1000",
+            "origin_data_checksum": "0x2000",
+        })
+    extended_project = {
+        "project": {
+            "protocol": "blob",
+            "active": True,
+            "size": 23602,
+            "crc32": 0xFAFEF9BE,
+            "name": "测试工程.pkg",
+            "disable_readable": 1,
+            "option_byte_checksum": "0x11223344",
+            "total_checksum": "0x1122334455667788",
+            "firmwares": extended_firmwares,
+        }
+    }
+    expected = run_error_case(reference_command, "project-info-extended",
+                              ["project-info"], extended_project)
+    actual = run_error_case(candidate_command, "project-info-extended",
+                            ["project-info"], extended_project)
+    problems = compare([expected], [actual])
+    status = "PASS" if not problems else "FAIL"
+    print("%-4s %-24s" % (status, "project-info-extended"))
+    if problems:
+        failures.extend(problems)
+        if args.verbose:
+            show_diff(expected, actual)
     test_bin.unlink(missing_ok=True)
     if failures:
         print("FAILED:")

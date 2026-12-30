@@ -42,6 +42,7 @@ from device_sim import (  # noqa: E402
     CMD_ERASE_TARGET,
     CMD_TARGET_RESET,
     CMD_GET_PROJECT_INFO,
+    CMD_RSP_BLOB_OBJECT_DATA,
     CMD_READ_TARGET_CHECKSUM,
     CMD_RSP_TARGET_CHECKSUM,
     CHECKSUM_STATUS_OK,
@@ -570,6 +571,82 @@ def main():
     server.device.action_config["bus_recover"]["delay_ms"] = 0
 
     server.stop()
+
+    # Extended offline project info (ATCmdRspBlobObjectData = 207).
+    blob_scenario = {
+        "writer": {"oem": "PWX1", "sn": "SIM0001"},
+        "project": {
+            "protocol": "blob",
+            "active": True,
+            "size": 23602,
+            "crc32": 0xFAFEF9BE,
+            "name": "测试工程.pkg",
+            "disable_readable": 1,
+            "option_byte_checksum": "0x11223344",
+            "total_checksum": "0x1122334455667788",
+            "firmwares": [
+                {
+                    "name": "应用固件_" + "x" * 220 + ".bin",
+                    "flash_addr": "0x08000000",
+                    "flash_size": 0x4000,
+                    "origin_data_crc32": "0x12345678",
+                    "origin_data_checksum": "0x0102030405060708",
+                },
+            ],
+        },
+    }
+    blob_server = SimulatorServer("127.0.0.1:0", blob_scenario)
+    blob_port = blob_server.socket.getsockname()[1]
+    threading.Thread(target=blob_server.serve_forever, daemon=True).start()
+    blob_address = ("127.0.0.1", blob_port)
+    chunks = []
+    first_sended = None
+    with open_connection(blob_address) as connection:
+        for _iteration in range(16):
+            connection.sendall(make_frame(CMD_GET_PROJECT_INFO))
+            raw = read_raw(connection)
+            frames, _ = split_frames(raw)
+            if len(frames) != 1 or not frame_is_valid(frames[0]):
+                break
+            length = struct.unpack_from("<I", frames[0], 4)[0]
+            command = struct.unpack_from("<i", frames[0], 8)[0]
+            payload = frames[0][16:length - 4]
+            if command != CMD_RSP_BLOB_OBJECT_DATA or len(payload) < 12:
+                break
+            total, sended, pack_size = struct.unpack_from("<III", payload, 0)
+            if first_sended is None:
+                first_sended = sended
+            chunks.append(payload[12:12 + pack_size])
+            if sended == total:
+                break
+    blob = b"".join(chunks)
+    check("project-info-blob-chunks",
+          len(chunks) >= 1 and len(blob) >= 28 and first_sended == len(chunks[0]),
+          "chunks=%d bytes=%d" % (len(chunks), len(blob)))
+    project_name_len = struct.unpack_from("<H", blob, 2)[0]
+    check("project-info-blob-name",
+          blob[28:28 + project_name_len] == "测试工程.pkg".encode("utf-8") + b"\x00",
+          "name_len=%d" % project_name_len)
+    check("project-info-blob-header",
+          blob[0] == 1 and blob[1] == 1
+          and struct.unpack_from("<I", blob, 4)[0] == 23602
+          and struct.unpack_from("<Q", blob, 20)[0] == 0x1122334455667788,
+          "activate=%d readable=%d" % (blob[0], blob[1]))
+    # A completed object restarts from the first chunk when requested again.
+    with open_connection(blob_address) as connection:
+        connection.sendall(make_frame(CMD_GET_PROJECT_INFO))
+        raw = read_raw(connection)
+        frames, _ = split_frames(raw)
+        restarted = None
+        if len(frames) == 1 and frame_is_valid(frames[0]):
+            length = struct.unpack_from("<I", frames[0], 4)[0]
+            payload = frames[0][16:length - 4]
+            if struct.unpack_from("<i", frames[0], 8)[0] == CMD_RSP_BLOB_OBJECT_DATA:
+                restarted = struct.unpack_from("<I", payload, 4)[0]
+        check("project-info-blob-restart", restarted == first_sended,
+              "sended=%r first=%r" % (restarted, first_sended))
+    blob_server.stop()
+
     if FAILURES:
         print("FAILED:", ", ".join(FAILURES))
         return 1

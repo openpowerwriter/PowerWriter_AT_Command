@@ -34,6 +34,8 @@ sys.path.insert(0, ROOT)
 if TOOLS_DIR not in sys.path:
     sys.path.insert(0, TOOLS_DIR)
 
+from device_sim import build_project_info_object  # noqa: E402
+
 from renesas_i2c_sim import (  # noqa: E402
     I2C_FLAG_REPEATED_START,
     I2C_FLAG_TEN_BIT_ADDRESS,
@@ -110,6 +112,7 @@ CMD_FACTORY_RUN_SRAM_FW = 300
 CMD_FACTORY_RUN_FLASH_FW = 301
 CMD_GET_PROJECT_INFO = 200
 CMD_RSP_PROJECT_INFO = 201
+CMD_RSP_BLOB_OBJECT_DATA = 207
 CMD_LOAD_PROJECT = 202
 CMD_LOAD_PROJECT_SEND = 203
 CMD_DISABLE_PROJECT = 204
@@ -189,6 +192,12 @@ class FakeDevice:
         self.project_active = False
         self.project_size = 0
         self.project_crc = 0
+        self.project_info_protocol = "legacy"
+        self.project_info_object = None
+        self.project_info_offset = 0
+        self.project_info_fixed_chunk = False
+        self.project_info_requests = 0
+        self.project_info_response_hook = None
         self.offline_running = False
         self.offline_error = False
         self.packets = []
@@ -303,6 +312,32 @@ class FakeDevice:
             self.connected = False
             return ok_frame()
         if cmd == CMD_GET_PROJECT_INFO:
+            self.project_info_requests += 1
+            if self.project_info_protocol == "blob":
+                if self.project_info_response_hook is not None:
+                    hooked = self.project_info_response_hook(
+                        self.project_info_requests, self.project_info_offset,
+                        self.project_info_object)
+                    if hooked is not None:
+                        return hooked
+                if self.project_info_object is None:
+                    self.project_info_object = build_project_info_object(
+                        active=bool(self.project_active),
+                        project_size=self.project_size,
+                        project_crc=self.project_crc,
+                        project_name=b"demo.pkg\x00",
+                    )
+                if self.project_info_offset >= len(self.project_info_object):
+                    self.project_info_offset = 0
+                total = len(self.project_info_object)
+                pack = self.project_info_object[
+                    self.project_info_offset:self.project_info_offset + 256]
+                self.project_info_offset += len(pack)
+                payload = struct.pack("<III", total, self.project_info_offset,
+                                      len(pack)) + pack
+                if self.project_info_fixed_chunk:
+                    payload = payload.ljust(12 + 256, b"\x00")
+                return make_frame(CMD_RSP_BLOB_OBJECT_DATA, payload)
             return make_frame(CMD_RSP_PROJECT_INFO, struct.pack(
                 "<BII", 1 if self.project_active else 0,
                 self.project_size, self.project_crc))
@@ -703,6 +738,258 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(status.state, OfflineState.OK)
 
         self.pw.project_switch("demo.pkg", reload=True)
+
+    def test_project_info_legacy_extended_fields_empty(self):
+        self.device.project_active = True
+        self.device.project_size = 1234
+        self.device.project_crc = 0xAABBCCDD
+        info = self.pw.project_info()
+        self.assertTrue(info.active)
+        self.assertEqual(info.size, 1234)
+        self.assertEqual(info.crc32, 0xAABBCCDD)
+        self.assertTrue(info.legacy)
+        self.assertEqual(info.disable_readable, 0)
+        self.assertEqual(info.project_name, "")
+        self.assertEqual(info.project_name_length, 0)
+        self.assertEqual(info.project_name_bytes, b"")
+        self.assertEqual(info.option_byte_checksum, 0)
+        self.assertEqual(info.firmwares_count, 0)
+        self.assertEqual(info.total_checksum, 0)
+        self.assertEqual(info.firmwares, [])
+
+    def test_project_info_blob_multi_chunk_and_restart(self):
+        project_name = "测试工程.pkg".encode("utf-8")
+        firmwares = []
+        for index in range(8):
+            name = ("fw_%02d_" % index).ljust(60, "x")
+            firmwares.append({
+                "name_bytes": name.encode("utf-8") + b"\x00",
+                "flash_addr": 0x08000000 + index * 0x1000,
+                "flash_size": 0x1000 + index,
+                "origin_data_crc32": 0x10000000 + index,
+                "origin_data_checksum": 0x0102030405060708 + index,
+            })
+        object_data = build_project_info_object(
+            active=True,
+            project_size=23602,
+            project_crc=0xFAFEF9BE,
+            project_name=project_name + b"\x00",
+            disable_readable=1,
+            option_byte_checksum=0x11223344,
+            firmwares=firmwares,
+            total_checksum=0x1122334455667788,
+        )
+        self.assertGreater(len(object_data), 512)
+        self.device.project_info_protocol = "blob"
+        self.device.project_info_object = object_data
+        self.device.project_info_offset = 0
+        self.device.commands.clear()
+
+        info = self.pw.project_info()
+        expected_chunks = (len(object_data) + 255) // 256
+        self.assertEqual(len(self.device.commands), expected_chunks)
+        self.assertEqual(self.device.commands, [CMD_GET_PROJECT_INFO] * expected_chunks)
+        self.assertTrue(info.active)
+        self.assertFalse(info.legacy)
+        self.assertEqual(info.size, 23602)
+        self.assertEqual(info.crc32, 0xFAFEF9BE)
+        self.assertEqual(info.disable_readable, 1)
+        self.assertEqual(info.project_name, "测试工程.pkg")
+        self.assertEqual(info.project_name_bytes, project_name)
+        self.assertEqual(info.project_name_length, len(project_name) + 1)
+        self.assertEqual(info.option_byte_checksum, 0x11223344)
+        self.assertEqual(info.firmwares_count, 8)
+        self.assertEqual(info.total_checksum, 0x1122334455667788)
+        self.assertEqual(len(info.firmwares), 8)
+        for index, firmware in enumerate(info.firmwares):
+            expected_name = ("fw_%02d_" % index).ljust(60, "x")
+            self.assertEqual(firmware.firmware_name, expected_name)
+            self.assertEqual(firmware.firmware_name_bytes, expected_name.encode("utf-8"))
+            self.assertEqual(firmware.firmware_name_length, len(expected_name) + 1)
+            self.assertEqual(firmware.flash_addr, 0x08000000 + index * 0x1000)
+            self.assertEqual(firmware.flash_size, 0x1000 + index)
+            self.assertEqual(firmware.origin_data_crc32, 0x10000000 + index)
+            self.assertEqual(firmware.origin_data_checksum, 0x0102030405060708 + index)
+
+        # A completed read followed by another request makes the simulated
+        # firmware restart from the beginning and returns the same object.
+        info_again = self.pw.project_info()
+        self.assertEqual(info_again.project_name, info.project_name)
+        self.assertEqual(info_again.total_checksum, info.total_checksum)
+
+    def test_project_info_blob_gbk_names_and_fixed_chunk_size(self):
+        project_raw = "测试工程.pkg".encode("gbk")
+        firmware_raw = "用户固件.bin".encode("gbk")
+        object_data = build_project_info_object(
+            active=True,
+            project_size=4096,
+            project_crc=0x12345678,
+            project_name=project_raw + b"\x00",
+            firmwares=[{
+                "name_bytes": firmware_raw + b"\x00",
+                "flash_addr": 0x08000000,
+                "flash_size": 4096,
+                "origin_data_crc32": 0x87654321,
+                "origin_data_checksum": 0xABCDEF0123456789,
+            }],
+        )
+        self.device.project_info_protocol = "blob"
+        self.device.project_info_object = object_data
+        self.device.project_info_offset = 0
+        self.device.project_info_fixed_chunk = True
+        info = self.pw.project_info()
+        self.assertEqual(info.project_name, "测试工程.pkg")
+        self.assertEqual(info.project_name_bytes, project_raw)
+        self.assertEqual(len(info.firmwares), 1)
+        self.assertEqual(info.firmwares[0].firmware_name, "用户固件.bin")
+        self.assertEqual(info.firmwares[0].firmware_name_bytes, firmware_raw)
+        self.assertEqual(info.firmwares[0].origin_data_checksum, 0xABCDEF0123456789)
+
+    def test_project_info_blob_rejects_invalid_progress(self):
+        self.device.project_info_protocol = "blob"
+        self.device.project_info_object = b"placeholder"
+        self.device.project_info_offset = 0
+        self.device.project_info_response_hook = lambda req, off, obj: make_frame(
+            CMD_RSP_BLOB_OBJECT_DATA, struct.pack("<III", 100, 10, 5) + b"12345")
+        with self.assertRaises(PowerWriterATError) as ctx:
+            self.pw.project_info()
+        self.assertEqual(ctx.exception.code, int(ATError.PACKET))
+
+    def test_project_info_repeated_dynamic_alloc_and_release(self):
+        firmwares = [
+            {
+                "name_bytes": ("fw_%02d_" % index).encode("utf-8") + b"x" * 60 + b"\x00",
+                "flash_addr": 0x08000000 + index * 0x1000,
+                "flash_size": 0x1000 + index,
+                "origin_data_crc32": 0x1000 + index,
+                "origin_data_checksum": 0x2000 + index,
+            }
+            for index in range(12)
+        ]
+        object_data = build_project_info_object(
+            active=True,
+            project_size=23602,
+            project_crc=0xFAFEF9BE,
+            project_name=b"repeat.pkg\x00",
+            firmwares=firmwares,
+            total_checksum=0x1122334455667788,
+        )
+        self.device.project_info_protocol = "blob"
+        self.device.project_info_object = object_data
+        self.device.project_info_offset = 0
+        for _iteration in range(20):
+            info = self.pw.project_info()
+            self.assertEqual(info.firmwares_count, 12)
+            self.assertEqual(info.project_name, "repeat.pkg")
+        # Switching to a legacy response frees the dynamic allocation and
+        # leaves the extended fields reset; a subsequent blob query restores it.
+        self.device.project_info_protocol = "legacy"
+        legacy = self.pw.project_info()
+        self.assertTrue(legacy.legacy)
+        self.assertEqual(legacy.firmwares, [])
+        self.device.project_info_protocol = "blob"
+        self.device.project_info_offset = 0
+        again = self.pw.project_info()
+        self.assertEqual(again.firmwares_count, 12)
+
+    def test_project_info_blob_accepts_large_dynamic_object(self):
+        firmwares = []
+        for index in range(40):
+            name = (("long_firmware_%02d_" % index) + "x" * 300 + ".bin").encode("utf-8")
+            firmwares.append({
+                "name_bytes": name + b"\x00",
+                "flash_addr": 0x08000000 + index * 0x1000,
+                "flash_size": 0x1000 + index,
+                "origin_data_crc32": 0x10000000 + index,
+                "origin_data_checksum": 0x0102030405060708 + index,
+            })
+        object_data = build_project_info_object(
+            active=True,
+            project_size=23602,
+            project_crc=0xFAFEF9BE,
+            project_name=b"large_dynamic_project.pkg\x00",
+            disable_readable=1,
+            firmwares=firmwares,
+            total_checksum=0x1122334455667788,
+        )
+        self.assertGreater(len(object_data), 8192)
+        self.device.project_info_protocol = "blob"
+        self.device.project_info_object = object_data
+        self.device.project_info_offset = 0
+        self.device.commands.clear()
+        info = self.pw.project_info()
+        self.assertGreater(info.firmwares_count, 16)
+        self.assertEqual(info.firmwares_count, 40)
+        self.assertEqual(len(info.firmwares), 40)
+        expected_first = ("long_firmware_00_" + "x" * 300 + ".bin").encode("utf-8")
+        expected_last = ("long_firmware_39_" + "x" * 300 + ".bin").encode("utf-8")
+        self.assertEqual(info.firmwares[0].firmware_name,
+                         expected_first.decode("utf-8"))
+        self.assertEqual(info.firmwares[0].firmware_name_bytes, expected_first)
+        self.assertEqual(info.firmwares[39].firmware_name,
+                         expected_last.decode("utf-8"))
+        self.assertGreater(len(expected_first), 255)
+        self.assertEqual(len(self.device.commands),
+                         (len(object_data) + 255) // 256)
+
+    def test_project_info_blob_rejects_missing_name_terminator(self):
+        object_data = bytearray(build_project_info_object(
+            active=True, project_size=1, project_crc=0,
+            project_name=b"abc\x00"))
+        object_data[28 + 3] = ord("x")
+        self.device.project_info_protocol = "blob"
+        self.device.project_info_object = bytes(object_data)
+        self.device.project_info_offset = 0
+        with self.assertRaises(PowerWriterATError) as ctx:
+            self.pw.project_info()
+        self.assertEqual(ctx.exception.code, int(ATError.PACKET))
+
+    def test_project_info_blob_rejects_inconsistent_firmware_count(self):
+        object_data = bytearray(build_project_info_object(
+            active=True, project_size=1, project_crc=0,
+            project_name=b"abc\x00"))
+        object_data[16:20] = struct.pack("<I", 17)
+        self.device.project_info_protocol = "blob"
+        self.device.project_info_object = bytes(object_data)
+        self.device.project_info_offset = 0
+        with self.assertRaises(PowerWriterATError) as ctx:
+            self.pw.project_info()
+        self.assertEqual(ctx.exception.code, int(ATError.PACKET))
+
+    def test_project_info_blob_rejects_impossible_firmware_count_before_alloc(self):
+        object_data = bytearray(build_project_info_object(
+            active=True, project_size=1, project_crc=0,
+            project_name=b"abc\x00"))
+        object_data[16:20] = struct.pack("<I", 0xFFFFFFFF)
+        self.device.project_info_protocol = "blob"
+        self.device.project_info_object = bytes(object_data)
+        self.device.project_info_offset = 0
+        with self.assertRaises(PowerWriterATError) as ctx:
+            self.pw.project_info()
+        self.assertEqual(ctx.exception.code, int(ATError.PACKET))
+
+    def test_project_info_blob_rejects_legacy_response_mid_stream(self):
+        object_data = build_project_info_object(
+            active=True, project_size=1, project_crc=0,
+            project_name=b"name".ljust(254, b"a") + b"\x00",
+        )
+        self.assertGreater(len(object_data), 256)
+        self.device.project_info_protocol = "blob"
+        self.device.project_info_object = object_data
+        self.device.project_info_offset = 0
+        calls = {"count": 0}
+
+        def hook(req, off, obj):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                return make_frame(CMD_RSP_BLOB_OBJECT_DATA, struct.pack(
+                    "<III", len(obj), 256, 256) + obj[:256])
+            return make_frame(CMD_RSP_PROJECT_INFO, struct.pack("<BII", 1, 1, 0))
+
+        self.device.project_info_response_hook = hook
+        with self.assertRaises(PowerWriterATError) as ctx:
+            self.pw.project_info()
+        self.assertEqual(ctx.exception.code, int(ATError.PACKET))
 
     def test_offline_start_with_barcode(self):
         self.pw.offline_start_with_barcode(

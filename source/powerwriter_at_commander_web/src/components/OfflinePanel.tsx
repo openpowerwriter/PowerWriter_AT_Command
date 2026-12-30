@@ -7,6 +7,11 @@ import { useI18n } from "../i18n-react";
 import { Button, Card, DataRow, Field, FilePicker, ProgressBar } from "./Common";
 import { Select } from "./Select";
 
+const formatChecksum32 = (value: number) =>
+  `0x${(value >>> 0).toString(16).toUpperCase().padStart(8, "0")}`;
+const formatChecksum64 = (value: bigint) =>
+  `0x${value.toString(16).toUpperCase().padStart(16, "0")}`;
+
 export function OfflinePanel({ writer }: { writer: WriterState }) {
   const { t } = useI18n();
   const [project, setProject] = useState<ProjectInfo | null>(null);
@@ -181,11 +186,50 @@ export function OfflinePanel({ writer }: { writer: WriterState }) {
         title={t("Project Info")}
         actions={<Button onClick={() => void refreshProject()} disabled={!writer.connected || writer.busy}>{t("Refresh")}</Button>}
       >
-        <div className="data-list">
+        <div className="project-summary-grid">
           <DataRow label={t("Project status")} value={project ? (project.active ? t("Valid") : t("Invalid")) : "-"} />
           <DataRow label={t("Size")} value={project ? `${project.size} ${t("Bytes")}` : "-"} />
-          <DataRow label={t("CRC32")} value={project ? `0x${project.crc32.toString(16).toUpperCase().padStart(8, "0")}` : "-"} />
+          <DataRow label={t("CRC32")} value={project ? formatChecksum32(project.crc32) : "-"} />
         </div>
+        {project && !project.legacy ? (
+          <>
+            <DataRow className="project-name-row" label={t("Project name")} value={project.projectName || "-"} />
+            <div className="project-meta-grid">
+              <DataRow label={t("Project readback")} value={project.disableReadable ? t("Enabled (password excluded)") : t("Disabled")} />
+              <DataRow label={t("Option byte checksum")} value={formatChecksum32(project.optionByteChecksum)} />
+              <DataRow label={t("Firmware count")} value={project.firmwaresCount} />
+              <DataRow label={t("Total checksum")} value={formatChecksum64(project.totalChecksum)} />
+            </div>
+            {project.firmwares.length > 0 ? (
+              <div className="firmware-table-wrap">
+                <table className="firmware-table">
+                  <thead>
+                    <tr>
+                      <th className="firmware-index">#</th>
+                      <th>{t("Firmware")}</th>
+                      <th>{t("Address")}</th>
+                      <th className="firmware-number">{t("Size")}</th>
+                      <th>CRC32</th>
+                      <th>{t("Checksum")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {project.firmwares.map((firmware, index) => (
+                      <tr key={`${index}-${firmware.firmwareName}`}>
+                        <td className="firmware-index mono">{index}</td>
+                        <td className="firmware-name">{firmware.firmwareName || "-"}</td>
+                        <td className="mono">{formatChecksum32(firmware.flashAddr)}</td>
+                        <td className="firmware-number mono">{firmware.flashSize}</td>
+                        <td className="mono">{formatChecksum32(firmware.originDataCrc32)}</td>
+                        <td className="mono">{formatChecksum64(firmware.originDataChecksum)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </>
+        ) : null}
       </Card>
 
       <div className="grid-2">

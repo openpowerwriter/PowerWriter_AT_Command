@@ -42,6 +42,7 @@ import {
   roundUp,
 } from "./constants";
 import { ProtocolError } from "./errors";
+import { decodeProjectName } from "./textEncoding";
 
 export interface DecodeOptions {
   encryptKey?: Uint8Array;
@@ -90,10 +91,30 @@ export interface OptionByte {
   data: Uint8Array;
 }
 
+export interface ProjectFirmwareInfo {
+  flashAddr: number;
+  flashSize: number;
+  originDataCrc32: number;
+  originDataChecksum: bigint;
+  firmwareNameLength: number;
+  firmwareName: string;
+  firmwareNameBytes: Uint8Array;
+}
+
 export interface ProjectInfo {
   active: boolean;
   size: number;
   crc32: number;
+  /** Raw m_disableReadable value: 0 cannot read back, 1 readable (password excluded). */
+  disableReadable: number;
+  projectNameLength: number;
+  optionByteChecksum: number;
+  firmwaresCount: number;
+  totalChecksum: bigint;
+  projectName: string;
+  projectNameBytes: Uint8Array;
+  firmwares: ProjectFirmwareInfo[];
+  legacy: boolean;
 }
 
 export interface Progress {
@@ -918,6 +939,18 @@ export function decodeOptionByte(property: Uint8Array): OptionByte {
   return { data: property.slice(4, 4 + size) };
 }
 
+export interface ProjectInfoBlobChunk {
+  totalSize: number;
+  sendedSize: number;
+  packSize: number;
+  data: Uint8Array;
+}
+
+/**
+ * Decode the legacy ATCmdRspProjectInfo (201) 9-byte property. Extended
+ * fields are zero/empty and `legacy` is true, matching the C core and Python
+ * model semantics for old firmware.
+ */
 export function decodeProjectInfo(property: Uint8Array): ProjectInfo {
   if (property.length < 9) throw new ProtocolError("Project info response is too short");
   const view = new DataView(property.buffer, property.byteOffset, property.byteLength);
@@ -925,6 +958,115 @@ export function decodeProjectInfo(property: Uint8Array): ProjectInfo {
     active: property[0] !== 0,
     size: view.getUint32(1, true),
     crc32: view.getUint32(5, true),
+    disableReadable: 0,
+    projectNameLength: 0,
+    optionByteChecksum: 0,
+    firmwaresCount: 0,
+    totalChecksum: 0n,
+    projectName: "",
+    projectNameBytes: new Uint8Array(0),
+    firmwares: [],
+    legacy: true,
+  };
+}
+
+/** Decode one ATCmdRspBlobObjectData (207) chunk property. */
+export function decodeProjectInfoBlobChunk(property: Uint8Array): ProjectInfoBlobChunk {
+  if (property.length < 12) {
+    throw new ProtocolError("Project info blob response is too short");
+  }
+  if (property.length > 12 + PW_PACKAGE_SIZE) {
+    throw new ProtocolError("Project info blob response is too long");
+  }
+  const view = new DataView(property.buffer, property.byteOffset, property.byteLength);
+  const totalSize = view.getUint32(0, true);
+  const sendedSize = view.getUint32(4, true);
+  const packSize = view.getUint32(8, true);
+  if (packSize < 1 || packSize > PW_PACKAGE_SIZE || property.length < 12 + packSize) {
+    throw new ProtocolError("Project info blob pack size is invalid");
+  }
+  return {
+    totalSize,
+    sendedSize,
+    packSize,
+    data: property.slice(12, 12 + packSize),
+  };
+}
+
+function decodeWireName(blob: Uint8Array, offset: number, length: number, label: string): Uint8Array {
+  if (length < 1) {
+    throw new ProtocolError(`${label} length is invalid`);
+  }
+  if (offset + length > blob.length) {
+    throw new ProtocolError(`${label} exceeds project info object`);
+  }
+  const view = blob.subarray(offset, offset + length);
+  if (view[length - 1] !== 0 || view.indexOf(0) !== length - 1) {
+    throw new ProtocolError(`${label} is not NUL-terminated correctly`);
+  }
+  return blob.slice(offset, offset + length - 1);
+}
+
+/**
+ * Decode the complete serialized S_ATCmdRspProjectInfoObject blob.
+ *
+ * Wire layout (little-endian, packed):
+ *   0..27: fixed object header (activate, disableReadable, name length,
+ *          size, CRC32, option-byte checksum, firmware count, total checksum)
+ *   then project name bytes including trailing NUL
+ *   then firmwareCount records, each a 24-byte fixed header
+ *   (flashAddr, flashSize, originCRC32, originChecksum, name length)
+ *   followed by its NUL-terminated name bytes.
+ */
+export function decodeProjectInfoObject(blob: Uint8Array, oem = ""): ProjectInfo {
+  if (blob.length < 28) {
+    throw new ProtocolError("Project info object size is invalid");
+  }
+  const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength);
+  const projectNameLength = view.getUint16(2, true);
+  const firmwaresCount = view.getUint32(16, true);
+  let cursor = 28;
+  const projectNameBytes = decodeWireName(blob, cursor, projectNameLength, "Project name");
+  cursor += projectNameLength;
+  const firmwares: ProjectFirmwareInfo[] = [];
+  for (let index = 0; index < firmwaresCount; index += 1) {
+    if (blob.length - cursor < 24) {
+      throw new ProtocolError("Project info firmware record is truncated");
+    }
+    const flashAddr = view.getUint32(cursor, true);
+    const flashSize = view.getUint32(cursor + 4, true);
+    const originDataCrc32 = view.getUint32(cursor + 8, true);
+    const originDataChecksum = view.getBigUint64(cursor + 12, true);
+    const firmwareNameLength = view.getUint32(cursor + 20, true);
+    cursor += 24;
+    const firmwareNameBytes = decodeWireName(blob, cursor, firmwareNameLength, "Firmware name");
+    cursor += firmwareNameLength;
+    firmwares.push({
+      flashAddr,
+      flashSize,
+      originDataCrc32,
+      originDataChecksum,
+      firmwareNameLength,
+      firmwareName: decodeProjectName(firmwareNameBytes, oem),
+      firmwareNameBytes,
+    });
+  }
+  if (cursor !== blob.length) {
+    throw new ProtocolError("Project info object has trailing bytes");
+  }
+  return {
+    active: blob[0] !== 0,
+    size: view.getUint32(4, true),
+    crc32: view.getUint32(8, true),
+    disableReadable: blob[1],
+    projectNameLength,
+    optionByteChecksum: view.getUint32(12, true),
+    firmwaresCount,
+    totalChecksum: view.getBigUint64(20, true),
+    projectName: decodeProjectName(projectNameBytes, oem),
+    projectNameBytes,
+    firmwares,
+    legacy: false,
   };
 }
 

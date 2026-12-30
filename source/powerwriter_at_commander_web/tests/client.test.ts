@@ -78,6 +78,85 @@ describe("PowerWriterClient", () => {
     await client.close();
   });
 
+  it("reads extended project info over blob chunks and restarts after completion", async () => {
+    const firmwares = Array.from({ length: 24 }, (_, index) => ({
+      flashAddr: 0x08000000 + index * 0x1000,
+      flashSize: 0x1000 + index,
+      originDataCrc32: 0x1000 + index,
+      originDataChecksum: BigInt(index) + 0x0102030405060708n,
+      firmwareName: index === 0
+        ? `long_${"x".repeat(300)}.bin`
+        : `firmware_${index}_`.padEnd(60, "x"),
+    }));
+    const transport = new MockDeviceTransport({
+      projectInfo: {
+        protocol: "blob",
+        active: true,
+        size: 23602,
+        crc32: 0xFAFEF9BE,
+        projectName: "测试工程.pkg",
+        disableReadable: 1,
+        optionByteChecksum: 0xaabbccdd,
+        totalChecksum: 0x1122334455667788n,
+        firmwares,
+      },
+    });
+    const client = new PowerWriterClient();
+    await client.open(transport);
+    const info = await client.projectInfo();
+    expect(info.legacy).toBe(false);
+    expect(info.active).toBe(true);
+    expect(info.size).toBe(23602);
+    expect(info.crc32).toBe(0xFAFEF9BE);
+    expect(info.projectName).toBe("测试工程.pkg");
+    expect(info.disableReadable).toBe(1);
+    expect(info.optionByteChecksum).toBe(0xaabbccdd);
+    expect(info.firmwaresCount).toBe(24);
+    expect(info.totalChecksum).toBe(0x1122334455667788n);
+    expect(info.firmwares).toHaveLength(24);
+    expect(info.firmwares[0].firmwareName).toBe(firmwares[0].firmwareName);
+    expect(info.firmwares[0].originDataChecksum).toBe(firmwares[0].originDataChecksum);
+    // The mock restarts the blob from the beginning when queried again.
+    const again = await client.projectInfo();
+    expect(again.projectName).toBe(info.projectName);
+    expect(again.firmwaresCount).toBe(24);
+    await client.close();
+  });
+
+  it("updates mock project info after loading a project", async () => {
+    const client = new PowerWriterClient();
+    await client.open(new MockDeviceTransport({
+      projectInfo: {
+        protocol: "blob",
+        active: true,
+        size: 23602,
+        crc32: 0xFAFEF9BE,
+        projectName: "old.pkg",
+        disableReadable: 1,
+      },
+    }));
+    const before = await client.projectInfo();
+    expect(before.active).toBe(true);
+    expect(before.size).toBe(23602);
+    expect(before.projectName).toBe("old.pkg");
+    await client.projectLoad("new.pkg", new Uint8Array(600).fill(0x5a), "", undefined);
+    const after = await client.projectInfo();
+    expect(after.active).toBe(true);
+    expect(after.size).toBe(600);
+    expect(after.projectName).toBe("new.pkg");
+    await client.close();
+  });
+
+  it("reads legacy project info with empty extended fields", async () => {
+    const client = new PowerWriterClient();
+    await client.open(new MockDeviceTransport());
+    const info = await client.projectInfo();
+    expect(info.legacy).toBe(true);
+    expect(info.projectName).toBe("");
+    expect(info.firmwares).toEqual([]);
+    await client.close();
+  });
+
   it("rejects an unencrypted client against an encrypted device", async () => {
     const key = bytes("00112233445566778899aabbccddeeff");
     const iv = bytes("0102030405060708090a0b0c0d0e0f10");

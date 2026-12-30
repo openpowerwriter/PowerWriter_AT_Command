@@ -182,9 +182,9 @@ export function Modal({
   );
 }
 
-export function DataRow({ label, value }: { label: string; value: ReactNode }) {
+export function DataRow({ label, value, className = "" }: { label: string; value: ReactNode; className?: string }) {
   return (
-    <div className="data-row">
+    <div className={`data-row ${className}`}>
       <span className="data-label">{label}</span>
       <span className="data-value">{value ?? "-"}</span>
     </div>

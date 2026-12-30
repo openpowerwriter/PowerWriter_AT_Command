@@ -483,6 +483,18 @@ uint32_t GetCrc32(const void *data, size_t size)
     return crc32(data, (int)size);
 }
 
+/** @brief Allocate dynamic memory for the AT core from the MCU heap. */
+void *PowerWriterATMemoryAllocate(size_t size)
+{
+    return malloc(size);
+}
+
+/** @brief Release dynamic memory allocated by PowerWriterATMemoryAllocate. */
+void PowerWriterATMemoryFree(void *pointer)
+{
+    free(pointer);
+}
+
 int __io_putchar(int character)
 {
     (void)character;
@@ -562,6 +574,10 @@ static void powerwriter_uart4_configure(uint32_t baudrate)
 
 static bool powerwriter_core_start(void)
 {
+    if (g_channel_initialized) {
+        powerwriter_at_deinit(&g_channel);
+        g_channel_initialized = false;
+    }
     g_channel_initialized = powerwriter_at_init(&g_channel, false,
                                                 powerwriter_at_stream_out,
                                                 powerwriter_at_event_out);
@@ -996,7 +1012,7 @@ static int powerwriter_at_reset_target(uint32_t type)
 
 static int powerwriter_at_show_project(void)
 {
-    S_ATCmdRspProjectInfo *project = NULL;
+    S_ATCmdRspProjectInfoObject *project = NULL;
     if (!powerwriter_at_project_info(&g_channel, &project) || project == NULL) {
         powerwriter_at_console_printf(
             "project-info failed (0x%08X)\r\n",

@@ -71,8 +71,11 @@ extern "C"
 		ATCmdStartOffline,	   // Start offline programming
 		ATCmdGetOfflineStatus, // Get offline programming status
 
-		ATCmdSwitchOfflineProject, // Switch offline project
+		ATCmdSwitchOfflineProject, // Switch offline project (host -> device request, wire id 207)
 								   // Benchmark instruction
+		// Device -> host blob response (wire id 207, shared numerically with the
+		// ATCmdSwitchOfflineProject request; direction disambiguates them).
+		ATCmdRspBlobObjectData = 207, // Response blob object data
 		ATCmdStartOfflineWithBarcode = 208, // Start offline programming with barcode
 
 		ATCmdFactoryRunSRAMFW = 300, // Load & run factory SRAM firmware
@@ -328,13 +331,93 @@ extern "C"
 		_TARGET_RESET_ = PW_ENUM_MAX
 	} E_resetType;
 
-	// Response offline project information
+	/**
+	 * @brief Information about one firmware imported into an offline project.
+	 *
+	 * @details This is the host-side decoded view returned by
+	 * powerwriter_at_project_info(). On the wire (inside the project info blob)
+	 * the fixed 24-byte header is followed immediately by
+	 * `m_firmwareNameLength` bytes of `m_firmwareName`, including the trailing
+	 * NUL byte. `m_firmwareName` points into channel-owned storage and remains
+	 * valid until the next powerwriter_at_project_info() call on that channel.
+	 */
+	typedef struct S_ATCmdRspProjectFirmwareInfo
+	{
+		uint32_t	flashAddr;					/**< Flash address of the firmware in the target. */
+		uint32_t	flashSize;					/**< Flash size of the firmware in the target. */
+		uint32_t	m_origin_data_crc32;		/**< Original data CRC32 of the firmware. */
+		uint64_t	m_origin_data_checksum;		/**< Original data checksum of the firmware. */
+		uint32_t	m_firmwareNameLength;		/**< Length of m_firmwareName, including the trailing NUL. */
+		char		* m_firmwareName;			/**< Firmware name (PWX1: UTF-8; other devices: multibyte encoding). */
+	} S_ATCmdRspProjectFirmwareInfo;
+
+	/**
+	 * @brief Legacy offline project information response (ATCmdRspProjectInfo = 201).
+	 *
+	 * @details Fixed 9-byte payload returned by old firmware. New firmware
+	 * returns S_ATCmdRspProjectInfoObject through ATCmdRspBlobObjectData chunks
+	 * instead; the host API converts this legacy payload into the new object
+	 * with the extended fields zeroed.
+	 */
 	typedef struct S_ATCmdRspProjectInfo
 	{
-		uint8_t m_activate;		 // 0 : Inactivate 1: Activate
-		uint32_t m_projectSize;	 // Offline project size
-		uint32_t m_projectCrc32; // Offline project crc32
+		uint8_t  m_activate;	/**< 0: inactive, 1: active. */
+		uint32_t m_projectSize;	/**< Offline project size. */
+		uint32_t m_projectCrc32;/**< Offline project CRC32. */
 	} S_ATCmdRspProjectInfo;
+
+	/**
+	 * @brief Decoded offline project information object.
+	 *
+	 * @details The host API fills this object from either the legacy 201
+	 * response or the new 207 blob stream. For legacy firmware only
+	 * `m_activate`, `m_projectSize` and `m_projectCrc32` are populated; all
+	 * other scalar fields are zero and both pointers are NULL.
+	 *
+	 * On the wire the fixed 28-byte header (all multi-byte fields little-endian,
+	 * packed) is followed by m_projectNameLength bytes of project name and then
+	 * m_firmwares_count firmware entries; see the firmware device guide for the
+	 * exact serialized layout. Firmware count, serialized object size and name
+	 * lengths are dynamic (no fixed host-side limits); returned pointers
+	 * reference dynamically allocated storage owned by the channel and remain
+	 * valid until the next powerwriter_at_project_info() call or until
+	 * powerwriter_at_deinit() is called on the same channel.
+	 */
+	typedef struct S_ATCmdRspProjectInfoObject
+	{
+		uint8_t		m_activate;					/**< 0: inactive, 1: active. */
+		uint8_t		m_disableReadable;			/**< 0: project file cannot be read back; 1: can be read back (excluding password). */
+		uint16_t	m_projectNameLength;		/**< Project name length in bytes, including the trailing NUL. */
+		uint32_t	m_projectSize;				/**< Offline project size. */
+		uint32_t	m_projectCrc32;				/**< Offline project CRC32. */
+		uint32_t	m_option_byte_checksum;		/**< Project option byte checksum or CRC32. */
+		uint32_t	m_firmwares_count;			/**< Number of imported firmware entries (0..N). */
+		uint64_t	m_totalchecksum;			/**< Cumulative checksum of all firmwares. */
+		char		* m_projectName;			/**< Project file name (PWX1: UTF-8; other devices: multibyte encoding); NUL-terminated, length includes NUL. */
+		S_ATCmdRspProjectFirmwareInfo	* m_firmwares_info;	/**< Firmware entries, or NULL when m_firmwares_count is 0. */
+	} S_ATCmdRspProjectInfoObject;
+
+	/**
+	 * @brief Chunked blob response payload (ATCmdRspBlobObjectData = 207).
+	 *
+	 * @details `totalSize` is the total serialized object size, `sendedSize` is
+	 * the cumulative number of bytes sent including this chunk, `packSize` is
+	 * the number of valid bytes in `packData` (1..PW_PACKAGE_SIZE), and
+	 * `packData` carries the current chunk. Device firmware may send either
+	 * `m_cmdSize = offsetof(S_ATCmdRspBlobObjectData, packData) + packSize` or
+	 * the fixed `sizeof(S_ATCmdRspBlobObjectData)`; the host accepts both when
+	 * `m_cmdSize >= 12 + packSize`.
+	 */
+	typedef struct S_ATCmdRspBlobObjectData
+	{
+		uint32_t			totalSize;			/**< Total serialized object size in bytes. */
+		uint32_t			sendedSize;			/**< Cumulative bytes sent, including this chunk. */
+		uint32_t			packSize;			/**< Valid bytes in packData, 1..PW_PACKAGE_SIZE. */
+		uint8_t				packData[PW_PACKAGE_SIZE]; /**< Current chunk data. */
+	} S_ATCmdRspBlobObjectData;
+
+	CHECK_STRUCT_SIZE(S_ATCmdRspProjectInfo, 9);
+	CHECK_STRUCT_SIZE(S_ATCmdRspBlobObjectData, 12 + PW_PACKAGE_SIZE);
 
 	// Load offline project to PowerWriter
 	typedef struct S_ATCmdLoadProject
@@ -759,6 +842,7 @@ extern "C"
 
 		S_ATCmdGetProjectInfo m_ATCmdGetProjectInfo;
 		S_ATCmdRspProjectInfo m_ATCmdRspProjectInfo;
+		S_ATCmdRspBlobObjectData m_ATCmdRspBlobObjectData;
 		S_ATCmdLoadProject m_ATCmdLoadProject;
 		S_ATCmdLoadProjectSend m_ATCmdLoadProjectSend;
 		S_ATCmdSwitchOfflineProject m_ATCmdSwitchOfflineProject;
@@ -851,6 +935,17 @@ extern "C"
 		/* Stores the current input/output commands */
 		S_ATCmdFrame m_cmdInput;  // AT command Input
 		S_ATCmdFrame m_cmdOutput; // AT command Output
+
+		/** @brief Decoded offline project info object (channel-owned).
+		 *  @details The pointers returned by powerwriter_at_project_info()
+		 *  reference the dynamically allocated blob and firmware array below;
+		 *  they remain valid until the next call to that function or until
+		 *  powerwriter_at_deinit() is called on this channel. */
+		S_ATCmdRspProjectInfoObject m_projectInfoObject;
+		/** @brief Dynamically allocated serialized project info blob. */
+		uint8_t *m_projectInfoBlob;
+		/** @brief Dynamically allocated decoded firmware array. */
+		S_ATCmdRspProjectFirmwareInfo *m_projectInfoFirmwareInfo;
 	} S_ATChannel;
 
 #ifdef __cplusplus
