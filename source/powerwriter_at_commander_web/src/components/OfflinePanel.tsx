@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { describeError, formatError } from "../core/errors";
 import type { ProjectInfo } from "../core/protocol";
 import type { ProjectNameEncoding } from "../core/textEncoding";
 import type { WriterState } from "../usePowerWriter";
@@ -58,7 +59,7 @@ export function OfflinePanel({ writer }: { writer: WriterState }) {
     try {
       setProjectData(new Uint8Array(await file.arrayBuffer()));
     } catch (error) {
-      setProjectStatus(String(error));
+      setProjectStatus(error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -114,7 +115,7 @@ export function OfflinePanel({ writer }: { writer: WriterState }) {
       return;
     }
     if (result.state === 2) {
-      setOfflineStatus(`${t("Failed")} (0x${result.errorCode.toString(16).toUpperCase().padStart(8, "0")})`);
+      setOfflineStatus(`${t("Failed")}: ${formatError(result.errorCode, t(describeError(result.errorCode)))}`);
       pollingRef.current = false;
       setPolling(false);
       return;

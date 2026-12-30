@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BarcodeProgramTypeLabels, BarcodeValueTypeLabels } from "../core/constants";
+import { describeError, formatError } from "../core/errors";
 import type { WriterState } from "../usePowerWriter";
 import { useI18n } from "../i18n-react";
 import { Button, Card, Field, ProgressBar, parseNumber } from "./Common";
@@ -51,7 +52,7 @@ export function BarcodeStartPanel({ writer }: { writer: WriterState }) {
       return;
     }
     if (result.state === 2) {
-      setOfflineStatus(`${t("Failed")} (0x${result.errorCode.toString(16).toUpperCase().padStart(8, "0")})`);
+      setOfflineStatus(`${t("Failed")}: ${formatError(result.errorCode, t(describeError(result.errorCode)))}`);
       pollingRef.current = false;
       return;
     }

@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import powerwriter_at_cli as cli  # noqa: E402
-from powerwriter_at.constants import ATError, ERROR_MESSAGES  # noqa: E402
+from powerwriter_at.constants import ATError, ERROR_MESSAGES, ERROR_HEADER_NAMES  # noqa: E402
 from powerwriter_at.demo import GUIDE_TEXT, INTRODUCTION  # noqa: E402
 
 ORDER = [
@@ -160,7 +160,7 @@ def c_string(text: str) -> str:
 
 
 def error_name(member: str) -> str:
-    return "ATError" + "".join(part.capitalize() for part in member.split("_"))
+    return ERROR_HEADER_NAMES[ATError[member]]
 
 
 def cpp_error_table() -> str:

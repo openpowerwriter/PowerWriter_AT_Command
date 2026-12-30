@@ -55,7 +55,7 @@ from .constants import (
     SwitchReloadType,
     TargetActionStatus,
     TargetChecksumStatus,
-    describe_error,
+    format_error,
 )
 from .errors import (
     PowerWriterATError,
@@ -295,7 +295,7 @@ class PowerWriterAT:
 
     @property
     def last_error_text(self) -> str:
-        return describe_error(self.last_error)
+        return format_error(self.last_error)
 
     # ------------------------------------------------------------------
     # Writer information and configuration
@@ -749,7 +749,7 @@ class PowerWriterAT:
             except PowerWriterI2cError as exc:
                 raise PowerWriterI2cError(
                     exc.code, exc.i2c_status,
-                    "i2c write failed: %s" % describe_error(exc.code)) from exc
+                    "i2c write failed") from exc
             self._log(
                 "info",
                 "I2C write: slave=0x%X access-address=0x%X access-address-length=%d data=%d byte(s) index=0x%X"
@@ -800,7 +800,7 @@ class PowerWriterAT:
             except PowerWriterI2cError as exc:
                 raise PowerWriterI2cError(
                     exc.code, exc.i2c_status,
-                    "i2c read failed: %s" % describe_error(exc.code)) from exc
+                    "i2c read failed") from exc
             self._log(
                 "info",
                 "I2C read: slave=0x%X access-address=0x%X access-address-length=%d read=%d byte(s) index=0x%X"
@@ -848,7 +848,7 @@ class PowerWriterAT:
             except PowerWriterTargetChecksumError as exc:
                 raise PowerWriterTargetChecksumError(
                     exc.code, exc.checksum_status,
-                    "target checksum failed: %s" % describe_error(exc.code)) from exc
+                    "target checksum failed") from exc
             checksum &= 0xFFFFFFFF
             self._log(
                 "info",
@@ -906,7 +906,7 @@ class PowerWriterAT:
             except PowerWriterTargetActionError as exc:
                 raise PowerWriterTargetActionError(
                     exc.code, exc.action_status,
-                    "power on reset failed: %s" % describe_error(exc.code)) from exc
+                    "power on reset failed") from exc
             self._log(
                 "info",
                 "PowerOnReset: timeout=%d ms index=0x%X"
@@ -936,7 +936,7 @@ class PowerWriterAT:
             except PowerWriterTargetActionError as exc:
                 raise PowerWriterTargetActionError(
                     exc.code, exc.action_status,
-                    "enter test mode failed: %s" % describe_error(exc.code)) from exc
+                    "enter test mode failed") from exc
             self._log(
                 "info",
                 "Enter test mode: mode=%d timeout=%d ms index=0x%X"
@@ -977,7 +977,7 @@ class PowerWriterAT:
             except PowerWriterTargetActionError as exc:
                 raise PowerWriterTargetActionError(
                     exc.code, exc.action_status,
-                    "bus recover failed: %s" % describe_error(exc.code)) from exc
+                    "bus recover failed") from exc
             self._log(
                 "info",
                 "Bus recover: bus=%d scl-pulses=%d timeout=%d ms index=0x%X"

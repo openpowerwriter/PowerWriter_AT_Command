@@ -927,21 +927,21 @@ typedef struct S_ATCmdRspI2cTransfer
 NACK 归类：地址阶段（写或读地址）ACK 失败 → `AddressNack`；前 `m_accessAddressLength` 个访问地址前缀字节中的
 ACK 失败 → `AccessNack`；其后的写数据 ACK 失败 → `DataNack`。
 
-主机 `E_ATCmdError` 在 `powerwriter_at_error.h` 末尾追加以下错误码（原有值不变）：
+主机 `E_ATCmdError` 的 I2C 扩展错误定义在独立扩展区间（`3000` 起，位于 16 位错误码空间的未占用段）：
 
 | 数值 | 枚举名 | 含义 |
 | --- | --- | --- |
-| 100 | `ATErrorI2cInvalidParameter` | I2C 请求参数越界或不一致 |
-| 101 | `ATErrorI2cAddressNack` | 从机未应答地址 |
-| 102 | `ATErrorI2cAccessNack` | 从机未应答访问地址前缀 |
-| 103 | `ATErrorI2cDataNack` | 从机未应答写数据 |
-| 104 | `ATErrorI2cBusError` | I2C 总线错误 |
-| 105 | `ATErrorI2cArbitrationLost` | I2C 仲裁丢失 |
-| 106 | `ATErrorI2cNotSupported` | I2C 透传或请求模式/时钟不支持 |
+| 3004 | `ATErrorI2cInvalidParameter` | I2C 请求参数越界或不一致 |
+| 3005 | `ATErrorI2cAddressNack` | 从机未应答地址 |
+| 3006 | `ATErrorI2cAccessNack` | 从机未应答访问地址前缀 |
+| 3007 | `ATErrorI2cDataNack` | 从机未应答写数据 |
+| 3008 | `ATErrorI2cBusError` | I2C 总线错误 |
+| 3009 | `ATErrorI2cArbitrationLost` | I2C 仲裁丢失 |
+| 3010 | `ATErrorI2cNotSupported` | I2C 透传或请求模式/时钟不支持 |
 
 主机将设备 `m_status` 映射为 `ATI2cStatus` 输出与 `powerwriter_at_last_error()`：
-0→`ATErrorNone(0)`、1→100、2→101、3→102、4→103、5→`ATErrorTimeout(13)`、6→104、7→105、8→106、
-9→`ATErrorBusy(3)`、10 或未知/畸形响应→`ATErrorPacket(39)`；本地校验失败→100，长度超限→`ATErrorSize(37)`，
+0→`ATErrorNone(0)`、1→3004、2→3005、3→3006、4→3007、5→`ATErrorTimeout(13)`、6→3008、7→3009、8→3010、
+9→`ATErrorBusy(3)`、10 或未知/畸形响应→`ATErrorPacket(39)`；本地校验失败→3004，长度超限→`ATErrorSize(37)`，
 空指针→`ATErrorNullValue(44)`；设备不支持命令回复 `ATCmdStatusError(ATErrorCmd=43)` 时输出状态
 `ATI2cStatusNotSupported` 并保留 `lastError = 43`。
 
@@ -1002,16 +1002,16 @@ typedef struct S_ATCmdRspTargetChecksum
 | 6 | `ATTargetChecksumStatusTransportError` | 仅主机使用（无有效响应/畸形响应）；设备不得返回 |
 | 2147483647 | `ATTargetChecksumStatusUnknown` | 仅主机使用（未知状态值）；设备不得返回 |
 
-主机 `E_ATCmdError` 在 `powerwriter_at_error.h` 末尾追加以下错误码（原有值不变）：
+主机 `E_ATCmdError` 的目标校验值扩展错误定义在独立扩展区间（`3000` 起，位于 16 位错误码空间的未占用段）：
 
 | 数值 | 枚举名 | 含义 |
 | --- | --- | --- |
-| 107 | `ATErrorTargetChecksumInvalidParameter` | 目标校验值请求参数非法 |
-| 108 | `ATErrorTargetChecksumNotSupported` | 目标校验值扩展不支持 |
-| 109 | `ATErrorTargetChecksumFailed` | 目标校验值读取或计算失败 |
+| 3011 | `ATErrorTargetChecksumInvalidParameter` | 目标校验值请求参数非法 |
+| 3012 | `ATErrorTargetChecksumNotSupported` | 目标校验值扩展不支持 |
+| 3013 | `ATErrorTargetChecksumFailed` | 目标校验值读取或计算失败 |
 
-主机状态映射：`m_status` 0→OK/`ATErrorNone`、1→107、2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、
-4→108、5→109、6 或未知/畸形响应→`ATErrorPacket(39)`；旧固件 `ATCmdStatusError(ATErrorCmd=43)` 映射为
+主机状态映射：`m_status` 0→OK/`ATErrorNone`、1→3011、2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、
+4→3012、5→3013、6 或未知/畸形响应→`ATErrorPacket(39)`；旧固件 `ATCmdStatusError(ATErrorCmd=43)` 映射为
 `NotSupported` 且保留 `lastError = 43`。
 
 示例（未加密、小端）：
@@ -1104,16 +1104,16 @@ typedef struct S_ATCmdRspTargetPowerOnReset
 | 6 | `ATTargetActionStatusTransportError` | 仅主机使用，设备不得返回 |
 | 2147483647 | `ATTargetActionStatusUnknown` | 仅主机使用，设备不得返回 |
 
-主机 `E_ATCmdError` 在 `powerwriter_at_error.h` 末尾追加以下错误码（原有值不变）：
+主机 `E_ATCmdError` 的目标动作扩展错误定义在独立扩展区间（`3000` 起，位于 16 位错误码空间的未占用段）：
 
 | 数值 | 枚举名 | 含义 |
 | --- | --- | --- |
-| 110 | `ATErrorTargetActionInvalidParameter` | 目标动作请求参数非法 |
-| 111 | `ATErrorTargetActionNotSupported` | 目标动作命令/模式/总线不支持 |
-| 112 | `ATErrorTargetActionFailed` | 目标动作执行失败 |
+| 3014 | `ATErrorTargetActionInvalidParameter` | 目标动作请求参数非法 |
+| 3015 | `ATErrorTargetActionNotSupported` | 目标动作命令/模式/总线不支持 |
+| 3016 | `ATErrorTargetActionFailed` | 目标动作执行失败 |
 
-主机状态映射：`m_status` 0→OK/`ATErrorNone`、1→110、2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、
-4→111、5→112、6 或未知/畸形响应→`ATErrorPacket(39)`；旧固件 `ATCmdStatusError(ATErrorCmd=43)` 映射为
+主机状态映射：`m_status` 0→OK/`ATErrorNone`、1→3014、2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、
+4→3015、5→3016、6 或未知/畸形响应→`ATErrorPacket(39)`；旧固件 `ATCmdStatusError(ATErrorCmd=43)` 映射为
 `NotSupported` 且保留 `lastError = 43`。
 
 帧长：PowerOnReset 请求属性 8 字节，未加密/AES 加密 `frameLength` 均为 28；EnterTestMode 请求属性 12 字节，

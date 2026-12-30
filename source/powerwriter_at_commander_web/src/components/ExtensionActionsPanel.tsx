@@ -15,6 +15,7 @@ import {
   PowerWriterTargetActionError,
   describeError,
   describeTargetActionStatus,
+  formatError,
 } from "../core/errors";
 import type { WriterState } from "../usePowerWriter";
 import { useI18n } from "../i18n-react";
@@ -24,10 +25,10 @@ type Translate = (text: string, params?: Record<string, string | number>) => str
 
 function describeActionFailure(error: unknown, translate: Translate): string {
   if (error instanceof PowerWriterTargetActionError) {
-    return `${translate(describeError(error.code))} (${translate("Target action status")} ${error.actionStatus}: ${describeTargetActionStatus(error.actionStatus)})`;
+    return `${formatError(error.code, translate(describeError(error.code)))} (${translate("Target action status")} ${error.actionStatus}: ${describeTargetActionStatus(error.actionStatus)})`;
   }
   if (error instanceof PowerWriterError) {
-    return `${translate(describeError(error.code))} (0x${error.code.toString(16).toUpperCase().padStart(8, "0")})`;
+    return formatError(error.code, translate(describeError(error.code)));
   }
   if (error instanceof Error) return error.message;
   return String(error);

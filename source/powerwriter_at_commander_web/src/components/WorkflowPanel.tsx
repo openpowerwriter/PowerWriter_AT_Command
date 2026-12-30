@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PowerWriterClient } from "../core/client";
 import { ResetType, ResetTypeLabels, Status } from "../core/constants";
+import { describeError, formatError } from "../core/errors";
 import type { WriterState } from "../usePowerWriter";
 import { useI18n } from "../i18n-react";
 import { Button, Card, Field, FilePicker, Modal, ProgressBar, parseNumber } from "./Common";
@@ -177,7 +178,7 @@ export function WorkflowPanel({ writer }: { writer: WriterState }) {
           checkStop();
           const offline = await client.offlineStatus();
           if (offline.state === Status.Ok) break;
-          if (offline.state === Status.Error) throw new Error(`${t("Offline programming failed")} (0x${offline.errorCode.toString(16)})`);
+          if (offline.state === Status.Error) throw new Error(`${t("Offline programming failed")}: ${formatError(offline.errorCode, t(describeError(offline.errorCode)))}`);
           if (offline.progress?.total) setProgress((offline.progress.processed / offline.progress.total) * 100);
           await sleep(300);
         }

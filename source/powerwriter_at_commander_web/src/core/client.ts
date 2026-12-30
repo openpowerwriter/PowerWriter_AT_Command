@@ -805,7 +805,7 @@ export class PowerWriterClient {
         throw new PowerWriterI2cError(
           error.code,
           i2cStatusForHostError(error.code),
-          error.message,
+          error.detail,
           error.bytes,
         );
       }
@@ -1011,7 +1011,7 @@ export class PowerWriterClient {
         throw new PowerWriterTargetChecksumError(
           error.code,
           targetChecksumStatusForHostError(error.code),
-          error.message,
+          error.detail,
           error.bytes,
         );
       }
@@ -1187,7 +1187,7 @@ export class PowerWriterClient {
         throw new PowerWriterTargetActionError(
           error.code,
           targetActionStatusForHostError(error.code),
-          error.message,
+          error.detail,
           error.bytes,
         );
       }

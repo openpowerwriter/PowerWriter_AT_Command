@@ -33,6 +33,14 @@ extern "C"
 	extern const S_ATCmdFrame *powerwriter_at_received_frame(S_ATChannel *ch);
 /** @brief Get last error code */
 	extern E_ATCmdError powerwriter_at_last_error(S_ATChannel *ch);
+	/**
+	 * @brief Get the human-readable description of an AT error code.
+	 *
+	 * @param[in] error AT error code from E_ATCmdError.
+	 * @return A constant NUL-terminated English description; never NULL.
+	 *         Unknown values return "Unknown error".
+	 */
+	extern const char *powerwriter_at_error_text(E_ATCmdError error);
 /** @brief Get PowerWriter Information */
 	extern bool powerwriter_at_get_writer_info(S_ATChannel *ch, S_ATCmdRspWriterInfo *info);
 /** @brief Get PowerWriter configuration */

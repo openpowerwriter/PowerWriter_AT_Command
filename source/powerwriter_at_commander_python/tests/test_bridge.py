@@ -65,6 +65,8 @@ from powerwriter_at import (
     PowerWriterAT,
     PowerWriterATError,
     WriterConfig,
+    describe_error,
+    format_error,
     load_library,
 )
 from powerwriter_at.demo import SampleWorkflowSettings, run_sample_workflow
@@ -450,6 +452,27 @@ class FFITests(unittest.TestCase):
 
     def test_library_version(self):
         self.assertEqual(self.lib.powerwriter_at_bridge_version(), 0x00010000)
+
+    def test_error_text_api_matches_table(self):
+        self.assertTrue(hasattr(self.lib, "powerwriter_at_bridge_error_text"))
+        for error in ATError:
+            code = int(error)
+            text = self.lib.powerwriter_at_bridge_error_text(code)
+            self.assertEqual(text.decode("utf-8"), describe_error(code))
+            self.assertEqual(format_error(code),
+                             "[%04X] \uFF1A %s" % (code, describe_error(code)))
+        self.assertEqual(
+            self.lib.powerwriter_at_bridge_error_text(12345).decode("utf-8"),
+            "Unknown error")
+
+    def test_error_exception_message_format(self):
+        exc = PowerWriterATError(int(ATError.I2C_ADDRESS_NACK),
+                                 "i2c write failed")
+        self.assertEqual(exc.code, int(ATError.I2C_ADDRESS_NACK))
+        self.assertEqual(
+            str(exc),
+            "[0BBD] \uFF1A I2C slave address was not acknowledged (NACK) "
+            "(i2c write failed)")
 
     def test_bridge_writer_info(self):
         device = FakeDevice()
@@ -1595,7 +1618,7 @@ class CliErrorTests(_CliTestBase):
                        ATError.FACTORY_TEST_DISABLE, "Factory test is not enabled")
         self.run_error(("factory-flash",), CMD_FACTORY_RUN_FLASH_FW,
                        ATError.FACTORY_TEST_FLASH_FW_NONE,
-                       "FACTORY_TEST_FLASH_FW_NONE")
+                       "Factory test has no flash firmware")
         self.run_error(("i2c-write", "--slave", "0x49", "--register", "0x10",
                         "--data", "01"),
                        CMD_I2C_TRANSFER, ATError.I2C_ADDRESS_NACK,
@@ -1624,21 +1647,21 @@ class CliErrorTests(_CliTestBase):
             self.assertEqual(out, "")
             self.assertEqual(
                 err.strip(),
-                "[Error] ATErrorI2cAddressNack: i2c write failed: "
-                "I2C slave address was not acknowledged (NACK) (0x00000065)")
+                "[Error] [0BBD] \uFF1A I2C slave address was not acknowledged (NACK) "
+                "(i2c write failed)")
             out, err = self.run_cli(
                 "i2c-read", "--slave", "0x49", "--length", "1", expected=1)
             self.assertEqual(out, "")
             self.assertEqual(
                 err.strip(),
-                "[Error] ATErrorI2cAddressNack: i2c read failed: "
-                "I2C slave address was not acknowledged (NACK) (0x00000065)")
+                "[Error] [0BBD] \uFF1A I2C slave address was not acknowledged (NACK) "
+                "(i2c read failed)")
             out, err = self.run_cli(
                 "-i2c-read", "-slave", "0x49", "-s", "1", expected=1)
             self.assertEqual(
                 err.strip(),
-                "[Error] ATErrorI2cAddressNack: i2c read failed: "
-                "I2C slave address was not acknowledged (NACK) (0x00000065)")
+                "[Error] [0BBD] \uFF1A I2C slave address was not acknowledged (NACK) "
+                "(i2c read failed)")
         finally:
             self.device.error_overrides = {}
 
@@ -1649,8 +1672,8 @@ class CliErrorTests(_CliTestBase):
         self.assertEqual(out, "")
         self.assertEqual(
             err.strip(),
-            "[Error] ATErrorI2cAddressNack: i2c write failed: "
-            "I2C slave address was not acknowledged (NACK) (0x00000065)")
+            "[Error] [0BBD] \uFF1A I2C slave address was not acknowledged (NACK) "
+            "(i2c write failed)")
 
 
 if __name__ == "__main__":

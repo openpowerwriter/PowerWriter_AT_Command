@@ -107,6 +107,17 @@ powerwriter_at_offline_status(&g_channel, &status);
 E_ATCmdError error = powerwriter_at_last_error(&g_channel);
 ```
 
+错误码描述由 `powerwriter_at_api.h` 提供：
+
+```c
+const char *powerwriter_at_error_text(E_ATCmdError error); /* 常量字符串，永不返回 NULL */
+const char *description = powerwriter_at_error_text(error);
+```
+
+未知错误码返回 `"Unknown error"`。CLI、GUI 与 Web 的终端/消息通知统一以
+`[XXXX] ： 错误描述` 输出（`XXXX` 为至少 4 位大写十六进制错误码，`：` 为全角冒号），
+同时保留原有错误码与退出码不变。
+
 ### 1.4 移植到新平台
 
 协议核心只依赖三个平台函数（`powerwriter_at_porting.h`）：
@@ -207,20 +218,20 @@ if (powerwriter_at_i2c_read(&g_channel, ATI2cFlagRepeatedStart, 0x50, 0x10, 1,
 
 - 两个 API 仅在设备返回 `ATI2cStatusOk`（且长度完整一致）时返回 `true`；其它情况返回 `false`。
 - `status` 为可选输出，接收 `E_ATI2cStatus`（0..10 以及主机侧 `ATI2cStatusUnknown`）；
-  `powerwriter_at_last_error(&g_channel)` 给出 `E_ATCmdError`。新增错误码：
-  `ATErrorI2cInvalidParameter(100)`、`ATErrorI2cAddressNack(101)`、`ATErrorI2cAccessNack(102)`、
-  `ATErrorI2cDataNack(103)`、`ATErrorI2cBusError(104)`、`ATErrorI2cArbitrationLost(105)`、
-  `ATErrorI2cNotSupported(106)`；原有错误码（如 `ATErrorTimeout(13)`、`ATErrorBusy(3)`、
+  `powerwriter_at_last_error(&g_channel)` 给出 `E_ATCmdError`。扩展错误码（独立区间 `3000` 起）：
+  `ATErrorI2cInvalidParameter(3004)`、`ATErrorI2cAddressNack(3005)`、`ATErrorI2cAccessNack(3006)`、
+  `ATErrorI2cDataNack(3007)`、`ATErrorI2cBusError(3008)`、`ATErrorI2cArbitrationLost(3009)`、
+  `ATErrorI2cNotSupported(3010)`；原有错误码（如 `ATErrorTimeout(13)`、`ATErrorBusy(3)`、
   `ATErrorSize(37)`、`ATErrorPacket(39)`、`ATErrorCmd(43)`、`ATErrorNullValue(44)`）复用。
-- 设备状态到 `lastError` 的映射：0→0、1→100、2→101、3→102、4→103、5→13、6→104、7→105、8→106、
+- 设备状态到 `lastError` 的映射：0→0、1→3004、2→3005、3→3006、4→3007、5→13、6→3008、7→3009、8→3010、
   9→3、10 或未知/畸形响应→39。
 - **部分读行为**：如果收到合法的 502 响应但设备状态非 OK 且 `m_readLength > 0`，API 返回 `false`，
   `status` 为对应失败状态，`read_buffer` 前 `*read_length` 字节为失败前的部分读数据（`*read_length` 为实际字节数）。
   传输层失败（无有效响应、响应类型/长度畸形、主机等待超时等）时 `read_buffer` 保持不变且 `*read_length = 0`。
 - 参数非法时不会发送任何命令：本地校验失败 `status = ATI2cStatusInvalidParameter`，
-  `lastError` 为 `ATErrorI2cInvalidParameter(100)`（越界/未知标志等）、`ATErrorSize(37)`
+  `lastError` 为 `ATErrorI2cInvalidParameter(3004)`（越界/未知标志等）、`ATErrorSize(37)`
   （`write_length > 256` 或 `read_buffer_size < requested_length`）或 `ATErrorNullValue(44)`（空指针）；
-  读 API 的 `requested_length` 为 0 或 >256 时为 `ATErrorI2cInvalidParameter(100)`。
+  读 API 的 `requested_length` 为 0 或 >256 时为 `ATErrorI2cInvalidParameter(3004)`。
 - 设备未实现扩展（对 501 回复 `ATCmdStatusError(ATErrorCmd=43)`）：API 返回 `false`，
   `status = ATI2cStatusNotSupported`，`lastError = ATErrorCmd(43)`。
 - 线程模型：协议核心不提供内部互斥；同一 `S_ATChannel` 上一次只能有一条命令在途。
@@ -275,12 +286,12 @@ if (powerwriter_at_target_read_checksum(&g_channel, 3000, 2, &checksum, &status)
 - 请求固定 8 字节（`m_timeoutMs` 偏移 0、`m_index` 偏移 4），响应固定 8 字节（`m_status` 偏移 0、`m_checksum` 偏移 4），
   `m_cmdSize = 8`，未加密/加密 `frameLength = 28`；504 响应不回显 index。
 - 有效超时 = `timeout_ms ? timeout_ms : 3000`。`timeout_ms > 120000` 时本地拒绝，不发送命令：
-  `status = ATTargetChecksumStatusInvalidParameter`，`lastError = ATErrorTargetChecksumInvalidParameter(107)`。
+  `status = ATTargetChecksumStatusInvalidParameter`，`lastError = ATErrorTargetChecksumInvalidParameter(3011)`。
 - 仅在设备返回 `m_status == ATTargetChecksumStatusOk` 时 API 返回 `true` 并写出 `*checksum`；
   其它设备状态返回 `false` 并将 `*checksum` 置 0。
-- 设备状态到 `lastError` 的映射：0→0、1→`ATErrorTargetChecksumInvalidParameter(107)`、
-  2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、4→`ATErrorTargetChecksumNotSupported(108)`、
-  5→`ATErrorTargetChecksumFailed(109)`、6/未知/畸形响应→`ATErrorPacket(39)`。
+- 设备状态到 `lastError` 的映射：0→0、1→`ATErrorTargetChecksumInvalidParameter(3011)`、
+  2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、4→`ATErrorTargetChecksumNotSupported(3012)`、
+  5→`ATErrorTargetChecksumFailed(3013)`、6/未知/畸形响应→`ATErrorPacket(39)`。
 - 设备未实现扩展（对 503 回复 `ATCmdStatusError(ATErrorCmd=43)`）：API 返回 `false`，
   `status = ATTargetChecksumStatusNotSupported`，`lastError = ATErrorCmd(43)`。
 - 本地空 `checksum` 指针：`lastError = ATErrorNullValue(44)`，`status = InvalidParameter`。
@@ -360,11 +371,11 @@ if (!powerwriter_at_bus_recover(&g_channel, 3000, 2, 0, 9, &status)) {
   `m_reserved` 由固件写 0，主机忽略；响应不回显 index。
 - 有效超时 = `timeout_ms ? timeout_ms : 3000`。`timeout_ms > 120000` 或 `bus_recover` 的
   `scl_pulses > 255` 时本地拒绝，不发送命令：`status = ATTargetActionStatusInvalidParameter`，
-  `lastError = ATErrorTargetActionInvalidParameter(110)`。
+  `lastError = ATErrorTargetActionInvalidParameter(3014)`。
 - 仅在设备返回 `m_status == ATTargetActionStatusOk` 时 API 返回 `true`；其它设备状态返回 `false`。
-- 设备状态到 `lastError` 的映射：0→0、1→`ATErrorTargetActionInvalidParameter(110)`、
-  2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、4→`ATErrorTargetActionNotSupported(111)`、
-  5→`ATErrorTargetActionFailed(112)`、6/未知/畸形响应→`ATErrorPacket(39)`。
+- 设备状态到 `lastError` 的映射：0→0、1→`ATErrorTargetActionInvalidParameter(3014)`、
+  2→`ATErrorTimeout(13)`、3→`ATErrorBusy(3)`、4→`ATErrorTargetActionNotSupported(3015)`、
+  5→`ATErrorTargetActionFailed(3016)`、6/未知/畸形响应→`ATErrorPacket(39)`。
 - 设备未实现扩展（对 505/507/509 回复 `ATCmdStatusError(ATErrorCmd=43)`）：API 返回 `false`，
   `status = ATTargetActionStatusNotSupported`，`lastError = ATErrorCmd(43)`。
 - 异常模型：传输失败（无有效响应、响应类型/长度畸形、主机等待超时等）按 `lastError` 映射为
@@ -448,6 +459,9 @@ int powerwriter_at_bridge_i2c_read(
 
 返回 1 表示 `ATI2cStatusOk`，0 表示失败；`status` 输出 `E_ATI2cStatus` 线值（可选）；
 失败后通过 `powerwriter_at_bridge_last_error(handle)` 查询 `E_ATCmdError`。参数与状态语义与 1.6 节完全一致。
+
+bridge 同时导出 `const char *powerwriter_at_bridge_error_text(uint32_t error)`，
+返回与 `powerwriter_at_error_text()` 一致的常量描述字符串。
 
 ### 2.3 I2C 透传扩展
 

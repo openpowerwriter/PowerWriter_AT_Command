@@ -105,7 +105,7 @@ npm run typecheck
   [目标校验值读取扩展设备端开发指南](../../doc/TARGET_CHECKSUM_DEVICE.md)
 - 目标动作扩展命令 505..510 结构（`S_ATCmdTargetPowerOnReset` 固定 8 字节、`S_ATCmdTargetEnterTestMode` 固定 12 字节、
   `S_ATCmdBusRecover` 固定 16 字节；响应 `m_status` + `m_reserved` 固定 8 字节）、`E_ATTargetActionStatus` 状态与
-  `E_ATCmdError` 目标动作错误码（110..112）；详见 [PROTOCOL_PORT.md](docs/PROTOCOL_PORT.md) 与
+  `E_ATCmdError` 目标动作错误码（3014..3016，独立扩展区间 3000 起）；详见 [PROTOCOL_PORT.md](docs/PROTOCOL_PORT.md) 与
   [目标动作扩展设备端开发指南](../../doc/TARGET_ACTION_DEVICE.md)
 
 测试中包含从真实设备抓取的 golden frames，用来校验帧字节与 C 核心一致。Web 端不调用 C 动态库，因此可以在任意支持 Web Serial 的桌面浏览器运行。

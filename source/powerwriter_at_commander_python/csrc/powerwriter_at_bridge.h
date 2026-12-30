@@ -128,6 +128,12 @@ POWERWRITER_AT_API int      powerwriter_at_bridge_set_encrypt_key_iv(void *handl
 POWERWRITER_AT_API void     powerwriter_at_bridge_destroy(void *handle);
 POWERWRITER_AT_API int      powerwriter_at_bridge_feed(void *handle, const uint8_t *data, uint32_t size);
 POWERWRITER_AT_API uint32_t powerwriter_at_bridge_last_error(void *handle);
+/**
+ * @brief Get the human-readable description of an AT error code.
+ * @param[in] error AT error code (E_ATCmdError value).
+ * @return Constant NUL-terminated English description; never NULL.
+ */
+POWERWRITER_AT_API const char *powerwriter_at_bridge_error_text(uint32_t error);
 
 /* ------------------------------------------------------------------ */
 /* 系统信息与配置                                                       */

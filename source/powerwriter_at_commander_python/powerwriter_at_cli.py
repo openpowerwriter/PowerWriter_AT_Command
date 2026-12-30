@@ -62,7 +62,7 @@ from powerwriter_at import (
     WriterConfig,
     __version__,
     arch_tags,
-    describe_error,
+    format_error,
     library_names,
     load_library,
     platform_tag,
@@ -920,7 +920,7 @@ def cmd_offline_status(args) -> int:
         return 0
     if status.failed:
         print("Offline status query returned error code %d (%s) (the device may not be programming)"
-              % (status.error_code, describe_error(status.error_code)))
+              % (status.error_code, format_error(status.error_code)))
         return 1
     if status.state == OfflineState.PROGRESS and status.progress:
         if status.progress.processed > status.progress.total:

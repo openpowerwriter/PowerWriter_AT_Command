@@ -55,7 +55,6 @@ from .constants import (
     ATError,
     I2cStatus,
     POWERWRITER_AT_I2C_PAGE_SIZE,
-    describe_error,
 )
 from .errors import (
     ATLibraryLoadError,
@@ -306,6 +305,9 @@ def _configure(lib: ctypes.CDLL) -> None:
     lib.powerwriter_at_bridge_feed.restype = c_int
     lib.powerwriter_at_bridge_last_error.argtypes = [c_void_p]
     lib.powerwriter_at_bridge_last_error.restype = c_uint32
+    if hasattr(lib, "powerwriter_at_bridge_error_text"):
+        lib.powerwriter_at_bridge_error_text.argtypes = [c_uint32]
+        lib.powerwriter_at_bridge_error_text.restype = c_char_p
 
     lib.powerwriter_at_bridge_get_writer_info.argtypes = [c_void_p, POINTER(WriterInfoStruct)]
     lib.powerwriter_at_bridge_get_writer_info.restype = c_int
@@ -619,9 +621,8 @@ class Bridge:
         code = self.last_error()
         if code == 0:
             code = int(ATError.CMD)
-        description = describe_error(code)
-        message = ("%s failed: %s" % (what, description)) if what else description
-        raise PowerWriterATError(code, message)
+        detail = ("%s failed" % what) if what else None
+        raise PowerWriterATError(code, detail)
 
     # ------------------------------------------------------------------
     # Writer information and configuration

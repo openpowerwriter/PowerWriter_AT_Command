@@ -19,7 +19,7 @@ from .constants import (
     describe_i2c_status,
     describe_target_action_status,
     describe_target_checksum_status,
-    error_name,
+    format_error,
 )
 
 
@@ -32,12 +32,12 @@ class PowerWriterATError(Exception):
             self.error = ATError(self.code)
         except ValueError:
             self.error = None
-        if message is None:
-            message = describe_error(self.code)
-        self.detail = message
-        super().__init__(
-            "%s: %s (0x%08X)" % (error_name(self.code), message, self.code & 0xFFFFFFFF)
-        )
+        self.description = describe_error(self.code)
+        self.detail = message if message != self.description else None
+        text = format_error(self.code, self.description)
+        if self.detail:
+            text += " (%s)" % self.detail
+        super().__init__(text)
 
 
 class PowerWriterI2cError(PowerWriterATError):
@@ -47,8 +47,7 @@ class PowerWriterI2cError(PowerWriterATError):
                  message: Optional[str] = None) -> None:
         self.i2c_status = int(i2c_status)
         if message is None:
-            message = "%s [I2C status %d: %s]" % (
-                describe_error(code),
+            message = "I2C status %d: %s" % (
                 self.i2c_status,
                 describe_i2c_status(self.i2c_status),
             )
@@ -62,8 +61,7 @@ class PowerWriterTargetChecksumError(PowerWriterATError):
                  message: Optional[str] = None) -> None:
         self.checksum_status = int(checksum_status)
         if message is None:
-            message = "%s [target checksum status %d: %s]" % (
-                describe_error(code),
+            message = "target checksum status %d: %s" % (
                 self.checksum_status,
                 describe_target_checksum_status(self.checksum_status),
             )
@@ -77,8 +75,7 @@ class PowerWriterTargetActionError(PowerWriterATError):
                  message: Optional[str] = None) -> None:
         self.action_status = int(action_status)
         if message is None:
-            message = "%s [target action status %d: %s]" % (
-                describe_error(code),
+            message = "target action status %d: %s" % (
                 self.action_status,
                 describe_target_action_status(self.action_status),
             )

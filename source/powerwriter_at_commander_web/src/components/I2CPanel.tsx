@@ -18,6 +18,7 @@ import {
   PowerWriterI2cError,
   describeError,
   describeI2cStatus,
+  formatError,
 } from "../core/errors";
 import { parseHexSequence } from "../core/hex";
 import { writeI2cInPages } from "../core/i2cPaging";
@@ -37,10 +38,10 @@ type Translate = (text: string) => string;
 
 function describeI2cFailure(error: unknown, translate: Translate): string {
   if (error instanceof PowerWriterI2cError) {
-    return `${translate(describeError(error.code))} (${translate("I2C status")} ${error.i2cStatus}: ${describeI2cStatus(error.i2cStatus)})`;
+    return `${formatError(error.code, translate(describeError(error.code)))} (${translate("I2C status")} ${error.i2cStatus}: ${describeI2cStatus(error.i2cStatus)})`;
   }
   if (error instanceof PowerWriterError) {
-    return `${translate(describeError(error.code))} (0x${error.code.toString(16).toUpperCase().padStart(8, "0")})`;
+    return formatError(error.code, translate(describeError(error.code)));
   }
   if (error instanceof Error) return error.message;
   return String(error);

@@ -140,6 +140,12 @@ namespace PowerWriterAT.Cli
             return entry.Message ?? entry.Name;
         }
 
+        private const int ErrorCodeSize = 37;
+        private const int ErrorCodeTargetConnect = 9;
+
+        private static string FormatError(int code)
+            => "[" + ((uint)code).ToString("X4") + "] \uFF1A " + DescribeError(code);
+
         private static string ErrorText(AtDevice device, string action)
         {
             int code = device.LastError;
@@ -147,7 +153,7 @@ namespace PowerWriterAT.Cli
             {
                 code = 43;
             }
-            return $"{ErrorName(code)}: {action} failed: {DescribeError(code)} (0x{code:X8})";
+            return FormatError(code) + " (" + action + " failed)";
         }
 
         private static int Fail(AtDevice device, string action = "")
@@ -157,12 +163,12 @@ namespace PowerWriterAT.Cli
             {
                 code = 43;
             }
-            string message = DescribeError(code);
+            string message = FormatError(code);
             if (action.Length > 0)
             {
-                message = action + " failed: " + message;
+                message += " (" + action + " failed)";
             }
-            Console.Error.WriteLine($"[Error] {ErrorName(code)}: {message} (0x{code:X8})");
+            Console.Error.WriteLine("[Error] " + message);
             return 1;
         }
 
@@ -624,7 +630,7 @@ namespace PowerWriterAT.Cli
                 Console.WriteLine("Target chip connected");
                 return 0;
             }
-            Console.WriteLine("Target chip not connected (error: " + DescribeError(device.LastError) + ")");
+            Console.WriteLine("Target chip not connected (error: " + FormatError(device.LastError) + ")");
             return 1;
         }
 
@@ -970,7 +976,7 @@ namespace PowerWriterAT.Cli
             byte[] data = ReadAllBytes(options.Positional[0]);
             if (data.Length == 0)
             {
-                throw new CliException("[Error] ATErrorSize: Project file is empty (0x00000025)");
+                throw new CliException("[Error] " + FormatError(ErrorCodeSize) + " (Project file is empty)");
             }
             string name = Value(options, "name");
             if (name.Length == 0)
@@ -1042,7 +1048,7 @@ namespace PowerWriterAT.Cli
                 addressValue < 0 || addressValue > 0xFFFFFFFFL)
             {
                 throw new CliException(
-                    "[Error] ATErrorSize: write_address must be 0..0xFFFFFFFF (0x00000025)");
+                    "[Error] " + FormatError(ErrorCodeSize) + " (write_address must be 0..0xFFFFFFFF)");
             }
             uint address = (uint)addressValue;
             uint valueType = 0;
@@ -1052,7 +1058,7 @@ namespace PowerWriterAT.Cli
                 if (typeValue < 0 || typeValue > 0xFFFFFFFFL)
                 {
                     throw new CliException(
-                        "[Error] ATErrorSize: value_type must be 0..0xFFFFFFFF (0x00000025)");
+                        "[Error] " + FormatError(ErrorCodeSize) + " (value_type must be 0..0xFFFFFFFF)");
                 }
                 valueType = (uint)typeValue;
             }
@@ -1063,7 +1069,7 @@ namespace PowerWriterAT.Cli
                 if (programValue < 0 || programValue > 0xFFFFFFFFL)
                 {
                     throw new CliException(
-                        "[Error] ATErrorSize: programming_type must be 0..0xFFFFFFFF (0x00000025)");
+                        "[Error] " + FormatError(ErrorCodeSize) + " (programming_type must be 0..0xFFFFFFFF)");
                 }
                 programType = (uint)programValue;
             }
@@ -1083,12 +1089,12 @@ namespace PowerWriterAT.Cli
             if (alignValue < 0 || alignValue > 0xFFFF)
             {
                 throw new CliException(
-                    "[Error] ATErrorSize: align_to_bytes must be 0..65535 (0x00000025)");
+                    "[Error] " + FormatError(ErrorCodeSize) + " (align_to_bytes must be 0..65535)");
             }
             if (paddingValue < 0 || paddingValue > 0xFF)
             {
                 throw new CliException(
-                    "[Error] ATErrorSize: align_padding_value must be 0..255 (0x00000025)");
+                    "[Error] " + FormatError(ErrorCodeSize) + " (align_padding_value must be 0..255)");
             }
             uint alignTo = (uint)alignValue;
             uint padding = (uint)paddingValue;
@@ -1114,7 +1120,7 @@ namespace PowerWriterAT.Cli
                 {
                     code = 43;
                 }
-                Console.Error.WriteLine($"[Error] {ErrorName(code)}: Failed to query offline write status (0x{code:X8})");
+                Console.Error.WriteLine("[Error] " + FormatError(code) + " (Failed to query offline write status)");
                 return 1;
             }
             if (status.Status == Bridge.StatusOk)
@@ -1125,7 +1131,7 @@ namespace PowerWriterAT.Cli
             if (status.Status == Bridge.StatusError)
             {
                 int code = device.LastError;
-                Console.WriteLine($"Offline status query returned error code {code} ({DescribeError(code)}) (the device may not be programming)");
+                Console.WriteLine($"Offline status query returned error code {code} ({FormatError(code)}) (the device may not be programming)");
                 return 1;
             }
             if (status.Status == Bridge.StatusProgress)
@@ -1203,7 +1209,7 @@ namespace PowerWriterAT.Cli
             if (data.Length == 0)
             {
                 throw new CliException(
-                    "[Error] ATErrorSize: Broadcast data is empty (0x00000025)");
+                    "[Error] " + FormatError(ErrorCodeSize) + " (Broadcast data is empty)");
             }
             int direction = directionText == "uart2cdc" ? 1 : 0;
             bool keepFrame = ValueBool(options, "keep-frame", false);

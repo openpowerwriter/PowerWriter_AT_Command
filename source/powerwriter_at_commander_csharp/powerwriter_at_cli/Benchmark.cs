@@ -116,7 +116,7 @@ namespace PowerWriterAT.Cli
             }
             if (!WaitConnected(device, TimeSpan.FromSeconds(settings.ConnectTimeoutSeconds)))
             {
-                Console.Error.WriteLine("[Error] ATErrorTargetConnect: Timed out connecting to target chip (0x00000009)");
+                Console.Error.WriteLine("[Error] " + FormatError(ErrorCodeTargetConnect) + " (Timed out connecting to target chip)");
                 return 1;
             }
             Emit("info", "Target chip connected");
@@ -168,7 +168,7 @@ namespace PowerWriterAT.Cli
                 }
                 if (!WaitConnected(device, TimeSpan.FromSeconds(settings.ReconnectTimeoutSeconds)))
                 {
-                    Console.Error.WriteLine("[Error] ATErrorTargetConnect: Failed to reconnect to target chip after reset (0x00000009)");
+                    Console.Error.WriteLine("[Error] " + FormatError(ErrorCodeTargetConnect) + " (Failed to reconnect to target chip after reset)");
                     return 1;
                 }
                 Emit("info", "Target chip reconnected");
@@ -327,7 +327,7 @@ namespace PowerWriterAT.Cli
                     {
                         int code = device.LastError;
                         if (code == 0) code = 43;
-                        Console.Error.WriteLine($"[Error] {ErrorName(code)}: Failed to query offline write status (0x{code:X8})");
+                        Console.Error.WriteLine("[Error] " + FormatError(code) + " (Failed to query offline write status)");
                         return 1;
                     }
                     if (status.Status == Bridge.StatusOk)
@@ -339,7 +339,7 @@ namespace PowerWriterAT.Cli
                     if (status.Status == Bridge.StatusError)
                     {
                         int code = device.LastError;
-                        Console.Error.WriteLine($"[Error] {ErrorName(code)}: Offline programming failed (0x{code:X8})");
+                        Console.Error.WriteLine("[Error] " + FormatError(code) + " (Offline programming failed)");
                         return 1;
                     }
                     if (status.Status == Bridge.StatusProgress)

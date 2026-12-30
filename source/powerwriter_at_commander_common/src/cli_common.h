@@ -30,6 +30,8 @@ struct PowerWriterErrorEntry {
 std::string powerwriter_error_name(int code);
 /** @brief Return the human-readable description for an error code. */
 std::string powerwriter_describe_error(int code);
+/** @brief Format an error code and description as "[XXXX] : description". */
+std::string powerwriter_format_error(int code);
 
 #if defined(_WIN32)
 /** @brief Convert a UTF-8 path to the wide form expected by MSVC file streams. */

@@ -160,6 +160,16 @@ POWERWRITER_AT_API uint32_t powerwriter_at_bridge_last_error(void *handle)
     return (uint32_t)powerwriter_at_last_error(&CTX(handle)->ch);
 }
 
+/**
+ * @brief Get the human-readable description of an AT error code.
+ * @param[in] error AT error code (E_ATCmdError value).
+ * @return Constant NUL-terminated English description; never NULL.
+ */
+POWERWRITER_AT_API const char *powerwriter_at_bridge_error_text(uint32_t error)
+{
+    return powerwriter_at_error_text((E_ATCmdError)error);
+}
+
 /* ------------------------------------------------------------------ */
 /* 系统信息与配置                                                       */
 /* ------------------------------------------------------------------ */

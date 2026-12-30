@@ -190,7 +190,7 @@ int PowerWriterDevice::last_error() const
 
 std::string PowerWriterDevice::last_error_text() const
 {
-    return powerwriter_describe_error(last_error());
+    return powerwriter_format_error(last_error());
 }
 
 // ---------------------------------------------------------------------------
@@ -226,14 +226,11 @@ static int powerwriter_fail(const PowerWriterDevice& device,
     if (code == 0) {
         code = 43; // ATErrorCmd, matching the Python binding.
     }
-    std::string message = powerwriter_describe_error(code);
+    std::string message = powerwriter_format_error(code);
     if (!action.empty()) {
-        message = action + " failed: " + message;
+        message += " (" + action + " failed)";
     }
-    fprintf(stderr, "[Error] %s: %s (0x%08X)\n",
-            powerwriter_error_name(code).c_str(),
-            message.c_str(),
-            (unsigned int)code & 0xFFFFFFFFu);
+    fprintf(stderr, "[Error] %s\n", message.c_str());
     return 1;
 }
 
@@ -1051,7 +1048,8 @@ static int command_project_load(const CliOptions& options, PowerWriterDevice& de
         return 1;
     }
     if (data.empty()) {
-        fprintf(stderr, "[Error] ATErrorSize: Project file is empty (0x00000025)\n");
+        fprintf(stderr, "[Error] %s\n",
+                (powerwriter_format_error(ATErrorSize) + " (Project file is empty)").c_str());
         return 1;
     }
     std::string name = powerwriter_value(options, "name");
@@ -1120,8 +1118,9 @@ static int command_offline_start_with_barcode(const CliOptions& options,
     int64_t address_value = 0;
     if (!powerwriter_parse_int64(powerwriter_value(options, "address"), address_value) ||
         address_value < 0 || address_value > 0xFFFFFFFFLL) {
-        fprintf(stderr, "[Error] ATErrorSize: write_address must be 0..0xFFFFFFFF "
-                        "(0x00000025)\n");
+        fprintf(stderr, "[Error] %s\n",
+                (powerwriter_format_error(ATErrorSize) +
+                 " (write_address must be 0..0xFFFFFFFF)").c_str());
         return 1;
     }
     uint32_t address = (uint32_t)address_value;
@@ -1140,13 +1139,15 @@ static int command_offline_start_with_barcode(const CliOptions& options,
     }
 
     if (align_value < 0 || align_value > 0xFFFF) {
-        fprintf(stderr, "[Error] ATErrorSize: align_to_bytes must be 0..65535 "
-                        "(0x00000025)\n");
+        fprintf(stderr, "[Error] %s\n",
+                (powerwriter_format_error(ATErrorSize) +
+                 " (align_to_bytes must be 0..65535)").c_str());
         return 1;
     }
     if (padding_value < 0 || padding_value > 0xFF) {
-        fprintf(stderr, "[Error] ATErrorSize: align_padding_value must be 0..255 "
-                        "(0x00000025)\n");
+        fprintf(stderr, "[Error] %s\n",
+                (powerwriter_format_error(ATErrorSize) +
+                 " (align_padding_value must be 0..255)").c_str());
         return 1;
     }
     uint32_t align_to = (uint32_t)align_value;
@@ -1175,14 +1176,15 @@ static int command_offline_status(const CliOptions&, PowerWriterDevice& device)
             frame->m_payload.m_cmdType == ATCmdStatusError) {
             printf("Offline status query returned error code %d (%s) "
                    "(the device may not be programming)\n",
-                   code, powerwriter_describe_error(code).c_str());
+                   code, powerwriter_format_error(code).c_str());
             return 1;
         }
         if (code == 0) {
             code = 43;
         }
-        fprintf(stderr, "[Error] %s: Failed to query offline write status (0x%08X)\n",
-                powerwriter_error_name(code).c_str(), (unsigned int)code & 0xFFFFFFFFu);
+        fprintf(stderr, "[Error] %s\n",
+                (powerwriter_format_error(code) +
+                 " (Failed to query offline write status)").c_str());
         return 1;
     }
     if (status.m_statusType == ATStatusOk) {
@@ -1193,7 +1195,7 @@ static int command_offline_status(const CliOptions&, PowerWriterDevice& device)
         int code = device.last_error();
         printf("Offline status query returned error code %d (%s) "
                "(the device may not be programming)\n",
-               code, powerwriter_describe_error(code).c_str());
+               code, powerwriter_format_error(code).c_str());
         return 1;
     }
     if (status.m_statusType == ATStatusProgress) {
@@ -1328,7 +1330,8 @@ static int command_broadcast(const CliOptions& options, PowerWriterDevice& devic
         data.assign(source.begin(), source.end());
     }
     if (data.empty()) {
-        fprintf(stderr, "[Error] ATErrorSize: Broadcast data is empty (0x00000025)\n");
+        fprintf(stderr, "[Error] %s\n",
+                (powerwriter_format_error(ATErrorSize) + " (Broadcast data is empty)").c_str());
         return 1;
     }
     int dir = direction == "uart2cdc" ? DIR_UART2CDC : DIR_CDC2UART;
@@ -2082,10 +2085,7 @@ static std::string powerwriter_error_text(const PowerWriterDevice& device,
     if (code == 0) {
         code = 43;
     }
-    char suffix[32];
-    snprintf(suffix, sizeof(suffix), " (0x%08X)", (unsigned int)code & 0xFFFFFFFFu);
-    return powerwriter_error_name(code) + ": " + action + " failed: " +
-           powerwriter_describe_error(code) + suffix;
+    return powerwriter_format_error(code) + " (" + action + " failed)";
 }
 
 static std::string powerwriter_writer_info_text(const S_ATCmdRspWriterInfo& info)
@@ -2215,8 +2215,9 @@ static int command_benchmark(const CliOptions& options, PowerWriterDevice& devic
         return powerwriter_fail(device, "connect target chip");
     }
     if (!powerwriter_wait_connected(device, settings.connect_timeout_seconds)) {
-        fprintf(stderr, "[Error] ATErrorTargetConnect: Timed out connecting to target chip "
-                        "(0x00000009)\n");
+        fprintf(stderr, "[Error] %s\n",
+                (powerwriter_format_error(ATErrorTargetConnect) +
+                 " (Timed out connecting to target chip)").c_str());
         return 1;
     }
     powerwriter_emit("info", "Target chip connected");
@@ -2268,8 +2269,9 @@ static int command_benchmark(const CliOptions& options, PowerWriterDevice& devic
             return powerwriter_fail(device, "connect target chip");
         }
         if (!powerwriter_wait_connected(device, settings.reconnect_timeout_seconds)) {
-            fprintf(stderr, "[Error] ATErrorTargetConnect: Failed to reconnect to target chip "
-                            "after reset (0x00000009)\n");
+            fprintf(stderr, "[Error] %s\n",
+                    (powerwriter_format_error(ATErrorTargetConnect) +
+                     " (Failed to reconnect to target chip after reset)").c_str());
             return 1;
         }
         powerwriter_emit("info", "Target chip reconnected");
@@ -2411,19 +2413,17 @@ static int command_benchmark(const CliOptions& options, PowerWriterDevice& devic
                 const S_ATCmdFrame* frame = powerwriter_at_received_frame(&device.channel);
                 if (code != ATErrorTimeout && code != ATErrorPort && frame &&
                     frame->m_payload.m_cmdType == ATCmdStatusError) {
-                    fprintf(stderr,
-                            "[Error] %s: Offline programming failed (0x%08X)\n",
-                            powerwriter_error_name(code).c_str(),
-                            (unsigned int)code & 0xFFFFFFFFu);
+                    fprintf(stderr, "[Error] %s\n",
+                            (powerwriter_format_error(code) +
+                             " (Offline programming failed)").c_str());
                     return 1;
                 }
                 if (code == 0) {
                     code = 43;
                 }
-                fprintf(stderr,
-                        "[Error] %s: Failed to query offline write status (0x%08X)\n",
-                        powerwriter_error_name(code).c_str(),
-                        (unsigned int)code & 0xFFFFFFFFu);
+                fprintf(stderr, "[Error] %s\n",
+                        (powerwriter_format_error(code) +
+                         " (Failed to query offline write status)").c_str());
                 return 1;
             }
             if (status.m_statusType == ATStatusOk) {
@@ -2433,9 +2433,9 @@ static int command_benchmark(const CliOptions& options, PowerWriterDevice& devic
             }
             if (status.m_statusType == ATStatusError) {
                 int code = device.last_error();
-                fprintf(stderr, "[Error] %s: Offline programming failed (0x%08X)\n",
-                        powerwriter_error_name(code).c_str(),
-                        (unsigned int)code & 0xFFFFFFFFu);
+                fprintf(stderr, "[Error] %s\n",
+                        (powerwriter_format_error(code) +
+                         " (Offline programming failed)").c_str());
                 return 1;
             }
             if (status.m_statusType == ATStatusProgress) {

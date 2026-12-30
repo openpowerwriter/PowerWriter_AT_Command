@@ -48,6 +48,14 @@ powerwriter_at_cli_python [全局选项] extension <extension-command> [参数..
 I2C 透传、目标校验值与目标动作命令的取值校验失败、设备返回的非 OK 扩展状态（包括 NACK、超时、总线错误、
 不支持、忙、参数非法、动作失败等）以及设备未实现扩展等情况同样属于执行失败，返回 1。
 
+协议错误在终端、GUI 消息框与 Web 消息通知中统一按 `[XXXX] ： 错误描述` 输出，
+其中 `XXXX` 为至少 4 位大写十六进制错误码，`错误描述` 与 `powerwriter_at_error_text()` 一致；
+原有错误码、API 返回值与退出码保持不变。例如 I2C 地址 NACK：
+
+```text
+[Error] [0BBD] ： I2C slave address was not acknowledged (NACK) (i2c write failed)
+```
+
 ### 测试传输
 
 `--port tcp://127.0.0.1:19000` 连接设备模拟器。该传输只改变字节搬运方式，

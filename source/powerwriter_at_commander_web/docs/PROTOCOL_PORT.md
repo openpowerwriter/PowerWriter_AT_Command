@@ -63,7 +63,7 @@ one standard I2C transaction. `ATCmdSleep = 500` is unchanged.
   device-side auxiliary parameter (for example a channel index on a multi-channel / one-to-many
   programmer; other devices may define their own semantics). Firmware that does not use the index must
   accept and ignore it. The web client validates the full unsigned 32-bit range locally and rejects
-  out-of-range values with `ATErrorI2cInvalidParameter` (100) before sending; the mock bus records it as
+  out-of-range values with `ATErrorI2cInvalidParameter` (3004) before sending; the mock bus records it as
   device-side trace config and never forwards it to a simulated slave.
 - Flags: bit0 `ATI2cFlagTenBitAddress` (0x01), bit1 `ATI2cFlagRepeatedStart` (0x02). Repeated START applies
   only when both a write phase and a read phase exist; it is ignored for direct reads with no write phase and
@@ -97,20 +97,20 @@ one standard I2C transaction. `ATCmdSleep = 500` is unchanged.
 | 10 | `ATI2cStatusTransportError` | Host only: no/malformed response (device must not send) |
 | 2147483647 | `ATI2cStatusUnknown` | Host only: unrecognized status (device must not send) |
 
-Host `E_ATCmdError` codes appended by the extension (existing values unchanged):
+Host `E_ATCmdError` extension codes use a dedicated range (`3000` base, unused segment of the 16-bit error code space):
 
 | Value | Name | Host trigger |
 | --- | --- | --- |
-| 100 | `ATErrorI2cInvalidParameter` | Local validation failure or device `m_status=1` |
-| 101 | `ATErrorI2cAddressNack` | Device `m_status=2` |
-| 102 | `ATErrorI2cAccessNack` | Device `m_status=3` |
-| 103 | `ATErrorI2cDataNack` | Device `m_status=4` |
-| 104 | `ATErrorI2cBusError` | Device `m_status=6` |
-| 105 | `ATErrorI2cArbitrationLost` | Device `m_status=7` |
-| 106 | `ATErrorI2cNotSupported` | Device `m_status=8` |
+| 3004 | `ATErrorI2cInvalidParameter` | Local validation failure or device `m_status=1` |
+| 3005 | `ATErrorI2cAddressNack` | Device `m_status=2` |
+| 3006 | `ATErrorI2cAccessNack` | Device `m_status=3` |
+| 3007 | `ATErrorI2cDataNack` | Device `m_status=4` |
+| 3008 | `ATErrorI2cBusError` | Device `m_status=6` |
+| 3009 | `ATErrorI2cArbitrationLost` | Device `m_status=7` |
+| 3010 | `ATErrorI2cNotSupported` | Device `m_status=8` |
 
-Device status mapping in the host: 0→`ATErrorNone`(0), 1→100, 2→101, 3→102, 4→103, 5→`ATErrorTimeout`(13),
-6→104, 7→105, 8→106, 9→`ATErrorBusy`(3), 10 or malformed/unknown response→`ATErrorPacket`(39);
+Device status mapping in the host: 0→`ATErrorNone`(0), 1→3004, 2→3005, 3→3006, 4→3007, 5→`ATErrorTimeout`(13),
+6→3008, 7→3009, 8→3010, 9→`ATErrorBusy`(3), 10 or malformed/unknown response→`ATErrorPacket`(39);
 host wait timeout is 5000 ms + effective bus timeout. A device that does not implement 501 replies
 `ATCmdStatusError(ATErrorCmd=43)`, which maps to NotSupported with `ATErrorCmd`(43).
 
@@ -160,16 +160,16 @@ The device-side firmware contract, complete status/error tables, response exampl
 | 6 | `ATTargetChecksumStatusTransportError` | Host only: no/malformed response (device must not send) |
 | 2147483647 | `ATTargetChecksumStatusUnknown` | Host only: unrecognized status (device must not send) |
 
-Host `E_ATCmdError` codes appended by the extension (existing values unchanged):
+Host `E_ATCmdError` extension codes use a dedicated range (`3000` base, unused segment of the 16-bit error code space):
 
 | Value | Name | Host trigger |
 | --- | --- | --- |
-| 107 | `ATErrorTargetChecksumInvalidParameter` | Local validation failure or device `m_status=1` |
-| 108 | `ATErrorTargetChecksumNotSupported` | Device `m_status=4` |
-| 109 | `ATErrorTargetChecksumFailed` | Device `m_status=5` |
+| 3011 | `ATErrorTargetChecksumInvalidParameter` | Local validation failure or device `m_status=1` |
+| 3012 | `ATErrorTargetChecksumNotSupported` | Device `m_status=4` |
+| 3013 | `ATErrorTargetChecksumFailed` | Device `m_status=5` |
 
-Device status mapping in the host: 0→`ATErrorNone`(0), 1→107, 2→`ATErrorTimeout`(13),
-3→`ATErrorBusy`(3), 4→108, 5→109, 6 or malformed/unknown response→`ATErrorPacket`(39).
+Device status mapping in the host: 0→`ATErrorNone`(0), 1→3011, 2→`ATErrorTimeout`(13),
+3→`ATErrorBusy`(3), 4→3012, 5→3013, 6 or malformed/unknown response→`ATErrorPacket`(39).
 A device that does not implement 503 replies `ATCmdStatusError(ATErrorCmd=43)`, which maps to
 NotSupported with `ATErrorCmd`(43). Host-side local validation rejects timeout > 120000 ms or
 index > 0xFFFFFFFF with `PowerWriterTargetChecksumError` (`ATErrorTargetChecksumInvalidParameter`)
@@ -225,16 +225,16 @@ combined with I2C pass-through (501/502) and target checksum (503/504) for custo
 | 6 | `ATTargetActionStatusTransportError` | Host only: no/malformed response (device must not send) |
 | 2147483647 | `ATTargetActionStatusUnknown` | Host only: unrecognized status (device must not send) |
 
-Host `E_ATCmdError` codes appended by the extension (existing values unchanged):
+Host `E_ATCmdError` extension codes use a dedicated range (`3000` base, unused segment of the 16-bit error code space):
 
 | Value | Name | Host trigger |
 | --- | --- | --- |
-| 110 | `ATErrorTargetActionInvalidParameter` | Local validation failure or device `m_status=1` |
-| 111 | `ATErrorTargetActionNotSupported` | Device `m_status=4` |
-| 112 | `ATErrorTargetActionFailed` | Device `m_status=5` |
+| 3014 | `ATErrorTargetActionInvalidParameter` | Local validation failure or device `m_status=1` |
+| 3015 | `ATErrorTargetActionNotSupported` | Device `m_status=4` |
+| 3016 | `ATErrorTargetActionFailed` | Device `m_status=5` |
 
-Device status mapping in the host: 0→`ATErrorNone`(0), 1→110, 2→`ATErrorTimeout`(13),
-3→`ATErrorBusy`(3), 4→111, 5→112, 6 or malformed/unknown response→`ATErrorPacket`(39).
+Device status mapping in the host: 0→`ATErrorNone`(0), 1→3014, 2→`ATErrorTimeout`(13),
+3→`ATErrorBusy`(3), 4→3015, 5→3016, 6 or malformed/unknown response→`ATErrorPacket`(39).
 A device that does not implement 505/507/509 replies `ATCmdStatusError(ATErrorCmd=43)`, which maps to
 NotSupported with `ATErrorCmd`(43). Host-side local validation rejects timeout > 120000 ms, index >
 0xFFFFFFFF, mode/bus > 0xFFFFFFFF or `sclPulses` > 255 with `PowerWriterTargetActionError`

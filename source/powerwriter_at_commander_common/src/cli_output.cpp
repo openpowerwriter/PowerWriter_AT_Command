@@ -65,6 +65,13 @@ std::string powerwriter_describe_error(int code)
     return entry->message ? entry->message : entry->name;
 }
 
+std::string powerwriter_format_error(int code)
+{
+    char code_text[16];
+    snprintf(code_text, sizeof(code_text), "[%04X]", (unsigned int)code & 0xFFFFFFFFu);
+    return std::string(code_text) + " \xEF\xBC\x9A " + powerwriter_describe_error(code);
+}
+
 std::string powerwriter_hexdump(const uint8_t* data, size_t size, uint32_t base)
 {
     std::string output;

@@ -2113,3 +2113,519 @@ const char *powerwriter_at_target_action_status_text(
 		return "unknown status";
 	}
 }
+
+/**
+ * @brief Get the human-readable description of an AT error code.
+ * @param[in] error AT error code from E_ATCmdError.
+ * @return Constant NUL-terminated English description; never NULL.
+ */
+const char *powerwriter_at_error_text(E_ATCmdError error)
+{
+	switch (error)
+	{
+	case ATErrorNone:
+		return "No error";
+	case ATErrorCRC:
+		return "Data CRC check failed";
+	case ATErrorType:
+		return "Product type mismatch";
+	case ATErrorBusy:
+		return "Device busy";
+	case ATErrorUsed:
+		return "Device is in use";
+	case _ATErrorPrivate_HD:
+		return "PRIVATE_HD";
+	case ATErrorWriterConfig:
+		return "Configuration error";
+	case _ATErrorPrivate_ALG:
+		return "PRIVATE_ALG";
+	case ATErrorTargetOB:
+		return "Target chip OptionByte configuration error";
+	case ATErrorTargetConnect:
+		return "Target chip not connected";
+	case ATErrorTargetErase:
+		return "Target chip erase failed";
+	case ATErrorTargetWrite:
+		return "Target chip write failed";
+	case ATErrorTargetRead:
+		return "Target chip read failed";
+	case ATErrorTimeout:
+		return "Timed out waiting for device response";
+	case ATErrorExtFlashInit:
+		return "External flash initialization failed";
+	case ATErrorExtFlashErase:
+		return "External flash erase failed";
+	case ATErrorExtFlashWrite:
+		return "External flash write failed";
+	case ATErrorExtFlashVerify:
+		return "External flash verify failed";
+	case ATErrorExtFlashRead:
+		return "External flash read failed";
+	case ATErrorPacketSize:
+		return "Invalid packet length";
+	case ATErrorChipType:
+		return "Invalid target chip type";
+	case ATErrorReadChipID:
+		return "Failed to read target chip ID";
+	case ATErrorUpdate:
+		return "The writer update firmware failed";
+	case ATErrorRDP:
+		return "Target chip read protection is enabled";
+	case ATErrorWFlashData:
+		return "Failed to write Flash data";
+	case ATErrorWriteOB:
+		return "Failed to write OptionByte";
+	case ATErrorWriteSN:
+		return "Writer SN is invalid or mismatched";
+	case ATErrorWriteUID:
+		return "Target write matrix license failed";
+	case ATErrorWriteUKEY:
+		return "Target write IKey license failed";
+	case ATErrorGetUID:
+		return "The project matrix license version error";
+	case ATErrorGetUKEY:
+		return "The IKey failed to request a signature";
+	case ATErrorWriteTimes:
+		return "Offline programming count exhausted";
+	case ATErrorOfflineVer:
+		return "Invalid offline project version";
+	case ATErrorOfflineOem:
+		return "Invalid offline project OEM";
+	case ATErrorOfflineMagic:
+		return "Invalid offline project Magic tag";
+	case ATErrorOfflineData:
+		return "Offline project data is corrupted";
+	case ATErrorOfflineDisable:
+		return "Offline project is disabled";
+	case ATErrorSize:
+		return "Invalid data length";
+	case ATErrorPort:
+		return "Communication port error";
+	case ATErrorPacket:
+		return "Communication packet error";
+	case ATErrorNeedDisconnect:
+		return "Disconnect the online connection first";
+	case ATErrorComSend:
+		return "Serial port send failed";
+	case ATErrorComRecv:
+		return "Timed out waiting for serial port response";
+	case ATErrorCmd:
+		return "Unsupported command or invalid response type";
+	case ATErrorNullValue:
+		return "Parameter is empty";
+	case ATErrorAlgo:
+		return "Invalid target Flash algorithm configuration";
+	case ATErrorKey:
+		return "Authentication password is incorrect";
+	case ATErrorRunEnv:
+		return "Disconnect the device and power-cycle it to complete the upgrade";
+	case ATErrorICWKeyConnect:
+		return "IKey device is not connected";
+	case ATErrorVoltageOutput:
+		return "Abnormal voltage (power supply fault)";
+	case ATWarnDebuggerConnect:
+		return "Debugger connected";
+	case ATWarnWirelessOnline:
+		return "The wireless is connecting";
+	case _ATErrorPrivate_1:
+		return "PRIVATE_1";
+	case _ATErrorPrivate_2:
+		return "PRIVATE_2";
+	case _ATErrorPrivate_3:
+		return "PRIVATE_3";
+	case _ATErrorPrivate_4:
+		return "PRIVATE_4";
+	case _ATErrorPrivate_5:
+		return "PRIVATE_5";
+	case ATErrorPkgSnLimit:
+		return "Writer SN is limited";
+	case ATErrorPkgUidLimit:
+		return "Target unique ID is limited";
+	case ATErrorPkgVersion:
+		return "The project version is too low";
+	case _ATErrorPrivate_6:
+		return "PRIVATE_6";
+	case ATErrorNonMassPDC:
+		return "Target FT(CP) validation fails";
+	case ATErrorKPROMConfig:
+		return "Target password error (such as KPROM)";
+	case ATErrorSPIFlash:
+		return "Target SPI flash not connected (such as NUVOTON)";
+	case ATErrorAbnormalAccessDetected:
+		return "Target abnormal access detected";
+	case ATErrorUpdateKPROM:
+		return "Target write KPROM failed";
+	case ATErrorUpdateXOM:
+		return "Target write XOM failed";
+	case ATErrorUpdateSecureSetting:
+		return "Target write secure setting failed";
+	case ATErrorUpdateMTP:
+		return "Target write MTP failed";
+	case ATErrorFUS_NOT_Running:
+		return "The FUS not running";
+	case ATErrorStack_NOT_Running:
+		return "The stack not running";
+	case ATErrorUpgradeFUS:
+		return "FUS upgrade error";
+	case ATErrorUpgradeStack:
+		return "Stack upgrade error";
+	case ATErrorFUS_STATE_IMAGE_NONE:
+		return "FUS state image not found";
+	case ATErrorFUS_STATE_IMAGE_CORRUPT:
+		return "FUS state image corrupt";
+	case ATErrorFUS_STATE_IMAGE_NOT_AUTHENTIC:
+		return "FUS state image not authentic";
+	case ATErrorFUS_STATE_IMAGE_NOT_ENOUGH_SPACE:
+		return "FUS state image not enough space";
+	case ATErrorFUS_STATE_USRABORT:
+		return "FUS state user abort";
+	case ATErrorFUS_STATE_ERSERROR:
+		return "FUS state erase error";
+	case ATErrorFUS_STATE_WRTERROR:
+		return "FUS state write error";
+	case ATErrorFUS_AUTH_TAG_ST_NOTFOUND:
+		return "FUS authorization tag was not found";
+	case ATErrorAUTH_TAG_CUST_NOTFOUND:
+		return "FUS custom authorization tag was not found";
+	case ATErrorAUTH_KEY_LOCKED:
+		return "FUS authorization key locked";
+	case ATErrorFUS_UFB_CORRUPT:
+		return "FUS UFB corrupt";
+	case ATErrorFUS_STATE_OTHER_ERROR:
+		return "FUS state other error";
+	case ATErrorStackTypeError:
+		return "Stack type error";
+	case _ATErrorPrivate_SOF:
+		return "PRIVATE_SOF";
+	case ATErrorVendorSignCrash:
+		return "The vendor signature data is corrupted";
+	case ATErrorVendorNoSign:
+		return "The current target chip has no signature";
+	case ATErrorFactoryTestDisable:
+		return "Factory test is not enabled";
+	case ATErrorFactoryTestSRAMFWNone:
+		return "Factory test has no SRAM firmware";
+	case ATErrorFactoryTestFlashFWNone:
+		return "Factory test has no flash firmware";
+	case ATErrorWriteSRAM:
+		return "Write SRAM failed";
+	case ATErrorBaudrate:
+		return "Invalid AT baud rate";
+	case ATErrorBroadcastDir:
+		return "Invalid broadcast direction";
+	case ATErrorBroadcastKeep:
+		return "The AT frame must be retained before sending";
+	case ATErrorSuperSnInfo:
+		return "The super serial number configuration data is abnormal";
+	case ATErrorNoSnActiveCnt:
+		return "The super serial number has no remaining data";
+	case ATErrorWriteSuperSn:
+		return "Failed to write the super serial number";
+	case ATErrorKeyDigest:
+		return "The firmware loader digest does not match";
+	case ATErrorLoadDFU:
+		return "Load DFU failed";
+	case ATErrorUpdateModem:
+		return "Update firmware (modem) failed";
+	case ATErrorVerify:
+		return "Verify failed";
+	case ATErrorTargetReset:
+		return "Reset target chip failed";
+	case ATErrorFTConfig:
+		return "Factory test configuration error";
+	case ATErrorFTSyncData:
+		return "Factory test data synchronization failed";
+	case ATErrorFTTimeOut:
+		return "Factory test timed out";
+	case ATErrorFTFailed:
+		return "Factory test failed";
+	case ATErrorTAEblWrite:
+		return "Target chip failed to handle the bootloader";
+	case ATErrorSTM32_GetDir:
+		return "STM32 failed to get the rss-lib descriptor";
+	case ATErrorWriteProvData2Sram:
+		return "STM32 failed to write provisioned data to SRAM";
+	case ATErrorWriteCoreReg:
+		return "STM32 failed to write the core register group";
+	case ATErrorSTM32_DAProvision:
+		return "STM32 DA configuration failed";
+	case ATErrorSTM32_ProductState:
+		return "STM32 protection state configuration error";
+	case ATErrorSTM32_DAStart:
+		return "STM32 failed to start the DA authentication sequence";
+	case ATErrorSTM32_DAFail:
+		return "STM32 DA authentication failed";
+	case ATErrorLocked:
+		return "Target chip protection is enabled and cannot be removed";
+	case ATErrorEmptyChip:
+		return "Target chip is not empty";
+	case ATErrorProjectUploadDisabled:
+		return "Project file upload (readback) is disabled";
+	case ATErrorProjectNoFirmwareHashInfo:
+		return "Project file has no firmware hash information (legacy project)";
+	case ATErrorProjectFirmwareHashCrashed:
+		return "Project firmware hash is corrupted or inconsistent with the file";
+	case ATErrorSTM32_W_OEM_KEY:
+		return "STM32 write OEMKey error";
+	case ATErrorSTM32_C_OEM_KEY:
+		return "STM32 clear OEM_LOCK error";
+	case ATErrorSTM32_GetOEMKeyCfg:
+		return "STM32 fetch OEMKey data error";
+	case ATErrorSTM32_NeedUnlockCfg:
+		return "STM32 unlock data needs to be configured";
+	case ATErrorSTM32_OEM1K_UNLOCK_RDP1:
+		return "OEM1KEY failed to unlock RDP Level 1";
+	case ATErrorSTM32_OEM2K_UNLOCK_RDP1:
+		return "OEM2KEY failed to unlock RDP Level 1";
+	case ATErrorSTM32_UNLOCK_RDP2:
+		return "STM32 failed to unlock RDP Level 2";
+	case ATErrorSTM32_UNLOCK_RDP2wBS:
+		return "STM32 failed to unlock RDP Level 2 (wBS path)";
+	case ATErrorNRF_SOC_BOARD_INFORMATION_CONFIG_REGISTERS_IS_NULL:
+		return "nRF54H20 plugin board information configuration registers or SoC ZIP data is null";
+	case ATErrorNRF54L_KMU_WRITE:
+		return "nRF54L KMU write failed";
+	case ATErrorNRF54L_KMU_READ:
+		return "nRF54L KMU read failed";
+	case ATErrorNRF54L_KMU_TIMEOUT:
+		return "nRF54L KMU timeout";
+	case ATErrorNRF54L_KMU_SLOT_OCCUPIED:
+		return "nRF54L KMU slot is occupied and cannot be burned";
+	case ATErrorNRF54L_KMU_METADATA_MISMATCH:
+		return "nRF54L KMU metadata mismatch";
+	case ATErrorNRF54L_KMU_INVALID_SLOT:
+		return "nRF54L KMU invalid slot";
+	case ATErrorNRF54L_KMU_NULL_POINTER:
+		return "nRF54L KMU null pointer error";
+	case ATErrorNRF54L_KMU_DEST_MISALIGNED:
+		return "nRF54L KMU destination address is misaligned";
+	case ATErrorNRF54L_KMU_NOT_INITIALIZED:
+		return "nRF54L KMU not initialized";
+	case ATErrorNRF54L_KMU_JSON_TO_SRC:
+		return "nRF54L KMU JSON to SRC conversion failed";
+	case ATErrorSDcardInit:
+		return "SD card initialization failed";
+	case ATErrorFileType:
+		return "The selected file type is incorrect";
+	case ATErrorBurnInfo:
+		return "The selected file information is incorrect";
+	case ATErrorBurnInfoCrc:
+		return "The file All_crc is incorrect";
+	case ATErrorRTC:
+		return "Init RTC failed";
+	case ATErrorCalcHash:
+		return "Computing hash failed";
+	case ATErrorBenchmarkFailed:
+		return "Benchmark failed";
+	case ATErrorNoRspRightNow:
+		return "No response right now";
+	case ATErrorSuperSnFileWrite:
+		return "Super SN file write failed";
+	case ATErrorSuperSnFileRead:
+		return "Super SN file read failed";
+	case ATErrorSuperSnFileDataCrc:
+		return "Super SN file data CRC check failed";
+	case ATErrorSuperSnFileVerify:
+		return "Super SN file verify failed";
+	case ATErrorHistoryBurnFileCRC:
+		return "History burn file CRC check failed";
+	case ATErrorSaveBurnFile:
+		return "Failed to save burn file";
+	case ATErrorNoBurnFile:
+		return "No burn file found";
+	case ATErrorReadBurnFile:
+		return "Failed to read burn file";
+	case ATErrorOfflinePkgCorrupted:
+		return "Offline project package is corrupted";
+	case ATErrorCreatePkgFile:
+		return "Failed to create pkg file";
+	case ATErrorOpenPkgFile:
+		return "Failed to open pkg file";
+	case ATErrorReadPkgFile:
+		return "Failed to read pkg file";
+	case ATErrorWritePkgFile:
+		return "Failed to write pkg file";
+	case ATErrorClosePkgFile:
+		return "Failed to close pkg file";
+	case ATErrorCreateSuperSnFile:
+		return "Failed to create Super SN file";
+	case ATErrorFlashItemCrc:
+		return "Flash item CRC verification failed";
+	case ATErrorGetBurnSnAndTimes:
+		return "Failed to get SN and burn times from the record";
+	case ATErrorSaveBurnSnAndTimes:
+		return "Failed to save SN and burn times";
+	case ATErrorSaveSuperSNInfo:
+		return "Failed to save Super SN information";
+	case ATErrorWriteDateTime:
+		return "Failed to write date time";
+	case ATErrorDeviceChannelError:
+		return "Device channel error";
+	case ATErrorDeviceChannelAuthError:
+		return "Device channel authentication error";
+	case ATErrorDeviceChannelAuthLimit:
+		return "Device channel authentication limit reached";
+	case ATErrorCheckChipIDByIIC:
+		return "Failed to check chip ID by IIC";
+	case ATErrorUIDCacheFileWrite:
+		return "UID cache file write failed";
+	case ATErrorUIDCacheFileRead:
+		return "UID cache file read failed";
+	case ATErrorUIDCacheFileIDItemCrc32:
+		return "UID cache file item CRC32 error";
+	case ATErrorUIDCacheFileHeaderCrc32:
+		return "UID cache file header CRC32 error";
+	case ATErrorUIDCacheFileCorrupted:
+		return "UID cache file is corrupted";
+	case ATErrorBurnCountFileWrite:
+		return "BurnCount file write failed";
+	case ATErrorBurnCountFileRead:
+		return "BurnCount file read failed";
+	case ATErrorBurnCountFileDataCrc:
+		return "BurnCount file data CRC error";
+	case ATErrorBurnCountFileVerify:
+		return "BurnCount file verify failed";
+	case ATErrorCreateBurnCountFile:
+		return "Failed to create BurnCount file";
+	case ATErrorReportFileWrite:
+		return "Failed to write report file";
+	case ATErrorReportFileData:
+		return "Report file data error";
+	case ATErrorOpenReportFile:
+		return "Failed to open report file";
+	case ATErrorReadReportFile:
+		return "Failed to read report file";
+	case ATErrorReportFileHeaderCrc32:
+		return "Report file header CRC32 error";
+	case ATErrorReportFilePrjMd5:
+		return "Report file header project MD5 error";
+	case ATErrorProductionReportDisable:
+		return "Production report is disabled (no report file)";
+	case ATErrorFlashAddrOutOfBound:
+		return "Flash address out of range";
+	case ATErrorHWNotSupportedQuadMode:
+		return "Hardware does not support Quad mode";
+	case ATErrorNorFlashWriteSR:
+		return "Writing NOR flash security registers failed";
+	case ATErrorPkgFileFound:
+		return "Failed to locate pkg file";
+	case ATErrorWriteBarcodeData:
+		return "Failed to write barcode data";
+	case ATErrorAC32_W_OTPKey:
+		return "OTP key write failed";
+	case ATErrorAC32_Auth:
+		return "Authentication failed";
+	case ATErrorAC32_Unlock:
+		return "Unlock failed";
+	case ATErrorAC32_HsmStart:
+		return "HSM start state failed";
+	case ATErrorAC32_HsmInstall:
+		return "HSM installation failed";
+	case ATErrorAC32_HsmFwWrite:
+		return "HSM firmware write failed";
+	case ATErrorAC32_SetLifeCycle:
+		return "Set life cycle failed";
+	case ATErrorAC32_HsmAlgoType:
+		return "Set algorithm type configuration failed";
+	case ATErrorAC32_HsmSecVerifyFw:
+		return "Secure boot verify HSM firmware configuration failed";
+	case ATErrorAC32_HsmInstallUpgradeFW:
+		return "Firmware verify and decrypt configuration failed";
+	case ATErrorAC32_HsmSecBootConfig:
+		return "Secure boot parameter configuration failed";
+	case ATErrorAC32_HsmSecureDebug:
+		return "Secure debug configuration failed";
+	case ATErrorAC32_HsmRemoveKey:
+		return "Remove key failed";
+	case ATErrorAC32_HsmAddKey:
+		return "Add key failed";
+	case ATErrorUidFileWrite:
+		return "UID file write failed";
+	case ATErrorUidFileRead:
+		return "UID file read failed";
+	case ATErrorUidFileData:
+		return "UID file data is corrupted";
+	case ATErrorOpenUidFile:
+		return "Failed to open UID file";
+	case ATErrorCheckFirmwareVersionByIIC:
+		return "Failed to check firmware version by IIC";
+	case ATErrorNotSupportABC:
+		return "The current device does not support partition firmware mode";
+	case ATInfoNeedSwitchABC:
+		return "The current device firmware does not support the current target; switch firmware type";
+	case ATErrorNoNeedSwitchABC:
+		return "The current mode already matches and cannot be switched again";
+	case ATInfoCurrentFirmwareA:
+		return "Current device firmware type: A";
+	case ATInfoCurrentFirmwareB:
+		return "Current device firmware type: B";
+	case ATInfoCurrentFirmwareC:
+		return "Current device firmware type: C";
+	case ATInfoCurrentFirmwareStand:
+		return "Current device firmware type: Universal";
+	case ATInfoProgramFailedFmt:
+		return "Programming failed near address (formatted detail)";
+	case ATInfoReadFailedFmt:
+		return "Read failed near address (formatted detail)";
+	case ATInfoVerifyFailedFmt:
+		return "Verify failed near address";
+	case ATInfoBlankFailedFmt:
+		return "Blank check failed near address";
+	case ATErrorOBMismatch:
+		return "Target option byte mismatch";
+	case ATInfoCurrentFirmwareD:
+		return "Current device firmware type: D";
+	case ATInfoCurrentFirmwareE:
+		return "Current device firmware type: E";
+	case ATInfoCurrentFirmwareF:
+		return "Current device firmware type: F";
+	case ATInfoCurrentFirmwareG:
+		return "Current device firmware type: G";
+	case ATErrorAtUartDisable:
+		return "AT UART feature is not enabled";
+	case ATErrorFactoryTestFailed:
+		return "Factory test failed";
+	case ATErrorInitialFailed:
+		return "AT command initialization failed";
+	case ATErrorFWExceeded:
+		return "Firmware count exceeds the limit";
+	case ATErrorI2cInvalidParameter:
+		return "Invalid I2C transfer parameter";
+	case ATErrorI2cAddressNack:
+		return "I2C slave address was not acknowledged (NACK)";
+	case ATErrorI2cAccessNack:
+		return "I2C access address was not acknowledged (NACK)";
+	case ATErrorI2cDataNack:
+		return "I2C write data was not acknowledged (NACK)";
+	case ATErrorI2cBusError:
+		return "I2C bus error";
+	case ATErrorI2cArbitrationLost:
+		return "I2C arbitration lost";
+	case ATErrorI2cNotSupported:
+		return "I2C pass-through is not supported by this device/firmware or the requested mode/clock is unsupported";
+	case ATErrorTargetChecksumInvalidParameter:
+		return "Invalid target checksum request parameter";
+	case ATErrorTargetChecksumNotSupported:
+		return "Target checksum reading is not supported by this device/firmware";
+	case ATErrorTargetChecksumFailed:
+		return "Target checksum reading or calculation failed";
+	case ATErrorTargetActionInvalidParameter:
+		return "Invalid target action request parameter";
+	case ATErrorTargetActionNotSupported:
+		return "Target action command is not supported by this device/firmware or the requested mode/bus is unsupported";
+	case ATErrorTargetActionFailed:
+		return "Target action execution failed";
+	case ATErrorStorageLess:
+		return "Insufficient storage space";
+	case ATErrorDeviceLocked:
+		return "Device is locked";
+	case ATErrorTargetNotSupport:
+		return "Target chip is not supported by the current firmware";
+	case ATErrorSuccess:
+		return "Operation succeeded";
+	case ATErrorUnknown:
+		return "Unknown error";
+	default:
+		return "Unknown error";
+	}
+}

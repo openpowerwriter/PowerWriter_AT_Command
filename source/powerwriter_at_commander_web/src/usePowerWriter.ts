@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PowerWriterClient } from "./core/client";
 import { PW_AT_DEFAULT_BAUDRATE } from "./core/constants";
-import { PowerWriterError, describeError } from "./core/errors";
+import { PowerWriterError, describeError, formatError } from "./core/errors";
 import { t } from "./i18n";
 import {
   WebSerialPort,
@@ -54,7 +54,10 @@ export interface WriterState {
 }
 
 function errorText(error: unknown): string {
-  if (error instanceof PowerWriterError) return `${t(describeError(error.code))} (0x${error.code.toString(16).toUpperCase().padStart(8, "0")})`;
+  if (error instanceof PowerWriterError) {
+    const base = formatError(error.code, t(describeError(error.code)));
+    return error.detail ? `${base} (${error.detail})` : base;
+  }
   if (error instanceof Error) return error.message;
   return String(error);
 }
