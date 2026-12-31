@@ -210,6 +210,7 @@ class GuiSimulationTests(unittest.TestCase):
         self.assertEqual(int(app.proj_detail_text.cget("height")), 7)
         self.assertEqual(
             app.proj_detail_text.get("1.0", "end-1c"), detail)
+        self.assertTrue(app.proj_detail_scroll.grid_info())
 
     def wait_idle(self, timeout=30.0, expect_errors=False):
         deadline = time.time() + timeout

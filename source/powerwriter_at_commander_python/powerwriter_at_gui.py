@@ -1474,6 +1474,7 @@ class PowerWriterGui:
 
         info = ttk.LabelFrame(tab, text="Project Info", padding=8)
         info.grid(row=0, column=0, columnspan=2, sticky="ew")
+        info.columnconfigure(6, weight=1)
         ttk.Label(info, text="Status:").grid(row=0, column=0, sticky="w")
         ttk.Label(info, textvariable=self.proj_active_var)\
             .grid(row=0, column=1, sticky="w", padx=(8, 24))
@@ -1493,6 +1494,9 @@ class PowerWriterGui:
             self.proj_detail_frame,
             height=1,
             wrap="word",
+            spacing1=2,
+            spacing2=1,
+            spacing3=0,
             relief="flat",
             borderwidth=0,
             highlightthickness=0,
@@ -1502,6 +1506,10 @@ class PowerWriterGui:
         )
         self.proj_detail_text.grid(row=0, column=0, sticky="ew")
         self.proj_detail_text._i18n_skip = True
+        self.proj_detail_text.bind(
+            "<Configure>",
+            lambda _event: self.proj_detail_text.after_idle(
+                self._update_project_detail_scroll))
         self.proj_detail_scroll = ttk.Scrollbar(
             self.proj_detail_frame, orient="vertical",
             command=self.proj_detail_text.yview)
@@ -2900,7 +2908,13 @@ class PowerWriterGui:
         self.proj_detail_text.insert("1.0", text)
         self.proj_detail_text.configure(state="disabled")
         self.proj_detail_text.yview_moveto(0.0)
-        if len(lines) > max_visible:
+        self.proj_detail_text.after_idle(self._update_project_detail_scroll)
+
+    def _update_project_detail_scroll(self) -> None:
+        """Show the detail scrollbar only when wrapped text exceeds the view."""
+        self.proj_detail_text.update_idletasks()
+        overflow = self.proj_detail_text.yview()[1] < 1.0
+        if overflow:
             self.proj_detail_scroll.grid(row=0, column=1, sticky="ns",
                                          padx=(4, 0))
         else:
