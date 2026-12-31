@@ -18,8 +18,8 @@
 | 实现 | 文档 |
 | --- | --- |
 | Python | [source/powerwriter_at_commander_python/README.md](../source/powerwriter_at_commander_python/README.md) |
-| Python 用户手册（中文） | [USER_MANUAL_zh-CN.md](../source/powerwriter_at_commander_python/docs/USER_MANUAL_zh-CN.md) |
-| Python 用户手册（English） | [USER_MANUAL_en.md](../source/powerwriter_at_commander_python/docs/USER_MANUAL_en.md) |
+| Python 用户手册（中文） | [USER_MANUAL_zh-CN.md](../source/docs/USER_MANUAL_zh-CN.md) |
+| Python 用户手册（English） | [USER_MANUAL_en.md](../source/docs/USER_MANUAL_en.md) |
 | 共享 C++ CLI | [source/powerwriter_at_commander_common/README.md](../source/powerwriter_at_commander_common/README.md) |
 | Windows C++ CLI | [source/powerwriter_at_commander_windows/README.md](../source/powerwriter_at_commander_windows/README.md) |
 | Linux C++ CLI | [source/powerwriter_at_commander_linux/README.md](../source/powerwriter_at_commander_linux/README.md) |

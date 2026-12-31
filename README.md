@@ -275,7 +275,7 @@ samples/                              示例工程（.pkg）
 | [doc/INTEGRATION.md](doc/INTEGRATION.md) | C/C++、Python、C# 与脚本集成指南 |
 | [doc/BUILDING.md](doc/BUILDING.md) | 构建矩阵（自行编译时参考） |
 | [doc/TESTING.md](doc/TESTING.md) | 测试与验证方式（维护者参考） |
-| [Python 用户手册](source/powerwriter_at_commander_python/docs/USER_MANUAL_zh-CN.md) | CLI / GUI 使用说明 |
+| [Python 用户手册](source/docs/USER_MANUAL_zh-CN.md) | CLI / GUI 使用说明 |
 | [发布自动化](.github/RELEASE_AUTOMATION.md) | 维护者文档：GitHub / Gitee 发布流程 |
 
 ## 质量与兼容性

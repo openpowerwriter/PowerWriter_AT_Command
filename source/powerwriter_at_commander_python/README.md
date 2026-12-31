@@ -147,7 +147,6 @@ powerwriter_at_commander_python/
   csrc/                      bridge 源码（powerwriter_at_bridge、powerwriter_at_crypto、powerwriter_at_port）
   tools/                     模拟器、golden 采集/校验、对拍、批量测试
   tests/                     单元测试
-  docs/                      用户手册（中/英）
   i18n/                      GUI 语言资源
   assets/                    演示工程
   lib/                       构建产物（bridge 动态库）
@@ -177,8 +176,8 @@ powerwriter_at_commander_python/
 
 ## 文档
 
-- [用户手册（中文）](docs/USER_MANUAL_zh-CN.md)
-- [用户手册（English）](docs/USER_MANUAL_en.md)
+- [用户手册（中文）](../docs/USER_MANUAL_zh-CN.md)
+- [用户手册（English）](../docs/USER_MANUAL_en.md)
 - [CLI 参考](../../doc/CLI_REFERENCE.md)
 - [I2C 透传扩展设备端开发指南](../../doc/I2C_PASSTHROUGH_DEVICE.md)
 - [目标校验值读取扩展设备端开发指南](../../doc/TARGET_CHECKSUM_DEVICE.md)

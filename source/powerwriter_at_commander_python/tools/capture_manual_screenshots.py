@@ -27,7 +27,7 @@ if str(ROOT) not in sys.path:
 from powerwriter_at_gui import PowerWriterGui  # noqa: E402
 from powerwriter_at.models import ProjectFirmwareInfo, ProjectInfo, WriterConfig, WriterInfo  # noqa: E402
 
-OUT = ROOT / "docs" / "images"
+OUT = ROOT.parent / "docs" / "images"
 OUT.mkdir(parents=True, exist_ok=True)
 
 
